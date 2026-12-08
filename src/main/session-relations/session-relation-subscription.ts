@@ -1,0 +1,71 @@
+import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { listStructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
+import { getSessionRelationStore } from './session-relation-store'
+import { createSessionRelationRecorder, type RelationDispatch } from './session-relation-recorder'
+
+/** Subscribes to worker status and records which conversation dispatched which; read-only toward status and orchestration. */
+export function installSessionRelationSubscription(
+  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>,
+  userDataPath: string
+): () => void {
+  const store = getSessionRelationStore(userDataPath)
+  const recorder = createSessionRelationRecorder({
+    hasAnyDispatches: () => runtime.getExistingOrchestrationDb()?.hasAnyDispatchContexts() ?? false,
+    findActiveDispatch: (paneKey) => {
+      const db = runtime.getExistingOrchestrationDb()
+      if (!db) {
+        return undefined
+      }
+      const byPane = db.findActiveDispatchForAssignee('', paneKey)
+      if (byPane) {
+        return byPane
+      }
+      const chatId = chatPaneKeySessionId(paneKey)
+      return chatId ? findByAssigneeSession(db, chatId) : undefined
+    },
+    chatProviderSession: (orcaSessionId) => {
+      const host = getStructuredAgentSessionHost()
+      const head = host
+        ? listStructuredProviderSessionOwnership(host.deps.store.listConversations()).findLast(
+            (entry) => entry.sessionId === orcaSessionId && entry.role === 'head'
+          )
+        : undefined
+      return head ? { agent: head.provider, sessionId: head.providerSessionId } : null
+    },
+    terminalProviderSession: (paneKey) => {
+      let row: ReturnType<typeof agentHookServer.getStatusSnapshotForPane>[number] | undefined
+      for (const entry of agentHookServer.getStatusSnapshotForPane(paneKey)) {
+        if (
+          entry.providerSession &&
+          entry.agentType &&
+          (!row || entry.receivedAt > row.receivedAt)
+        ) {
+          row = entry
+        }
+      }
+      return row?.providerSession && row.agentType
+        ? { agent: row.agentType, sessionId: row.providerSession.id }
+        : null
+    },
+    record: (relation) => store.record(relation),
+    now: () => Date.now()
+  })
+  return agentHookServer.subscribeEnrichedStatus((event) => recorder.observe(event))
+}
+
+function findByAssigneeSession(
+  db: NonNullable<ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']>>,
+  orcaSessionId: string
+): RelationDispatch | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns RelationDispatch names.
+  return db.db
+    .prepare(
+      `SELECT id, creator_pane_key, creator_orca_session_id FROM dispatch_contexts
+       WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched')
+       ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(orcaSessionId) as RelationDispatch | undefined
+}

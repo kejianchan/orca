@@ -162,6 +162,28 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
+      sessionManager: {
+        title: translate('sessionManager.settings.title', 'Orchestration View Enhancements'),
+        description: translate(
+          'sessionManager.settings.description',
+          'Show a session relationship tree in Agent Session History'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'sessionManager.settings.keywords.experimental',
+            'experimental'
+          ),
+          ...translateSearchKeyword('sessionManager.settings.keywords.session', 'session'),
+          ...translateSearchKeyword('sessionManager.settings.keywords.sessions', 'sessions'),
+          ...translateSearchKeyword('sessionManager.settings.keywords.manager', 'manager'),
+          ...translateSearchKeyword('sessionManager.settings.keywords.tree', 'tree'),
+          ...translateSearchKeyword(
+            'sessionManager.settings.keywords.relationship',
+            'relationship'
+          ),
+          ...translateSearchKeyword('sessionManager.settings.keywords.history', 'history')
+        ]
+      },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry()

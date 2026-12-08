@@ -53,6 +53,9 @@ export function ExperimentalPane({
     sharedCodexServersSettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
   const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
+  const showSessionManager = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().sessionManager
+  ])
   const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
@@ -96,6 +99,40 @@ export function ExperimentalPane({
                 checked={settings.experimentalPet}
                 onCheckedChange={(checked) => {
                   updateSettings({ experimentalPet: checked })
+                }}
+              />
+            </div>
+          </SearchableSetting>
+        ) : null}
+
+        {showSessionManager ? (
+          <SearchableSetting
+            title={t('sessionManager.settings.title', 'Orchestration View Enhancements')}
+            description={t(
+              'sessionManager.settings.description',
+              'Show a session relationship tree in Agent Session History'
+            )}
+            keywords={getExperimentalSearchEntry().sessionManager.keywords}
+            className="space-y-3 py-3"
+            id="experimental-session-manager"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 shrink space-y-1.5">
+                <Label>
+                  {t('sessionManager.settings.title', 'Orchestration View Enhancements')}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'sessionManager.settings.body',
+                    'Adds a List / Relation tree switch to the Agent Session History sidebar. The tree groups each coordinator session with the worker sessions it dispatched through Orca orchestration. Only dispatches made after this is on are recorded.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                aria-label={t('sessionManager.settings.title', 'Orchestration View Enhancements')}
+                checked={settings.experimentalSessionManager === true}
+                onCheckedChange={(checked) => {
+                  updateSettings({ experimentalSessionManager: checked })
                 }}
               />
             </div>

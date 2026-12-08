@@ -8,6 +8,7 @@ import type { AiVaultSessionResumePreparation } from '../../../shared/ai-vault/r
 export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:listSessions',
   'aiVault:resolveSessionTitles',
+  'aiVault:listSessionRelations',
   'aiVault:cancelListSessions',
   'aiVault:prepareSessionResume',
   'aiVault:prepareSessionHandoff',

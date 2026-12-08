@@ -22,12 +22,7 @@ import { useAiVaultOriginalPaneActions } from '../session-actions/ai-vault-origi
 import { useAiVaultSessionRowHandlers } from '../session-actions/use-ai-vault-session-row-handlers'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultPanelHeader } from './AiVaultPanelHeader'
-import {
-  aiVaultResultCountLabel,
-  AiVaultSessionListBar,
-  aiVaultSessionCountLabel
-} from '../session-list/AiVaultSessionListBar'
-import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-sort-options'
+import { AiVaultPanelCountBar } from './AiVaultPanelCountBar'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
@@ -49,6 +44,8 @@ import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
 import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
+import { useAiVaultRelationView } from '../relations/use-ai-vault-relation-view'
+import { AiVaultRelationTreeContext } from '../relations/ai-vault-relation-tree-context'
 import {
   aiVaultPanelKeyboardRootProps,
   type AiVaultSessionListKeyboard
@@ -67,7 +64,8 @@ export default function AiVaultPanel({
   initialAgents,
   headerAction,
   onSessionOpened,
-  resumeHere
+  resumeHere,
+  relationTreeAvailable = false
 }: AiVaultPanelProps): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -253,6 +251,12 @@ export default function AiVaultPanel({
     [filteredSessions, hostScopeOptions, searching, t]
   )
 
+  const relationView = useAiVaultRelationView(relationTreeAvailable, {
+    sessions: filteredSessions,
+    history,
+    query
+  })
+
   useAiVaultPanelHandle(ref, {
     query,
     setQuery,
@@ -293,6 +297,7 @@ export default function AiVaultPanel({
         adjustmentCount={viewAdjustmentCount}
         searchInputRef={searchInputRef}
         headerAction={headerAction}
+        viewToggle={relationView.toggle}
         onSearchKeyDown={
           keyboardRows ? (event) => listKeyboardRef.current?.handleKeyDown(event) : undefined
         }
@@ -322,61 +327,59 @@ export default function AiVaultPanel({
         noAgents={agents.length === 0}
         listed={filteredSessions.length > 0}
       >
-        {searching
-          ? filteredSessions.length > 0 && (
-              <AiVaultSessionListBar
-                label={aiVaultResultCountLabel(filteredSessions.length, t)}
-                value={searchSort}
-                menu={aiVaultSearchSortMenu(t)}
-                onChange={setSearchSort}
+        <AiVaultPanelCountBar
+          searching={searching}
+          shown={filteredSessions.length}
+          loaded={sessions.length}
+          sort={sort}
+          searchSort={searchSort}
+          onSortChange={setSort}
+          onSearchSortChange={setSearchSort}
+          treeCountLabel={relationView.countLabel}
+          treeEmpty={relationView.emptyNotice !== null}
+        />
+        {relationView.emptyNotice}
+        {!relationView.emptyNotice &&
+          (!searching || filteredSessions.length > 0 || search.loading) && (
+            <AiVaultRelationTreeContext value={relationView.tree}>
+              <AiVaultSessionVirtualList
+                key={searching ? 'search' : 'history'}
+                // Title matches stay put when an empty reply lands, so only hits reset scroll and selection.
+                resultsKey={listMode === 'search-hits' ? search.resultsKey : undefined}
+                stale={stale}
+                searchHits={searching ? searchHits : undefined}
+                searchHitHostLabels={searchHitHostLabels}
+                groups={relationView.groups ?? groups}
+                collapsedGroups={collapsedGroups}
+                loading={searching ? search.loading : loading}
+                scopePending={!searching && scopePending}
+                scanProgressShown={stripProgress !== null}
+                sessionsCount={searching ? filteredSessions.length : sessions.length}
+                filteredSessionsCount={filteredSessions.length}
+                noAgentsSelected={agents.length === 0}
+                error={error}
+                vaultScope={scope}
+                buildResumeStartup={launchActions.buildResumeStartup}
+                getSessionResumeState={getSessionResumeState}
+                getSessionResumeActions={getSessionResumeActions}
+                getOriginalPaneTarget={paneActions.getOriginalPaneTarget}
+                isStructuredSessionOpen={paneActions.isStructuredSessionOpen}
+                getSessionLiveState={paneActions.getSessionLiveState}
+                getWorktreeInfo={getSessionWorktreeInfo}
+                onToggleGroup={toggleGroup}
+                keyboardRef={keyboardRows ? listKeyboardRef : undefined}
+                query={query}
+                resumeHere={resumeHere}
+                onJumpToWorktree={paneActions.jumpToWorktree}
+                onResume={launchActions.handleResume}
+                getSessionResumeInChat={getSessionResumeInChat}
+                onContinueInNewSession={launchActions.handleContinueInNewSession}
+                onResumeInNewChat={launchActions.handleResumeInNewChat}
+                onResumeInNewCli={launchActions.handleResumeInNewCli}
+                {...rowHandlers}
               />
-            )
-          : sessions.length > 0 && (
-              <AiVaultSessionListBar
-                label={aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
-                value={sort}
-                menu={aiVaultBrowseSortMenu(t)}
-                onChange={setSort}
-              />
-            )}
-        {(!searching || filteredSessions.length > 0 || search.loading) && (
-          <AiVaultSessionVirtualList
-            key={searching ? 'search' : 'history'}
-            // Title matches stay put when an empty reply lands, so only hits reset scroll and selection.
-            resultsKey={listMode === 'search-hits' ? search.resultsKey : undefined}
-            stale={stale}
-            searchHits={searching ? searchHits : undefined}
-            searchHitHostLabels={searchHitHostLabels}
-            groups={groups}
-            collapsedGroups={collapsedGroups}
-            loading={searching ? search.loading : loading}
-            scopePending={!searching && scopePending}
-            scanProgressShown={stripProgress !== null}
-            sessionsCount={searching ? filteredSessions.length : sessions.length}
-            filteredSessionsCount={filteredSessions.length}
-            noAgentsSelected={agents.length === 0}
-            error={error}
-            vaultScope={scope}
-            buildResumeStartup={launchActions.buildResumeStartup}
-            getSessionResumeState={getSessionResumeState}
-            getSessionResumeActions={getSessionResumeActions}
-            getOriginalPaneTarget={paneActions.getOriginalPaneTarget}
-            isStructuredSessionOpen={paneActions.isStructuredSessionOpen}
-            getSessionLiveState={paneActions.getSessionLiveState}
-            getWorktreeInfo={getSessionWorktreeInfo}
-            onToggleGroup={toggleGroup}
-            keyboardRef={keyboardRows ? listKeyboardRef : undefined}
-            query={query}
-            resumeHere={resumeHere}
-            onJumpToWorktree={paneActions.jumpToWorktree}
-            onResume={launchActions.handleResume}
-            getSessionResumeInChat={getSessionResumeInChat}
-            onContinueInNewSession={launchActions.handleContinueInNewSession}
-            onResumeInNewChat={launchActions.handleResumeInNewChat}
-            onResumeInNewCli={launchActions.handleResumeInNewCli}
-            {...rowHandlers}
-          />
-        )}
+            </AiVaultRelationTreeContext>
+          )}
         {!searching && (
           <AiVaultShowMoreSessionsRow
             loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}

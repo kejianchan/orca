@@ -37,6 +37,11 @@ import {
   hasAiVaultSearchHitPath
 } from '../search/ai-vault-search-session'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  RelationRowAdornment,
+  relationRowIndentStyle,
+  useRelationRowInfo
+} from '../relations/ai-vault-relation-tree-context'
 
 export type AiVaultListRow =
   | { type: 'group'; group: AiVaultSessionGroup }
@@ -132,6 +137,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   onPickSession
 }: AiVaultVirtualRowProps): React.JSX.Element | null {
   const t = useTranslate()
+  const relationInfo = useRelationRowInfo(row?.type === 'session' ? row.session.id : undefined)
   if (!row) {
     return null
   }
@@ -215,8 +221,18 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
         row.type === 'session' && 'ai-vault-session-row',
         activeStickyHeader ? 'sticky top-0 z-10 bg-sidebar' : 'absolute top-0'
       )}
-      style={activeStickyHeader ? undefined : { transform: `translateY(${start}px)` }}
+      style={
+        activeStickyHeader
+          ? undefined
+          : {
+              transform: `translateY(${start}px)`,
+              ...(relationInfo ? relationRowIndentStyle(relationInfo) : {})
+            }
+      }
     >
+      {row.type === 'session' && relationInfo ? (
+        <RelationRowAdornment sessionId={row.session.id} info={relationInfo} />
+      ) : null}
       {row.type === 'group' ? (
         <VaultGroupHeader
           group={row.group}

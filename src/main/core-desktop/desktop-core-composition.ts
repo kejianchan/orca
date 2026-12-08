@@ -21,6 +21,7 @@ import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agen
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
+import { installSessionRelationSubscription } from '../session-relations/session-relation-subscription'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
 import { firstWorkRenameDeps } from '../agent-hooks/first-work/first-work-rename-runtime'
@@ -256,6 +257,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
+  installSessionRelationSubscription(runtime, paths.userData)
   installAgentTurnWorktreeActivity()
   await initializeMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)

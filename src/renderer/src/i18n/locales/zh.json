@@ -31526,5 +31526,33 @@
     "removal": {
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
     }
+  },
+  "sessionManager": {
+    "settings": {
+      "title": "编排视图增强",
+      "description": "在 Agent 会话历史中显示会话关系树",
+      "body": "在 Agent 会话历史侧栏加入“列表 / 关系树”切换。关系树把每个主会话与它通过 Orca 编排派出的子会话归在一起。仅记录开启后新产生的派发。",
+      "keywords": {
+        "experimental": "实验",
+        "session": "会话",
+        "sessions": "会话",
+        "manager": "管理",
+        "tree": "树",
+        "relationship": "关系",
+        "history": "历史"
+      }
+    }
+  },
+  "relationTree": {
+    "list": "列表",
+    "tree": "关系树",
+    "viewAriaLabel": "会话历史视图",
+    "childOf": "属于 {{name}}",
+    "collapse": "折叠子会话",
+    "expand": "展开子会话",
+    "empty": {
+      "noRecords": "暂无编排记录：通过 Orca 编排派发的会话会显示在这里",
+      "noMatch": "没有匹配的编排会话"
+    }
   }
 }

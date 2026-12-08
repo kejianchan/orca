@@ -1,3 +1,4 @@
+import type { SessionRelationsResult } from '../../../shared/session-relations/session-relation-types'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -53,6 +54,8 @@ export type AiVaultApi = {
   clearSearchIndex: () => Promise<void>
   listSessions: (args?: AiVaultListArgs) => Promise<AiVaultListResult>
   resolveSessionTitles: (args: AiVaultSessionTitlesArgs) => Promise<AiVaultSessionTitlesResult>
+  /** Permanent coordinator→worker conversation records, local machine only. */
+  listSessionRelations: () => Promise<SessionRelationsResult>
   cancelListSessions: (args: { requestToken: string }) => Promise<void>
   prepareSessionResume: (
     args: AiVaultPrepareSessionResumeRequest
