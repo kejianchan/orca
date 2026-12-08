@@ -1,0 +1,97 @@
+import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import type {
+  SessionRelation,
+  SessionRelationEnd
+} from '../../shared/session-relations/session-relation-types'
+
+/** The few dispatch columns relation recording reads. */
+export type RelationDispatch = {
+  id: string
+  creator_pane_key: string | null
+  creator_orca_session_id: string | null
+}
+
+export type RelationStatusEvent = {
+  paneKey: string
+  providerSession?: { id: string }
+  isReplay?: boolean
+  restoredUnconfirmed?: boolean
+  payload: { agentType?: string }
+}
+
+export type SessionRelationRecorderDeps = {
+  hasAnyDispatches: () => boolean
+  /** The active dispatch whose worker runs in this pane (terminal pane key or chat pane key). */
+  findActiveDispatch: (paneKey: string) => RelationDispatch | undefined
+  /** A chat's current provider conversation, by its Orca session id. */
+  chatProviderSession: (orcaSessionId: string) => SessionRelationEnd | null
+  /** A terminal pane's latest provider conversation. */
+  terminalProviderSession: (paneKey: string) => SessionRelationEnd | null
+  record: (relation: SessionRelation) => Promise<boolean>
+  now: () => number
+}
+
+const MISS_RETRY_MS = 2_000
+const MAX_TRACKED = 2_000
+
+/** Turns worker status events into permanent parent→child records; reads only, never touches the status or dispatch flow. */
+export function createSessionRelationRecorder(deps: SessionRelationRecorderDeps): {
+  observe: (event: RelationStatusEvent) => void
+} {
+  const done = new Set<string>()
+  const lastMissAt = new Map<string, number>()
+
+  const childOf = (event: RelationStatusEvent): SessionRelationEnd | null => {
+    const agent = event.payload.agentType
+    if (event.providerSession?.id && agent) {
+      return { agent, sessionId: event.providerSession.id }
+    }
+    const chatId = chatPaneKeySessionId(event.paneKey)
+    return chatId ? deps.chatProviderSession(chatId) : null
+  }
+
+  const parentOf = (dispatch: RelationDispatch): SessionRelationEnd | null => {
+    const chat = dispatch.creator_orca_session_id
+      ? deps.chatProviderSession(dispatch.creator_orca_session_id)
+      : null
+    if (chat) {
+      return chat
+    }
+    return dispatch.creator_pane_key
+      ? deps.terminalProviderSession(dispatch.creator_pane_key)
+      : null
+  }
+
+  const observe = (event: RelationStatusEvent): void => {
+    if (event.isReplay || event.restoredUnconfirmed || !deps.hasAnyDispatches()) {
+      return
+    }
+    const key = `${event.paneKey}|${event.providerSession?.id ?? ''}`
+    const now = deps.now()
+    if (done.has(key) || now - (lastMissAt.get(key) ?? -Infinity) < MISS_RETRY_MS) {
+      return
+    }
+    lastMissAt.set(key, now)
+    if (lastMissAt.size > MAX_TRACKED) {
+      lastMissAt.delete(lastMissAt.keys().next().value!)
+    }
+    try {
+      const dispatch = deps.findActiveDispatch(event.paneKey)
+      const child = dispatch ? childOf(event) : null
+      const parent = dispatch && child ? parentOf(dispatch) : null
+      if (!dispatch || !child || !parent || parent.sessionId === child.sessionId) {
+        return
+      }
+      done.add(key)
+      lastMissAt.delete(key)
+      void deps
+        .record({ parent, child, dispatchId: dispatch.id, recordedAt: now })
+        .catch((error: unknown) => {
+          console.warn('[session-relations] could not record relation:', error)
+        })
+    } catch (error) {
+      console.warn('[session-relations] could not resolve relation:', error)
+    }
+  }
+  return { observe }
+}

@@ -4,6 +4,8 @@ import {
   type AiVaultProjectionDependency
 } from './ai-vault-projection-dependency'
 import { app, ipcMain } from 'electron'
+import type { SessionRelationsResult } from '../../../shared/session-relations/session-relation-types'
+import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import { resetAiVaultSessionListCacheForTests } from '../../ai-vault/listing/cached-session-list'
@@ -262,6 +264,9 @@ export function registerAiVaultHandlers(
     (_event, args: AiVaultSessionTitlesArgs): Promise<AiVaultSessionTitlesResult> =>
       resolveAiVaultSessionTitles(args)
   )
+  ipc.handle('aiVault:listSessionRelations', async (): Promise<SessionRelationsResult> => ({
+    relations: await getSessionRelationStore(app.getPath('userData')).list()
+  }))
   ipc.handle(
     'aiVault:cancelListSessions',
     (event, args: { requestToken?: string } | undefined): void => {

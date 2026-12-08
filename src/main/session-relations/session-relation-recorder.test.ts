@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createSessionRelationRecorder, type RelationDispatch } from './session-relation-recorder'
+import { SessionRelationStore } from './session-relation-store'
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const dispatch = (over: Partial<RelationDispatch> = {}): RelationDispatch => ({
+  id: 'd1',
+  creator_pane_key: 'tab1:leafA',
+  creator_orca_session_id: null,
+  ...over
+})
+
+function setup(
+  over: { dispatch?: RelationDispatch | undefined; chat?: Record<string, string> } = {}
+) {
+  const record = vi.fn().mockResolvedValue(true)
+  const recorder = createSessionRelationRecorder({
+    hasAnyDispatches: () => true,
+    findActiveDispatch: (paneKey) => (paneKey === 'tab2:leafB' ? over.dispatch : undefined),
+    chatProviderSession: (id) =>
+      over.chat?.[id] ? { agent: 'claude', sessionId: over.chat[id] } : null,
+    terminalProviderSession: (pane) =>
+      pane === 'tab1:leafA' ? { agent: 'claude', sessionId: 'parent-sess' } : null,
+    record,
+    now: () => 1000
+  })
+  return { recorder, record }
+}
+const workerEvent = {
+  paneKey: 'tab2:leafB',
+  providerSession: { id: 'child-sess' },
+  payload: { agentType: 'claude' }
+}
+
+describe('session relation recorder', () => {
+  it('records a terminal coordinator → worker once', () => {
+    const { recorder, record } = setup({ dispatch: dispatch() })
+    recorder.observe(workerEvent)
+    recorder.observe(workerEvent)
+    expect(record).toHaveBeenCalledTimes(1)
+    expect(record).toHaveBeenCalledWith({
+      parent: { agent: 'claude', sessionId: 'parent-sess' },
+      child: { agent: 'claude', sessionId: 'child-sess' },
+      dispatchId: 'd1',
+      recordedAt: 1000
+    })
+  })
+
+  it('resolves a chat coordinator through its Orca session id', () => {
+    const { recorder, record } = setup({
+      dispatch: dispatch({ creator_pane_key: null, creator_orca_session_id: 'orca-chat' }),
+      chat: { 'orca-chat': 'chat-provider-id' }
+    })
+    recorder.observe(workerEvent)
+    expect(record.mock.calls[0][0].parent).toEqual({
+      agent: 'claude',
+      sessionId: 'chat-provider-id'
+    })
+  })
+
+  it('records nothing for replays, panes without a dispatch, or an unresolved parent', () => {
+    const replay = setup({ dispatch: dispatch() })
+    replay.recorder.observe({ ...workerEvent, isReplay: true })
+    const none = setup({ dispatch: undefined })
+    none.recorder.observe(workerEvent)
+    const unresolved = setup({ dispatch: dispatch({ creator_pane_key: 'x:y' }) })
+    unresolved.recorder.observe(workerEvent)
+    expect([replay, none, unresolved].map((s) => s.record.mock.calls.length)).toEqual([0, 0, 0])
+  })
+})
+
+describe('SessionRelationStore', () => {
+  it('persists a pair once and reloads it after a restart', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'relations-'))
+    const relation = {
+      parent: { agent: 'claude', sessionId: 'p' },
+      child: { agent: 'codex', sessionId: 'c' },
+      dispatchId: 'd',
+      recordedAt: 5
+    }
+    const first = new SessionRelationStore(dir)
+    expect(await first.record(relation)).toBe(true)
+    expect(await first.record({ ...relation, dispatchId: 'd2' })).toBe(false)
+    expect(
+      JSON.parse(await readFile(join(dir, 'session-relations.json'), 'utf8')).relations
+    ).toHaveLength(1)
+    expect(await new SessionRelationStore(dir).list()).toEqual([relation])
+  })
+})

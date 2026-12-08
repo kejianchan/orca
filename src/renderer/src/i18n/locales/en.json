@@ -33462,5 +33462,33 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "sessionManager": {
+    "settings": {
+      "title": "Orchestration View Enhancements",
+      "description": "Show a session relationship tree in Agent Session History",
+      "body": "Adds a List / Relation tree switch to the Agent Session History sidebar. The tree groups each coordinator session with the worker sessions it dispatched through Orca orchestration. Only dispatches made after this is on are recorded.",
+      "keywords": {
+        "experimental": "experimental",
+        "session": "session",
+        "sessions": "sessions",
+        "manager": "manager",
+        "tree": "tree",
+        "relationship": "relationship",
+        "history": "history"
+      }
+    }
+  },
+  "relationTree": {
+    "list": "List",
+    "tree": "Relation tree",
+    "viewAriaLabel": "Session History view",
+    "childOf": "Child of {{name}}",
+    "collapse": "Collapse child sessions",
+    "expand": "Expand child sessions",
+    "empty": {
+      "noRecords": "No orchestration records yet: sessions dispatched through Orca orchestration appear here",
+      "noMatch": "No matching orchestrated sessions"
+    }
   }
 }

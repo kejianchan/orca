@@ -30,6 +30,8 @@ type AiVaultPanelHeaderProps = {
   adjustmentCount: number
   searchInputRef?: Ref<HTMLInputElement>
   headerAction?: ReactNode
+  /** The List / Relation tree switch; absent where the view is list only. */
+  viewToggle?: ReactNode
   /** Sees search keys first; a handled key is default-prevented. */
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   onQueryChange: (query: string) => void
@@ -62,6 +64,7 @@ export function AiVaultPanelHeader({
   adjustmentCount,
   searchInputRef,
   headerAction,
+  viewToggle,
   onSearchKeyDown,
   onQueryChange,
   onScopeChange,
@@ -151,6 +154,8 @@ export function AiVaultPanelHeader({
           onScopeChange={onScopeChange}
         />
       </div>
+
+      {viewToggle ? <div className="mt-2">{viewToggle}</div> : null}
 
       <div className="mt-2 flex h-8 items-center gap-1.5 rounded-md border border-sidebar-border bg-input/50 px-2 focus-within:border-sidebar-ring focus-within:ring-[2px] focus-within:ring-sidebar-ring/30">
         <Search className="size-3.5 shrink-0 text-muted-foreground" />

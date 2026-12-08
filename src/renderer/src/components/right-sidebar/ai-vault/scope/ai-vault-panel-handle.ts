@@ -26,6 +26,8 @@ export type AiVaultPanelProps = {
   onSessionOpened?: () => void
   /** Set in `/resume`: picking a row resumes it in that chat, and rows offer no other action. */
   resumeHere?: AiVaultResumeHere
+  /** Offers the List / Relation tree switch; the sidebar sets it while the experiment is on. */
+  relationTreeAvailable?: boolean
 }
 
 export function useAiVaultPanelHandle(

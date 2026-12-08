@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useAppStore } from '@/store/index'
 import AiVaultPanel from './AiVaultPanel'
 import type { AiVaultPanelHandle } from '../scope/ai-vault-panel-handle'
 import { useAiVaultSearchFocusRequest } from '../search/use-ai-vault-search-focus-request'
@@ -19,5 +20,6 @@ export default function AiVaultSidebarPanel({
       onFocusSearchHandled()
     }
   }, [focusSearch, onFocusSearchHandled])
-  return <AiVaultPanel ref={panelRef} />
+  const relationTreeAvailable = useAppStore((s) => s.settings?.experimentalSessionManager === true)
+  return <AiVaultPanel ref={panelRef} relationTreeAvailable={relationTreeAvailable} />
 }
