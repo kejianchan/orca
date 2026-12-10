@@ -53,7 +53,8 @@ export function normalizeRightSidebarRoute(
     tab === 'bot-automations' ||
     tab === 'bot-connectors' ||
     tab === 'bot-chats' ||
-    tab === 'bot-people'
+    tab === 'bot-people' ||
+    tab === 'bot-project-explorer'
   ) {
     return {
       rightSidebarTab: tab,

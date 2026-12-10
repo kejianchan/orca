@@ -29,9 +29,9 @@ export function getVisibleRightSidebarActivityItems(
     return items.filter((item) => item.botOnly)
   }
   if (isBot) {
-    // A bot's own tabs lead; Files comes last.
+    // A bot's own tabs lead; Files (and the Project explorer beside it) come last.
     return [
-      ...items.filter((item) => item.botOnly || item.botPageOnly),
+      ...items.filter((item) => (item.botOnly || item.botPageOnly) && !item.onBotPage),
       ...items.filter((item) => item.onBotPage)
     ]
   }

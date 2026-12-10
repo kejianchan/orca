@@ -27915,6 +27915,17 @@
     "files": {
       "tab": "文件"
     },
+    "projectExplorer": {
+      "tab": "资源管理器",
+      "noProject": "这个 Bot 在这台电脑上没有 Project。",
+      "refresh": "刷新",
+      "remoteMembers": "其他主机上的文件夹不会在这里列出。",
+      "noFolders": "这个 Project 在这台电脑上没有文件夹。",
+      "emptyFolder": "空文件夹",
+      "moreEntries": "还有 {{count}} 项，在 Finder 中打开查看全部",
+      "gitRepository": "Git 仓库",
+      "otherHost": "这个 Bot 运行在其他主机上，这里不列出它的 Project 文件夹。"
+    },
     "upcoming": {
       "tidyNightAfter": "每晚 {{from}} 之后，或这台电脑唤醒后",
       "tidyWeekAfter": "每周一次，{{from}} 之后，或这台电脑唤醒后",
@@ -28823,7 +28834,8 @@
       "runningNamed": "正在运行 {{name}}",
       "nextAt": "下次 {{when}}",
       "runsOn": "在 {{host}} 上运行",
-      "disconnected": "已断开连接"
+      "disconnected": "已断开连接",
+      "browseProjectFolders": "在资源管理器中浏览"
     },
     "needs": {
       "chat": "你与 {{name}} 的聊天",

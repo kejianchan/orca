@@ -29863,6 +29863,17 @@
     "files": {
       "tab": "Files"
     },
+    "projectExplorer": {
+      "tab": "Explorer",
+      "noProject": "This bot has no Project on this computer.",
+      "refresh": "Refresh",
+      "remoteMembers": "Folders on other hosts are not listed here.",
+      "noFolders": "This Project has no folders on this computer.",
+      "emptyFolder": "Empty folder",
+      "moreEntries": "{{count}} more \u2014 open in Finder to see all",
+      "gitRepository": "Git repository",
+      "otherHost": "This bot runs on another host, so its Project's folders are not listed here."
+    },
     "paused": {
       "banner": "Paused. Nothing runs for you until you turn it back on.",
       "resume": "Resume"
@@ -31939,7 +31950,8 @@
       "nextAt": "Next {{when}}",
       "runsOn": "Runs on {{host}}",
       "disconnected": "Disconnected",
-      "projectSection": "Project"
+      "projectSection": "Project",
+      "browseProjectFolders": "Browse in Explorer"
     },
     "needs": {
       "access": "{{person}} asked for access",

@@ -1,6 +1,7 @@
 import {
   Activity,
   Files,
+  FolderTree,
   GitBranch,
   House,
   ListChecks,
@@ -23,7 +24,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false
+  showsPeopleTab = false,
+  showsProjectExplorerTab = false
 }: {
   t: Translate
   explorerShortcut: string
@@ -36,6 +38,8 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
+  /** A bot bound to a Project: its folders, browsed from the Project root. */
+  showsProjectExplorerTab?: boolean
 }): ActivityBarItem[] {
   return [
     {
@@ -48,6 +52,20 @@ export function getDefaultRightSidebarActivityItems({
       onBotPage: true,
       labeledTab: isBot
     },
+    ...(showsProjectExplorerTab
+      ? [
+          {
+            id: 'bot-project-explorer' as const,
+            icon: FolderTree,
+            title: t('bots.projectExplorer.tab', 'Explorer'),
+            shortcut: '',
+            // Listed beside Files, after the bot's own tabs.
+            botPageOnly: true,
+            onBotPage: true,
+            labeledTab: isBot
+          }
+        ]
+      : []),
     {
       id: 'bot-activity',
       icon: showsHomeTab ? House : Activity,

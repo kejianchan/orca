@@ -84,6 +84,7 @@ export function useRightSidebarActivityItems({
   const needsYou = isGroupHome ? groupNeedsYou : botNeedsYou
   const showsHomeTab = isBot || isGroupHome
   const showsPeopleTab = useCanViewTeammates(bot)
+  const showsProjectExplorerTab = isBot && Boolean(bot?.projectId)
   // The same read as Activity's count, so connector reads aren't repeated for the tab.
   const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
   const hasChatWorkers = useFocusedChatWorkers(rightSidebarOpen && !isBot).workers.length > 0
@@ -124,7 +125,8 @@ export function useRightSidebarActivityItems({
       showsHomeTab,
       needsYou,
       connectorsNeedingOwner,
-      showsPeopleTab
+      showsPeopleTab,
+      showsProjectExplorerTab
     })
     return [
       ...builtInItems,
@@ -152,6 +154,7 @@ export function useRightSidebarActivityItems({
     needsYou,
     connectorsNeedingOwner,
     showsPeopleTab,
+    showsProjectExplorerTab,
     languageRevision,
     t
   ])
