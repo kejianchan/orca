@@ -67,6 +67,25 @@ function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardSt
 }
 
 /**
+ * What a completed dispatch reads on the board, from the evidence rather than from the worker's own declaration: an
+ * unanswered question outranks it, since the user owes an answer; a dispatch whose work a follow-up took over waits
+ * for nobody, so it reads handed on; anything else keeps what the report declared.
+ */
+function completedDispatchStatus(
+  awaiting: SessionRelationAwaiting | undefined,
+  pendingQuestion: string | null,
+  followUpDispatchId: string | undefined
+): BoardStatus {
+  if (pendingQuestion) {
+    return 'waiting'
+  }
+  if (awaiting && followUpDispatchId) {
+    return 'handed_on'
+  }
+  return completedStatus(awaiting)
+}
+
+/**
  * Whether something already handled the dispatch for the person, in priority order: the user's formal acceptance, a
  * manual mark from the board (any settled state), then closed linked items (only a dispatch that finished waiting on review or a reply). Null when the
  * dispatch reads as its real state.
@@ -123,7 +142,8 @@ function settledAwaiting(relation: SessionRelationView): SessionRelationAwaiting
  * Something that handled the dispatch (see boardDispatchHandled) makes it read completed, while the failure reason and
  * end time it had stay on the result for the drawer to show. Otherwise live dispatch state wins while the row exists;
  * the kept final state covers it after retirement; neither means archived. A completed dispatch whose report declared
- * it waits on the user reads as `review` or `waiting`.
+ * it waits on the user reads as `review` or `waiting`, unless an unanswered question or a follow-up that took its
+ * work over says otherwise.
  */
 export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus {
   const real = deriveRealStatus(relation)
@@ -200,6 +220,8 @@ export function boardManualBlock(relation: SessionRelationView): BoardManualBloc
 
 function deriveRealStatus(relation: SessionRelationView): DerivedStatus {
   const live = relation.live
+  // The live row names the follow-up while it exists; the record keeps it for after the row is retired.
+  const followUpDispatchId = live?.followUpDispatchId ?? relation.followUpDispatchId
   if (live) {
     const pendingQuestion = live.pendingQuestion ?? null
     switch (live.status) {
@@ -208,7 +230,13 @@ function deriveRealStatus(relation: SessionRelationView): DerivedStatus {
       case 'dispatched':
         return base(pendingQuestion ? 'waiting' : 'running', pendingQuestion)
       case 'completed':
-        return { ...base(completedStatus(live.awaiting), null), endedAt: live.endedAt ?? null }
+        return {
+          ...base(
+            completedDispatchStatus(live.awaiting, pendingQuestion, followUpDispatchId),
+            pendingQuestion
+          ),
+          endedAt: live.endedAt ?? null
+        }
       case 'failed':
       case 'circuit_broken': {
         const failureReason = live.failureReason ?? relation.finalState?.failureReason ?? null
@@ -224,7 +252,10 @@ function deriveRealStatus(relation: SessionRelationView): DerivedStatus {
   const final = relation.finalState
   if (final) {
     return final.status === 'completed'
-      ? { ...base(completedStatus(final.awaiting), null), endedAt: final.endedAt }
+      ? {
+          ...base(completedDispatchStatus(final.awaiting, null, followUpDispatchId), null),
+          endedAt: final.endedAt
+        }
       : {
           ...base(settledFailureStatus(final.status, final.failureReason ?? null), null),
           circuitBroken: final.status === 'circuit_broken',

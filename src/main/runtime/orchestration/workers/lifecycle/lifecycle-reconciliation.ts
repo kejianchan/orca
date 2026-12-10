@@ -1,33 +1,14 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-records'
 import { workerReportObservation } from '../reports/worker-report-observation'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { workerDoneRejectionReason } from './worker-done-resend'
+import {
+  buildLifecycleAuthorityRejectionReason,
+  hasLifecycleAuthority
+} from './worker-done-authority'
+import { reportAwaiting } from './worker-report-awaiting'
 import { isSessionRelationAwaiting } from '../../../../../shared/session-relations/session-relation-types'
-
-// Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
-function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
-  if (assigneePaneKey === senderPaneKey) {
-    return true
-  }
-  const assigneeLeaf = parsePaneKey(assigneePaneKey)?.leafId
-  const senderLeaf = parsePaneKey(senderPaneKey)?.leafId
-  return Boolean(assigneeLeaf && senderLeaf && assigneeLeaf === senderLeaf)
-}
-
-export function hasLifecycleAuthority(
-  dispatch: { assignee_handle: string | null; assignee_pane_key: string | null },
-  msg: MessageRow
-): boolean {
-  if (dispatch.assignee_pane_key) {
-    return Boolean(
-      msg.sender_pane_key && isSamePane(dispatch.assignee_pane_key, msg.sender_pane_key)
-    )
-  }
-  // Legacy rows require the recorded handle; payload knowledge alone grants no authority.
-  return dispatch.assignee_handle === msg.from_handle
-}
 
 /** The sender the home's relay import stores a federated Dispatch's reports under. */
 export function isFederatedRelaySender(
@@ -279,8 +260,8 @@ function reconcileWorkerDoneMessage(
     payload.filesModified.every((file) => typeof file === 'string')
       ? payload.filesModified
       : []
-  // Only finished work can wait on the user; an unknown value is ignored rather than refused.
-  const awaiting = outcome === 'succeeded' ? payload.awaiting : undefined
+  // What the report waits on comes from the database as well as from the worker; see reportAwaiting.
+  const awaiting = reportAwaiting(db, dispatchId, outcome, payload.awaiting, onLog)
 
   const result = JSON.stringify({
     provenance: 'worker_report',
@@ -325,16 +306,4 @@ function rejectLifecycleMessage(
   onLog(`Warning: ${msg.type} rejected: ${reason}`)
   db.convertLifecycleMessageToRejection(msg.id, code, reason)
   return { action: 'rejected', code, reason }
-}
-
-function buildLifecycleAuthorityRejectionReason(
-  dispatchId: string,
-  dispatch: { assignee_handle: string | null; assignee_pane_key: string | null },
-  msg: MessageRow
-): string {
-  return (
-    `dispatch ${dispatchId} expected handle ${dispatch.assignee_handle ?? '<unknown>'}, ` +
-    `pane ${dispatch.assignee_pane_key ?? '<legacy>'}; received handle ${msg.from_handle}, ` +
-    `pane ${msg.sender_pane_key ?? '<missing>'}`
-  )
 }

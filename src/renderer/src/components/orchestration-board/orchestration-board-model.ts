@@ -44,39 +44,21 @@ export const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
  * What the board can tell about a worker's latest dispatch. `running` merges the dispatch states "dispatched" and
  * "running": the dispatch row has no separate signal for the worker having started, so they cannot be told apart.
  * `waiting` is an open question or a finished report that waits on a user answer; `review` is a finished report that
- * waits on the user accepting the result. `stopped` is a dispatch the main session stopped or abandoned on purpose.
+ * waits on the user accepting the result. `handed_on` is a finished report whose work a follow-up dispatch took over,
+ * so it waits for nobody. `stopped` is a dispatch the main session stopped or abandoned on purpose.
  */
 export type BoardStatus =
   | 'pending'
   | 'running'
   | 'waiting'
   | 'review'
+  | 'handed_on'
   | 'completed'
   | 'stopped'
   | 'failed'
   | 'archived'
 
-export const BOARD_STATUSES: readonly BoardStatus[] = [
-  'running',
-  'waiting',
-  'review',
-  'pending',
-  'completed',
-  'stopped',
-  'failed',
-  'archived'
-]
-
-/** The statuses the toolbar can filter by; archived rows carry no state to filter on. */
-export const BOARD_FILTER_STATUSES: readonly BoardStatus[] = [
-  'running',
-  'waiting',
-  'review',
-  'pending',
-  'completed',
-  'stopped',
-  'failed'
-]
+export { BOARD_FILTER_STATUSES, BOARD_STATUSES } from './orchestration-board-status'
 
 /** One dispatch the parent sent to this conversation; a worker can be dispatched again for follow-ups. */
 export type BoardDispatch = {
@@ -147,6 +129,7 @@ function emptyCounts(): Record<BoardStatus, number> {
     running: 0,
     waiting: 0,
     review: 0,
+    handed_on: 0,
     completed: 0,
     stopped: 0,
     failed: 0,

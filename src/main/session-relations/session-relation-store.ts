@@ -181,6 +181,30 @@ export class SessionRelationStore {
   }
 
   /**
+   * Fills which follow-up dispatch took a recorded dispatch's work over, where a record lacks it. A record that
+   * already names one keeps it. Returns how many changed.
+   */
+  async setFollowUps(
+    entries: readonly { dispatchId: string; followUpDispatchId: string }[]
+  ): Promise<number> {
+    const map = await this.load()
+    let filled = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      if (!existing || existing.followUpDispatchId) {
+        continue
+      }
+      map.set(key, { ...existing, followUpDispatchId: entry.followUpDispatchId })
+      filled++
+    }
+    if (filled > 0) {
+      await this.persist(map)
+    }
+    return filled
+  }
+
+  /**
    * Sets, or with null removes, a recorded dispatch's acceptance copy. An existing acceptance is kept rather than
    * replaced, so a repeated accept keeps the first time. False when the dispatch is not recorded.
    */

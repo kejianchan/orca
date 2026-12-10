@@ -33514,6 +33514,7 @@
       "running": "In progress",
       "waiting": "Waiting for reply",
       "review": "Waiting for review",
+      "handedOn": "Handed on",
       "completed": "Completed",
       "failed": "Failed",
       "archived": "Archived",
@@ -33540,6 +33541,7 @@
       "active": "In progress",
       "waiting": "Waiting",
       "review": "Review",
+      "handedOn": "Handed on",
       "failed": "Failed",
       "tokens": "Total tokens",
       "stopped": "Stopped"
@@ -33580,6 +33582,7 @@
         "question": "Worker asked a question",
         "awaitingReply": "Finished its turn and waits for your reply",
         "review": "Finished and waits for your review",
+        "handedOn": "Finished; a follow-up took this work over",
         "completed": "Finished",
         "failed": "Failed",
         "manual": "Marked as completed by hand on {{time}} (was: {{previous}})",

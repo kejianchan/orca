@@ -31578,6 +31578,7 @@
       "running": "进行中",
       "waiting": "等待回复",
       "review": "等待验收",
+      "handedOn": "已交接",
       "completed": "已完成",
       "failed": "失败",
       "archived": "已归档",
@@ -31604,6 +31605,7 @@
       "active": "进行中",
       "waiting": "等待回复",
       "review": "等待验收",
+      "handedOn": "已交接",
       "failed": "失败",
       "tokens": "总 tokens",
       "stopped": "已停止"
@@ -31644,6 +31646,7 @@
         "question": "Worker 发起提问",
         "awaitingReply": "本轮已结束，等待你的回复",
         "review": "已完成，等待你验收",
+        "handedOn": "已完成，后续工作已交给续派",
         "completed": "已结束",
         "failed": "失败",
         "manual": "于 {{time}} 手动标记为已完成（原状态：{{previous}}）",

@@ -11,7 +11,7 @@ import {
   recordDispatchAcceptance
 } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { awaitingOf, readDispatchRows } from './session-relation-dispatch-state'
+import { awaitingOf, readDispatchRows } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
 
 type DbHandle = Pick<OrchestrationDb, 'db'>

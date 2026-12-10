@@ -200,6 +200,17 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
   return row?.pending === 1
 }
 
+/**
+ * Whether the Dispatch has a question nobody answered yet. Read before a worker report settles, while the question is
+ * still open: the settlement closes it, so afterwards only a question asked later is open.
+ */
+export function hasPendingQuestion(this: OrchestrationDb, dispatchId: string): boolean {
+  const row = this.db
+    .prepare("SELECT 1 FROM question_threads WHERE dispatch_id = ? AND status = 'pending' LIMIT 1")
+    .get(dispatchId)
+  return row !== undefined
+}
+
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
   // Every settlement passes here, so transfer helper mail to the Run here too.
   handHelperMailToRun(this, dispatchId)
@@ -223,6 +234,7 @@ export type QuestionThreadsMethods = {
   getQuestionRaw: typeof getQuestionRaw
   answerQuestion: typeof answerQuestion
   awaitsAnswerToLatestQuestion: typeof awaitsAnswerToLatestQuestion
+  hasPendingQuestion: typeof hasPendingQuestion
   closeQuestionsForDispatch: typeof closeQuestionsForDispatch
 }
 
@@ -233,6 +245,7 @@ export function attachQuestionThreads(ctor: { prototype: object }): void {
     getQuestionRaw,
     answerQuestion,
     awaitsAnswerToLatestQuestion,
+    hasPendingQuestion,
     closeQuestionsForDispatch
   })
 }
