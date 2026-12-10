@@ -18,14 +18,19 @@ import {
 import {
   boardManualBlock,
   deriveBoardStatus,
+  type BoardItemClosure,
   type BoardManualBlock,
   type BoardManualMark
 } from './orchestration-board-derive'
 
 export {
+  boardDispatchHandled,
+  boardItemsClosedOutcome,
   boardManualBlock,
   boardManualPreviousStatus,
   deriveBoardStatus,
+  type BoardDispatchHandled,
+  type BoardItemClosure,
   type BoardManualBlock,
   type BoardManualMark
 } from './orchestration-board-derive'
@@ -78,6 +83,7 @@ export type BoardDispatch = {
   dispatchedAt: number
   endedAt: number | null
   manual: BoardManualMark | null
+  itemClosure: BoardItemClosure | null
   manualBlock: BoardManualBlock
 }
 
@@ -100,6 +106,8 @@ export type BoardNode = {
   endedAt: number | null
   /** Set when the latest dispatch was marked completed by hand; status then reads completed. */
   manual: BoardManualMark | null
+  /** Set when the latest dispatch's linked items are all closed and no manual mark exists; status then reads completed. */
+  itemClosure: BoardItemClosure | null
   /** Whether the latest dispatch can be marked completed; null for a root too, which has no dispatch. */
   manualBlock: BoardManualBlock
   /** Every dispatch from the parent, oldest first; empty for a root. */
@@ -263,6 +271,7 @@ export function buildOrchestrationBoard(
         dispatchedAt: entry.recordedAt,
         endedAt: state.endedAt,
         manual: state.manual,
+        itemClosure: state.itemClosure,
         manualBlock: boardManualBlock(entry)
       }
     })
@@ -279,6 +288,7 @@ export function buildOrchestrationBoard(
       dispatchedAt: relation?.recordedAt ?? null,
       endedAt: derived?.endedAt ?? null,
       manual: derived?.manual ?? null,
+      itemClosure: derived?.itemClosure ?? null,
       manualBlock: relation ? boardManualBlock(relation) : null,
       dispatches,
       latest: relation ?? null,

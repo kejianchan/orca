@@ -33619,6 +33619,16 @@
         "failed": "Could not save the change."
       }
     },
+    "itemClosure": {
+      "tag": {
+        "done": "Item done",
+        "canceled": "Item canceled",
+        "closed": "Items closed"
+      },
+      "done": "Shown as completed because the linked item is done (was: {{previous}})",
+      "canceled": "Shown as completed because the linked item was canceled (was: {{previous}})",
+      "closed": "Shown as completed because every linked item is closed (was: {{previous}})"
+    },
     "fold": {
       "hideCompleted": "Hide completed",
       "filterOverrides": "The status filter asks for completed or stopped sessions, so they are shown.",

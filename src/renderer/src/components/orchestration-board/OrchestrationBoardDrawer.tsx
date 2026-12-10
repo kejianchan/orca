@@ -16,6 +16,7 @@ import type { OrchestrationBoardManualActions } from './use-orchestration-board-
 import { boardManualOffer } from './orchestration-board-manual'
 import { buildBoardTimeline } from './orchestration-board-timeline'
 import { BoardManualTag } from './OrchestrationBoardManualTag'
+import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
 import { BoardManualPanel, DispatchManualButton } from './OrchestrationBoardManualControls'
 import { boardStopReason } from './orchestration-board-stop-reason'
 import { BoardDrawerItems, BoardDrawerWorkerStatus } from './OrchestrationBoardDrawerFacts'
@@ -119,6 +120,7 @@ export function OrchestrationBoardDrawer({
             <span aria-hidden className={cn('size-1.5 rounded-full', styles.dot)} />
             {boardStatusLabel(node.status, t)}
             {manual ? <BoardManualTag manual={manual} /> : null}
+            {node.itemClosure ? <BoardItemClosureTag closure={node.itemClosure} /> : null}
           </span>
         ) : (
           <span className="text-muted-foreground">
@@ -281,6 +283,9 @@ export function OrchestrationBoardDrawer({
                     {boardStatusLabel(dispatch.status, t)}
                   </span>
                   {dispatch.manual ? <BoardManualTag manual={dispatch.manual} /> : null}
+                  {dispatch.itemClosure ? (
+                    <BoardItemClosureTag closure={dispatch.itemClosure} />
+                  ) : null}
                   <span className="shrink-0 text-2xs text-muted-foreground">
                     {formatBoardAgo(dispatch.dispatchedAt, now)}
                   </span>

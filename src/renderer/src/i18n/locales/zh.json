@@ -31683,6 +31683,16 @@
         "failed": "保存失败。"
       }
     },
+    "itemClosure": {
+      "tag": {
+        "done": "Item 已完成",
+        "canceled": "Item 已取消",
+        "closed": "Item 已关闭"
+      },
+      "done": "因关联 Item 已完成显示为已完成（原状态：{{previous}}）",
+      "canceled": "因关联 Item 已取消显示为已完成（原状态：{{previous}}）",
+      "closed": "因关联 Item 均已关闭显示为已完成（原状态：{{previous}}）"
+    },
     "fold": {
       "hideCompleted": "隐藏已完成",
       "filterOverrides": "状态筛选选中了已完成或已停止，因此照常显示。",
