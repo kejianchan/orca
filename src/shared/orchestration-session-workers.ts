@@ -55,6 +55,9 @@ export type OrchestrationSessionWorker = {
   /** Passive live status recorded via `orchestration task-update --note`; absent when unset or on older hosts. */
   progressNote?: string | null
   progressUpdatedAt?: number | null
+  /** When its agent last reported any status (terminal hook or chat status row); absent when none was seen and
+   *  from older hosts. */
+  lastActivityAt?: number
   /** Epoch ms the Dispatch started. */
   startedAt: number
   /** Epoch ms the Dispatch settled; null while it runs. */

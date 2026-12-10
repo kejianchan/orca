@@ -169,4 +169,71 @@ describe('SessionRelationStore', () => {
     expect(entry.child.sessionId).toBe('a')
     expect(entry).not.toHaveProperty('finalState')
   })
+  it('sets, replaces and clears a board override, keeps it across a reload and beside a final state', async () => {
+    const store = new SessionRelationStore(dir)
+    await store.record(relation('a'))
+    const manualState = {
+      status: 'completed' as const,
+      markedAt: 900,
+      source: 'board' as const,
+      previous: { status: 'failed' as const, failureReason: 'stopped' }
+    }
+    expect(await store.setManualState('d-a', manualState)).toBe(true)
+    expect(await store.setManualState('d-missing', manualState)).toBe(false)
+    // A final state written later must not drop the override.
+    await store.setFinalStates([
+      {
+        dispatchId: 'd-a',
+        finalState: { status: 'failed', failureReason: 'stopped', endedAt: 800 }
+      }
+    ])
+    const reloaded = await new SessionRelationStore(dir).list()
+    expect(reloaded[0]).toMatchObject({
+      manualState,
+      finalState: { status: 'failed', failureReason: 'stopped', endedAt: 800 }
+    })
+
+    expect(await store.setManualState('d-a', null)).toBe(true)
+    const cleared = await new SessionRelationStore(dir).list()
+    expect(cleared[0]).not.toHaveProperty('manualState')
+    expect(cleared[0]).toHaveProperty('finalState')
+  })
+
+  it('drops a malformed board override but keeps the record', async () => {
+    await writeFile(
+      join(dir, SESSION_RELATIONS_FILE),
+      JSON.stringify({
+        version: 1,
+        relations: [
+          {
+            parent: { agent: 'claude', sessionId: 'p' },
+            child: { agent: 'codex', sessionId: 'c' },
+            dispatchId: 'd1',
+            recordedAt: 7,
+            manualState: { status: 'failed', markedAt: 1, previous: { status: 'failed' } }
+          },
+          {
+            parent: { agent: 'claude', sessionId: 'p' },
+            child: { agent: 'codex', sessionId: 'c2' },
+            dispatchId: 'd2',
+            recordedAt: 8,
+            manualState: {
+              status: 'completed',
+              markedAt: 2,
+              source: 'board',
+              previous: { status: 'archived', awaiting: 'review' }
+            }
+          }
+        ]
+      })
+    )
+    const list = await new SessionRelationStore(dir).list()
+    expect(list[0]).not.toHaveProperty('manualState')
+    expect(list[1].manualState).toEqual({
+      status: 'completed',
+      markedAt: 2,
+      source: 'board',
+      previous: { status: 'archived' }
+    })
+  })
 })

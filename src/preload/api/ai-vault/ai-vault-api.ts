@@ -1,4 +1,8 @@
-import type { SessionRelationsResult } from '../../../shared/session-relations/session-relation-types'
+import type {
+  SessionRelationManualStateArgs,
+  SessionRelationManualStateResult,
+  SessionRelationsResult
+} from '../../../shared/session-relations/session-relation-types'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -56,6 +60,10 @@ export type AiVaultApi = {
   resolveSessionTitles: (args: AiVaultSessionTitlesArgs) => Promise<AiVaultSessionTitlesResult>
   /** Permanent coordinator→worker conversation records, local machine only. */
   listSessionRelations: () => Promise<SessionRelationsResult>
+  /** Marks a finished dispatch completed on the Orchestration Board (or removes the mark); board display only. */
+  setSessionRelationManualState: (
+    args: SessionRelationManualStateArgs
+  ) => Promise<SessionRelationManualStateResult>
   cancelListSessions: (args: { requestToken: string }) => Promise<void>
   prepareSessionResume: (
     args: AiVaultPrepareSessionResumeRequest

@@ -1,0 +1,99 @@
+import type { Translate } from '@/i18n/use-translate'
+import {
+  boardManualPreviousStatus,
+  boardNodeTitle,
+  type BoardNode
+} from './orchestration-board-model'
+import { BOARD_STATUS_STYLE } from './orchestration-board-status'
+import { boardManualPreviousLabel, formatBoardMarkedAt } from './orchestration-board-manual'
+
+export type TimelineEntry = { key: string; tone: string; text: string; at: number | null }
+
+/** The drawer's timeline. A manual mark keeps what really happened, then adds the mark after it. */
+export function buildBoardTimeline(
+  node: BoardNode,
+  parent: BoardNode | null,
+  t: Translate
+): TimelineEntry[] {
+  const { manual } = node
+  const shownStatus = manual ? boardManualPreviousStatus(manual.previous) : node.status
+  const timeline: TimelineEntry[] = []
+  if (parent && node.dispatchedAt) {
+    timeline.push({
+      key: 'dispatched',
+      tone: 'bg-muted-foreground/60',
+      text: t('orchestrationBoard.drawer.timeline.dispatched', 'Dispatched by {{parent}}', {
+        parent: boardNodeTitle(parent)
+      }),
+      at: node.dispatchedAt
+    })
+  }
+  if (shownStatus === 'waiting') {
+    timeline.push(
+      node.pendingQuestion
+        ? {
+            key: 'question',
+            tone: BOARD_STATUS_STYLE.waiting.dot,
+            text: t('orchestrationBoard.drawer.timeline.question', 'Worker asked a question'),
+            at: null
+          }
+        : {
+            key: 'awaitingReply',
+            tone: BOARD_STATUS_STYLE.waiting.dot,
+            text: t(
+              'orchestrationBoard.drawer.timeline.awaitingReply',
+              'Finished its turn and waits for your reply'
+            ),
+            at: node.endedAt
+          }
+    )
+  }
+  if (shownStatus === 'review') {
+    timeline.push({
+      key: 'review',
+      tone: BOARD_STATUS_STYLE.review.dot,
+      text: t('orchestrationBoard.drawer.timeline.review', 'Finished and waits for your review'),
+      at: node.endedAt
+    })
+  }
+  if (shownStatus === 'completed') {
+    timeline.push({
+      key: 'done',
+      tone: BOARD_STATUS_STYLE.completed.dot,
+      text: t('orchestrationBoard.drawer.timeline.completed', 'Finished'),
+      at: node.endedAt
+    })
+  }
+  if (shownStatus === 'stopped') {
+    timeline.push({
+      key: 'stopped',
+      tone: BOARD_STATUS_STYLE.stopped.dot,
+      text: t('orchestrationBoard.drawer.timeline.stopped', 'Stopped by the main session'),
+      at: node.endedAt
+    })
+  }
+  if (shownStatus === 'failed') {
+    timeline.push({
+      key: 'failed',
+      tone: BOARD_STATUS_STYLE.failed.dot,
+      text: t('orchestrationBoard.drawer.timeline.failed', 'Failed'),
+      at: node.endedAt
+    })
+  }
+  if (manual) {
+    timeline.push({
+      key: 'manual',
+      tone: BOARD_STATUS_STYLE.completed.dot,
+      text: t(
+        'orchestrationBoard.drawer.timeline.manual',
+        'Marked as completed by hand on {{time}} (was: {{previous}})',
+        {
+          time: formatBoardMarkedAt(manual.markedAt),
+          previous: boardManualPreviousLabel(manual, t)
+        }
+      ),
+      at: manual.markedAt
+    })
+  }
+  return timeline
+}

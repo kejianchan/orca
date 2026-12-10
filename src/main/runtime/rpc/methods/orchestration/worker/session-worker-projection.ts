@@ -90,6 +90,7 @@ export function projectSessionWorker(
       ? null
       : (epochMs(dispatch?.completed_at ?? null) ?? null)
   const chatSessionId = structured?.sessionId ?? chatAssigneeSessionId(durable.agentTerminalHandle)
+  const lastActivityAt = sessionWorkerLastActivityAt(worker, chatSessionId, chatStatusRows)
   return {
     dispatchId: worker.dispatchId,
     taskId: worker.taskId,
@@ -114,9 +115,26 @@ export function projectSessionWorker(
           progressUpdatedAt: epochMs(dispatch.progress_updated_at)
         }
       : {}),
+    ...(lastActivityAt === null ? {} : { lastActivityAt }),
     startedAt: epochMs(dispatch?.dispatched_at ?? dispatch?.created_at ?? null) ?? Date.now(),
     settledAt
   }
+}
+
+/** When the worker's agent last reported: its terminal's fleet evidence, else its chat's status row. */
+export function sessionWorkerLastActivityAt(
+  worker: Pick<OrchestrationFleetWorker, 'evidence'>,
+  chatSessionId: string | null,
+  chatStatusRows: ReadonlyMap<
+    string,
+    Pick<AgentStatusIpcPayload, 'receivedAt' | 'evidenceObservedAt'>
+  >
+): number | null {
+  if (worker.evidence.lastObservedAt !== null) {
+    return worker.evidence.lastObservedAt
+  }
+  const row = chatSessionId ? chatStatusRows.get(chatPaneKey(chatSessionId)) : undefined
+  return row ? (row.evidenceObservedAt ?? row.receivedAt) : null
 }
 
 /** A terminal worker's state comes with its fleet evidence; a chat worker binds no terminal, so its chat's row speaks. */

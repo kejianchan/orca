@@ -29870,7 +29870,7 @@
       "remoteMembers": "Folders on other hosts are not listed here.",
       "noFolders": "This Project has no folders on this computer.",
       "emptyFolder": "Empty folder",
-      "moreEntries": "{{count}} more \u2014 open in Finder to see all",
+      "moreEntries": "{{count}} more — open in Finder to see all",
       "gitRepository": "Git repository",
       "otherHost": "This bot runs on another host, so its Project's folders are not listed here."
     },
@@ -33516,14 +33516,16 @@
       "review": "Waiting for review",
       "completed": "Completed",
       "failed": "Failed",
-      "archived": "Archived"
+      "archived": "Archived",
+      "stopped": "Stopped"
     },
     "roots": {
       "heading": "Orchestrations",
       "recent": "Last 24 hours",
       "older": "Earlier · records only",
       "children": "{{count}} sub-sessions",
-      "attention": "{{count}} need attention"
+      "attention": "{{count}} need attention",
+      "allDone": "All completed ({{count}})"
     },
     "node": {
       "notInHistory": "Not in Session History",
@@ -33537,7 +33539,8 @@
       "waiting": "Waiting",
       "review": "Review",
       "failed": "Failed",
-      "tokens": "Total tokens"
+      "tokens": "Total tokens",
+      "stopped": "Stopped"
     },
     "tools": {
       "zoomIn": "Zoom in",
@@ -33576,14 +33579,101 @@
         "awaitingReply": "Finished its turn and waits for your reply",
         "review": "Finished and waits for your review",
         "completed": "Finished",
-        "failed": "Failed"
+        "failed": "Failed",
+        "manual": "Marked as completed by hand on {{time}} (was: {{previous}})",
+        "stopped": "Stopped by the main session"
       },
       "children": "Sub-sessions ({{count}})",
       "dispatches": "Dispatch history ({{count}})",
       "openSession": "Open session",
       "openDirectory": "Open branch directory",
       "copyResume": "Copy resume command",
-      "unavailable": "This session is no longer in Session History, so session actions are unavailable."
+      "unavailable": "This session is no longer in Session History, so session actions are unavailable.",
+      "previousFailure": "Original failure reason",
+      "stopped": "Stopped",
+      "stoppedBody": "The main session stopped this worker (worker-stop). This is not a failure.",
+      "abandonedBody": "The main session abandoned this worker (worker-abandon). This is not a failure.",
+      "worker": "Worker right now",
+      "progressNote": "Latest progress",
+      "items": "Linked items"
+    },
+    "manual": {
+      "tag": "Manual",
+      "tagTitle": "Marked as completed by hand on {{time}} (was: {{previous}})",
+      "mark": "Mark as completed",
+      "unmark": "Undo manual mark",
+      "note": "Changes only what this board shows. The orchestration task keeps its state, and the main session is not notified or re-dispatched.",
+      "blocked": {
+        "pending": "Not dispatched yet. Wait for the dispatch to end, or have the main session stop the worker, before marking it.",
+        "running": "Still in progress. Wait for the worker to finish, or have the main session stop it, before marking it.",
+        "question": "The worker has an unanswered question. Answer it, or have the main session stop the worker, before marking it."
+      },
+      "toast": {
+        "marked": "Marked as completed",
+        "unmarked": "Manual mark removed",
+        "notSettled": "This dispatch is still open, so it cannot be marked as completed.",
+        "alreadyCompleted": "This dispatch has already completed.",
+        "unknown": "This dispatch record could not be found.",
+        "failed": "Could not save the change."
+      }
+    },
+    "fold": {
+      "hideCompleted": "Hide completed",
+      "filterOverrides": "The status filter asks for completed or stopped sessions, so they are shown.",
+      "stack": "{{count}} completed",
+      "expandStack": "Show {{count}} completed sessions"
+    },
+    "worker": {
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} d",
+      "working": "Working",
+      "blocked": "Blocked",
+      "waiting": "Waiting for input",
+      "idle": "Idle",
+      "unknown": "Status unknown",
+      "exited": "Terminal exited",
+      "idleFor": "Idle {{duration}}",
+      "noUpdate": "{{label}} · no update in {{duration}}",
+      "activeNow": "{{label}} · active just now",
+      "quiet": "{{label}} · no activity for {{duration}}"
+    },
+    "item": {
+      "open": "Open item #{{number}}",
+      "botMissing": "The bot that owns item #{{number}} is not on this computer.",
+      "status": {
+        "planned": "Planned",
+        "working": "In progress",
+        "waiting": "Waiting",
+        "needsYou": "Needs you",
+        "done": "Done",
+        "canceled": "Canceled"
+      }
+    },
+    "reply": {
+      "heading": "Reply",
+      "headingReview": "Review or reply",
+      "placeholder": "Your reply goes to the main session, which passes it to this worker…",
+      "label": "Reply to the main session",
+      "terminalConfirm": "The main session runs in a terminal: this is typed straight into it and may interrupt what it is doing. Click again to send.",
+      "approve": "Approve",
+      "confirmApprove": "Confirm approve",
+      "send": "Send reply",
+      "confirmSend": "Confirm send",
+      "cancel": "Cancel",
+      "noteTerminal": "Sent to the main session’s terminal. Approving does not mark the worker completed here.",
+      "noteChat": "Sent to the main session’s chat. Approving does not mark the worker completed here.",
+      "notOpen": "The main session is not open in a tab, so the board cannot send to it. Open it, then reply here.",
+      "openMain": "Open main session",
+      "toast": {
+        "sent": "Sent to the main session",
+        "unconfirmed": "Sent, but the main session has not confirmed it yet"
+      },
+      "message": {
+        "approve": "[Board review] Worker \"{{title}}\" (dispatch {{dispatchId}}): approved.",
+        "question": "[Board reply] Worker \"{{title}}\" (dispatch {{dispatchId}}, question {{questionId}}):\n{{body}}\n\nPass this answer to the worker with `orca orchestration reply --id {{questionId}}`.",
+        "reply": "[Board reply] Worker \"{{title}}\" (dispatch {{dispatchId}}, finished its turn and waits for a reply):\n{{body}}\n\nContinue with this worker accordingly."
+      }
     }
   }
 }

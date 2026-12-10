@@ -5,6 +5,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { OrchestrationBoardNodeCard } from './OrchestrationBoardNodeCard'
+import { BoardFoldStackCards, BoardFoldStackEdges } from './OrchestrationBoardFoldStack'
+import type { BoardFoldStack } from './orchestration-board-fold'
+import type { OrchestrationBoardManualActions } from './use-orchestration-board-manual-actions'
 import {
   BOARD_STATUSES,
   boardNodeMatches,
@@ -22,6 +25,9 @@ import {
 } from './orchestration-board-layout'
 import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
 import { formatBoardAgo, formatBoardTokens } from './orchestration-board-format'
+
+const NO_STACKS: ReadonlyMap<string, BoardFoldStack> = new Map()
+const NO_EXPAND = (): void => {}
 
 const MIN_ZOOM = 0.3
 const MAX_ZOOM = 1.6
@@ -71,9 +77,12 @@ export function OrchestrationBoardGraph({
   selectedId,
   collapsed,
   fitVersion,
+  manualActions,
+  foldStacks = NO_STACKS,
   onSelect,
   onToggleCollapse,
-  onExpandAll
+  onExpandAll,
+  onExpandStack = NO_EXPAND
 }: {
   root: BoardRoot
   now: number
@@ -82,9 +91,13 @@ export function OrchestrationBoardGraph({
   collapsed: ReadonlySet<string>
   /** Bumped when the page wants the graph re-fitted (all expanded). */
   fitVersion: number
+  manualActions: OrchestrationBoardManualActions
+  /** Settled workers folded into one card per parent, by parent id; empty while folding is off. */
+  foldStacks?: ReadonlyMap<string, BoardFoldStack>
   onSelect: (id: string) => void
   onToggleCollapse: (id: string) => void
   onExpandAll: () => void
+  onExpandStack?: (parentId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -92,7 +105,10 @@ export function OrchestrationBoardGraph({
   const [dragging, setDragging] = useState(false)
   const dragRef = useRef<{ x: number; y: number } | null>(null)
 
-  const layout = useMemo(() => layoutBoardTree(root.node, collapsed), [root.node, collapsed])
+  const layout = useMemo(
+    () => layoutBoardTree(root.node, collapsed, foldStacks),
+    [root.node, collapsed, foldStacks]
+  )
   const edges = useMemo(() => boardEdges(root.node, layout), [root.node, layout])
   const filtering = isBoardFilterActive(filter)
   const nodes = useMemo(() => {
@@ -186,6 +202,12 @@ export function OrchestrationBoardGraph({
       tone: BOARD_STATUS_STYLE.review.text
     },
     {
+      key: 'stopped',
+      value: counts.stopped,
+      label: t('orchestrationBoard.summary.stopped', 'Stopped'),
+      tone: BOARD_STATUS_STYLE.stopped.text
+    },
+    {
       key: 'failed',
       value: counts.failed,
       label: t('orchestrationBoard.summary.failed', 'Failed'),
@@ -208,8 +230,12 @@ export function OrchestrationBoardGraph({
         dragging ? 'cursor-grabbing' : 'cursor-grab'
       )}
       onPointerDown={(event) => {
+        // React bubbles events from portaled content (a card's context menu) up to here; only a press on the
+        // canvas itself may pan, or the pointer capture taken below steals the menu item's click.
         if (
           event.button !== 0 ||
+          !(event.target instanceof Node) ||
+          !event.currentTarget.contains(event.target) ||
           (event.target instanceof Element && event.target.closest('[data-board-interactive]'))
         ) {
           return
@@ -280,7 +306,14 @@ export function OrchestrationBoardGraph({
               </g>
             )
           })}
+          <BoardFoldStackEdges layout={layout} />
         </svg>
+        <BoardFoldStackCards
+          layout={layout}
+          stacks={foldStacks}
+          filter={filtering ? filter : null}
+          onExpand={onExpandStack}
+        />
         {nodes.map((node) => {
           const position = layout.positions.get(node.id)
           return position ? (
@@ -293,8 +326,10 @@ export function OrchestrationBoardGraph({
               selected={selectedId === node.id}
               dimmed={filtering && !boardNodeMatches(node, filter)}
               collapsed={collapsed.has(node.id)}
+              manualBusy={node.dispatchId ? manualActions.busy.has(node.dispatchId) : false}
               onSelect={onSelect}
               onToggleCollapse={onToggleCollapse}
+              onSetManualCompleted={manualActions.setCompleted}
             />
           ) : null
         })}

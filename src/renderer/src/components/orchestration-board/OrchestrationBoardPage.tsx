@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Network, Search, X } from 'lucide-react'
+import { Eye, EyeOff, Network, Search, X } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +13,7 @@ import { OrchestrationBoardGraph } from './OrchestrationBoardGraph'
 import { OrchestrationBoardRootList } from './OrchestrationBoardRootList'
 import {
   BOARD_FILTER_STATUSES,
+  boardNodeMatches,
   walkBoardNode,
   type BoardNode,
   type BoardStatus
@@ -20,8 +21,18 @@ import {
 import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
 import { useOrchestrationBoardData } from './use-orchestration-board-data'
 import { useOrchestrationBoardSessionActions } from './use-orchestration-board-session-actions'
+import { useOrchestrationBoardManualActions } from './use-orchestration-board-manual-actions'
+import { useOrchestrationBoardFoldPrefs } from './use-orchestration-board-fold-prefs'
+import {
+  boardFoldStacks,
+  isBoardFoldActive,
+  isBoardRootAllSettled,
+  type BoardFoldStack
+} from './orchestration-board-fold'
 
 const NO_STATUSES: ReadonlySet<BoardStatus> = new Set()
+const NO_STACKS: ReadonlyMap<string, BoardFoldStack> = new Map()
+const NO_IDS: ReadonlySet<string> = new Set()
 
 /** Full-screen board of orchestrated sessions: who dispatched whom, and how each dispatch stands. */
 export default function OrchestrationBoardPage(): React.JSX.Element {
@@ -29,6 +40,7 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
   const closePage = useAppStore((s) => s.closeOrchestrationBoardPage)
   const { roots, sessions, now, loading, error, refresh } = useOrchestrationBoardData()
   const actions = useOrchestrationBoardSessionActions(sessions)
+  const manualActions = useOrchestrationBoardManualActions(refresh)
   const [rootId, setRootId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
@@ -36,9 +48,37 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
   const [statuses, setStatuses] = useState<ReadonlySet<BoardStatus>>(NO_STATUSES)
   const [fitVersion, setFitVersion] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
+  const { hideCompleted, setHideCompleted, doneRootsOpen, setDoneRootsOpen } =
+    useOrchestrationBoardFoldPrefs()
+  // Parents whose folded settled workers the person opened; forgotten with the orchestration.
+  const [expandedStacks, setExpandedStacks] = useState<ReadonlySet<string>>(NO_IDS)
 
-  const root = roots.find((candidate) => candidate.node.id === rootId) ?? roots[0] ?? null
+  // With completed work hidden, the board opens on an orchestration that still needs something.
+  const root =
+    roots.find((candidate) => candidate.node.id === rootId) ??
+    (hideCompleted ? roots.find((candidate) => !isBoardRootAllSettled(candidate)) : undefined) ??
+    roots[0] ??
+    null
   const filter = useMemo(() => ({ query, statuses }), [query, statuses])
+  const foldActive = isBoardFoldActive(hideCompleted, filter)
+  const foldStacks = useMemo(() => {
+    if (!root || !foldActive) {
+      return NO_STACKS
+    }
+    // The selected session and search hits stay visible.
+    const keepVisible = new Set<string>()
+    if (selectedId) {
+      keepVisible.add(selectedId)
+    }
+    if (query.trim()) {
+      walkBoardNode(root.node, (node) => {
+        if (boardNodeMatches(node, { query, statuses: NO_STATUSES })) {
+          keepVisible.add(node.id)
+        }
+      })
+    }
+    return boardFoldStacks(root.node, { expanded: expandedStacks, keepVisible })
+  }, [expandedStacks, foldActive, query, root, selectedId])
 
   const { selectedNode, selectedParent } = useMemo(() => {
     const nodes = new Map<string, BoardNode>()
@@ -54,7 +94,16 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
     setRootId(id)
     setSelectedId(null)
     setCollapsed(new Set())
+    setExpandedStacks(NO_IDS)
   }, [])
+  const expandStack = useCallback((parentId: string): void => {
+    setExpandedStacks((current) => new Set(current).add(parentId))
+  }, [])
+  const toggleHideCompleted = (): void => {
+    setHideCompleted(!hideCompleted)
+    setExpandedStacks(NO_IDS)
+    setFitVersion((version) => version + 1)
+  }
   const toggleCollapse = useCallback((id: string): void => {
     setCollapsed((current) => {
       const next = new Set(current)
@@ -199,6 +248,32 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
               )
             })}
           </div>
+          <button
+            type="button"
+            aria-pressed={hideCompleted}
+            onClick={toggleHideCompleted}
+            title={
+              hideCompleted && !foldActive
+                ? t(
+                    'orchestrationBoard.fold.filterOverrides',
+                    'The status filter asks for completed or stopped sessions, so they are shown.'
+                  )
+                : undefined
+            }
+            className={cn(
+              'ml-auto inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-2xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              hideCompleted
+                ? 'border-foreground/30 bg-accent text-foreground'
+                : 'border-border text-muted-foreground hover:bg-accent/60'
+            )}
+          >
+            {hideCompleted ? (
+              <EyeOff className="size-3" aria-hidden />
+            ) : (
+              <Eye className="size-3" aria-hidden />
+            )}
+            {t('orchestrationBoard.fold.hideCompleted', 'Hide completed')}
+          </button>
         </div>
         {error ? (
           <p role="alert" className={cn('py-1.5 text-xs text-destructive', RAIL_PAGE_GUTTER_X)}>
@@ -210,6 +285,9 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
             roots={roots}
             selectedId={root?.node.id ?? null}
             now={now}
+            foldDone={hideCompleted}
+            doneOpen={doneRootsOpen}
+            onDoneOpenChange={setDoneRootsOpen}
             onSelect={selectRoot}
           />
           {root ? (
@@ -221,9 +299,12 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
                 selectedId={selectedNode?.id ?? null}
                 collapsed={collapsed}
                 fitVersion={fitVersion}
+                manualActions={manualActions}
+                foldStacks={foldStacks}
                 onSelect={setSelectedId}
                 onToggleCollapse={toggleCollapse}
                 onExpandAll={expandAll}
+                onExpandStack={expandStack}
               />
               {selectedNode ? (
                 <OrchestrationBoardDrawer
@@ -231,6 +312,7 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
                   parent={selectedParent}
                   now={now}
                   actions={actions}
+                  manualActions={manualActions}
                   onSelect={setSelectedId}
                   onClose={() => setSelectedId(null)}
                 />
