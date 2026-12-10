@@ -1,159 +1,16 @@
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
-import {
-  isSessionRelationAwaiting,
-  type SessionRelation,
-  type SessionRelationEnd,
-  type SessionRelationFinalState,
-  type SessionRelationManualPrevious,
-  type SessionRelationManualState
+import type {
+  SessionRelation,
+  SessionRelationAcceptance,
+  SessionRelationFinalState,
+  SessionRelationManualState
 } from '../../shared/session-relations/session-relation-types'
+import { parseRelations } from './session-relation-record-parse'
 
 const FILE_VERSION = 1
 export const SESSION_RELATIONS_FILE = 'session-relations.json'
-
-function isEnd(value: unknown): value is SessionRelationEnd {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'agent' in value &&
-    typeof value.agent === 'string' &&
-    'sessionId' in value &&
-    typeof value.sessionId === 'string'
-  )
-}
-
-function parseFinalState(value: unknown): SessionRelationFinalState | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined
-  }
-  const status = 'status' in value ? value.status : undefined
-  const endedAt = 'endedAt' in value ? value.endedAt : undefined
-  if (
-    (status !== 'completed' && status !== 'failed' && status !== 'circuit_broken') ||
-    typeof endedAt !== 'number'
-  ) {
-    return undefined
-  }
-  const failureReason =
-    'failureReason' in value && typeof value.failureReason === 'string'
-      ? value.failureReason
-      : undefined
-  const awaiting =
-    status === 'completed' && 'awaiting' in value && isSessionRelationAwaiting(value.awaiting)
-      ? value.awaiting
-      : undefined
-  return {
-    status,
-    endedAt,
-    ...(failureReason ? { failureReason } : {}),
-    ...(awaiting ? { awaiting } : {})
-  }
-}
-
-function parseManualPrevious(value: unknown): SessionRelationManualPrevious | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined
-  }
-  const status = 'status' in value ? value.status : undefined
-  if (
-    status !== 'completed' &&
-    status !== 'failed' &&
-    status !== 'circuit_broken' &&
-    status !== 'archived'
-  ) {
-    return undefined
-  }
-  const failureReason =
-    'failureReason' in value && typeof value.failureReason === 'string'
-      ? value.failureReason
-      : undefined
-  const awaiting =
-    status === 'completed' && 'awaiting' in value && isSessionRelationAwaiting(value.awaiting)
-      ? value.awaiting
-      : undefined
-  return {
-    status,
-    ...(failureReason ? { failureReason } : {}),
-    ...(awaiting ? { awaiting } : {})
-  }
-}
-
-function parseManualState(value: unknown): SessionRelationManualState | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined
-  }
-  const markedAt = 'markedAt' in value ? value.markedAt : undefined
-  const previous = 'previous' in value ? parseManualPrevious(value.previous) : undefined
-  if (
-    !('status' in value) ||
-    value.status !== 'completed' ||
-    typeof markedAt !== 'number' ||
-    !previous
-  ) {
-    return undefined
-  }
-  return { status: 'completed', markedAt, source: 'board', previous }
-}
-
-function parseRelations(text: string): SessionRelation[] | null {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    !('relations' in parsed) ||
-    !Array.isArray(parsed.relations)
-  ) {
-    return null
-  }
-  const relations: SessionRelation[] = []
-  for (const entry of parsed.relations) {
-    if (
-      typeof entry === 'object' &&
-      entry !== null &&
-      'parent' in entry &&
-      isEnd(entry.parent) &&
-      'child' in entry &&
-      isEnd(entry.child) &&
-      'dispatchId' in entry &&
-      typeof entry.dispatchId === 'string' &&
-      'recordedAt' in entry &&
-      typeof entry.recordedAt === 'number'
-    ) {
-      // Files written before final states existed have no such field; they read as they always did.
-      const finalState = 'finalState' in entry ? parseFinalState(entry.finalState) : undefined
-      const manualState = 'manualState' in entry ? parseManualState(entry.manualState) : undefined
-      // Only a record that names its coordinator chat keeps that chat's workspace.
-      const parentOrcaSessionId =
-        'parentOrcaSessionId' in entry && typeof entry.parentOrcaSessionId === 'string'
-          ? entry.parentOrcaSessionId
-          : undefined
-      const parentWorkspaceId =
-        parentOrcaSessionId &&
-        'parentWorkspaceId' in entry &&
-        typeof entry.parentWorkspaceId === 'string'
-          ? entry.parentWorkspaceId
-          : undefined
-      relations.push({
-        parent: entry.parent,
-        child: entry.child,
-        dispatchId: entry.dispatchId,
-        recordedAt: entry.recordedAt,
-        ...(parentOrcaSessionId ? { parentOrcaSessionId } : {}),
-        ...(parentWorkspaceId ? { parentWorkspaceId } : {}),
-        ...(finalState ? { finalState } : {}),
-        ...(manualState ? { manualState } : {})
-      })
-    }
-  }
-  return relations
-}
 
 /**
  * One record per dispatch. Files written while records were kept once per parent→child pair hold only that pair's
@@ -315,6 +172,35 @@ export class SessionRelationStore {
       map.set(key, { ...existing, manualState })
     } else if (existing.manualState) {
       const { manualState: _removed, ...rest } = existing
+      map.set(key, rest)
+    } else {
+      return true
+    }
+    await this.persist(map)
+    return true
+  }
+
+  /**
+   * Sets, or with null removes, a recorded dispatch's acceptance copy. An existing acceptance is kept rather than
+   * replaced, so a repeated accept keeps the first time. False when the dispatch is not recorded.
+   */
+  async setAcceptance(
+    dispatchId: string,
+    acceptance: SessionRelationAcceptance | null
+  ): Promise<boolean> {
+    const map = await this.load()
+    const key = sessionRelationKey({ dispatchId })
+    const existing = map.get(key)
+    if (!existing) {
+      return false
+    }
+    if (acceptance) {
+      if (existing.acceptance) {
+        return true
+      }
+      map.set(key, { ...existing, acceptance })
+    } else if (existing.acceptance) {
+      const { acceptance: _removed, ...rest } = existing
       map.set(key, rest)
     } else {
       return true

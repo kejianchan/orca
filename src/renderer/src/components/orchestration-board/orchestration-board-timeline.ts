@@ -5,7 +5,11 @@ import {
   type BoardNode
 } from './orchestration-board-model'
 import { BOARD_STATUS_STYLE } from './orchestration-board-status'
-import { boardManualPreviousLabel, formatBoardMarkedAt } from './orchestration-board-manual'
+import {
+  boardAcceptanceText,
+  boardManualPreviousLabel,
+  formatBoardMarkedAt
+} from './orchestration-board-manual'
 import { boardItemClosureText } from './orchestration-board-item-closure'
 
 export type TimelineEntry = { key: string; tone: string; text: string; at: number | null }
@@ -19,12 +23,16 @@ export function buildBoardTimeline(
   parent: BoardNode | null,
   t: Translate
 ): TimelineEntry[] {
-  const { manual, itemClosure } = node
-  const shownStatus = manual
-    ? boardManualPreviousStatus(manual.previous)
-    : itemClosure
-      ? itemClosure.previous
-      : node.status
+  const { manual, itemClosure, acceptance } = node
+  const shownStatus = acceptance
+    ? acceptance.awaiting === 'review'
+      ? 'review'
+      : 'waiting'
+    : manual
+      ? boardManualPreviousStatus(manual.previous)
+      : itemClosure
+        ? itemClosure.previous
+        : node.status
   const timeline: TimelineEntry[] = []
   if (parent && node.dispatchedAt) {
     timeline.push({
@@ -109,6 +117,14 @@ export function buildBoardTimeline(
       tone: BOARD_STATUS_STYLE.completed.dot,
       text: boardItemClosureText(itemClosure, t),
       at: null
+    })
+  }
+  if (acceptance) {
+    timeline.push({
+      key: 'acceptance',
+      tone: BOARD_STATUS_STYLE.completed.dot,
+      text: boardAcceptanceText(acceptance, t),
+      at: acceptance.at
     })
   }
   return timeline

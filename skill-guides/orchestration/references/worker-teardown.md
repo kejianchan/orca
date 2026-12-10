@@ -15,7 +15,10 @@ can still have live or unverifiable resources.
   the user's acceptance, e.g. changes left uncommitted) or `--awaiting reply`
   (the user must answer or decide before work goes on). It still completes the
   Dispatch and Task; the orchestration board shows it as waiting for review or
-  for a reply instead of completed until a follow-up Dispatch supersedes it.
+  for a reply instead of completed until the user's acceptance is recorded
+  (`orchestration accept --dispatch <id>`, or Accept on the board) or a
+  follow-up Dispatch supersedes it. Acceptance records only: it never wakes
+  the worker and outlives the Dispatch row's cleanup.
 - If a terminal worker exits without reporting, Orca fails the Dispatch (the
   Task ordinarily returns to `ready`, or becomes `failed` at the circuit
   breaker) and mails the coordinator; a remote worker's stop relay carries the
@@ -48,7 +51,8 @@ can still have live or unverifiable resources.
 - A legacy paired-server attachment refuses `send --to dispatch:<id>` with
   `dispatch_inactive`; on that refusal, start new work there with
   `worker-start --on <server>`. A settled Dispatch on this computer can refuse
-  with the same code; follow the next step its refusal names.
+  with the same code; follow the next step its refusal names (a follow-up
+  `send`, or `accept` when its report waits on the user).
 
 ## Destroyed: the process is proven gone
 

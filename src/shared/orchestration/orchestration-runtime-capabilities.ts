@@ -89,11 +89,15 @@ export const ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY =
 export const ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY =
   'orchestration.send-delivery-mode.v1' as const
 
+/** `orchestration.accept` records the user's acceptance of a finished Dispatch that waited on review or a reply. */
+export const ORCHESTRATION_ACCEPT_RUNTIME_CAPABILITY = 'orchestration.accept.v1' as const
+
 /** Interrupt mail works for any Dispatch and the receipt reports its stop outcome. */
 export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
   'orchestration.send-interrupt.v2' as const
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
+  ORCHESTRATION_ACCEPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,

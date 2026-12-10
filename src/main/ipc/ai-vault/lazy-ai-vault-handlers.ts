@@ -10,6 +10,7 @@ export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:resolveSessionTitles',
   'aiVault:listSessionRelations',
   'aiVault:setSessionRelationManualState',
+  'aiVault:acceptSessionRelationDispatch',
   'aiVault:cancelListSessions',
   'aiVault:prepareSessionResume',
   'aiVault:prepareSessionHandoff',

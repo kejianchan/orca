@@ -1,4 +1,6 @@
 import type {
+  SessionRelationAcceptArgs,
+  SessionRelationAcceptResult,
   SessionRelationManualStateArgs,
   SessionRelationManualStateResult,
   SessionRelationsResult
@@ -64,6 +66,10 @@ export type AiVaultApi = {
   setSessionRelationManualState: (
     args: SessionRelationManualStateArgs
   ) => Promise<SessionRelationManualStateResult>
+  /** Records the user's acceptance of a finished dispatch that waited on review or a reply (or removes it). */
+  acceptSessionRelationDispatch: (
+    args: SessionRelationAcceptArgs
+  ) => Promise<SessionRelationAcceptResult>
   cancelListSessions: (args: { requestToken: string }) => Promise<void>
   prepareSessionResume: (
     args: AiVaultPrepareSessionResumeRequest

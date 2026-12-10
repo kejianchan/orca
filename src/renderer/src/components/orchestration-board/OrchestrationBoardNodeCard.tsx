@@ -13,7 +13,12 @@ import { BOARD_NODE_HEIGHT, BOARD_NODE_WIDTH } from './orchestration-board-layou
 import { boardAgentLabel, boardNodeTitle, type BoardNode } from './orchestration-board-model'
 import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
 import { formatBoardAgo, formatBoardTokens, parseBoardTime } from './orchestration-board-format'
-import { boardManualOffer } from './orchestration-board-manual'
+import {
+  boardManualOffer,
+  boardOfferLabel,
+  type BoardManualOffer
+} from './orchestration-board-manual'
+import { BoardAcceptanceTag } from './OrchestrationBoardAcceptanceTag'
 import { BoardManualTag } from './OrchestrationBoardManualTag'
 import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
 import { BoardNodeItemChip, BoardNodeWorkerHint } from './OrchestrationBoardNodeFacts'
@@ -31,7 +36,7 @@ type Props = {
   manualBusy: boolean
   onSelect: (id: string) => void
   onToggleCollapse: (id: string) => void
-  onSetManualCompleted: (dispatchId: string, completed: boolean) => void
+  onManualAct: (dispatchId: string, offer: BoardManualOffer) => void
 }
 
 /** One conversation on the graph: the card selects it; the chevron under it folds its workers. */
@@ -46,7 +51,7 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
   manualBusy,
   onSelect,
   onToggleCollapse,
-  onSetManualCompleted
+  onManualAct
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const { session } = node
@@ -55,7 +60,7 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
     parseBoardTime(session?.updatedAt ?? session?.modifiedAt) ?? node.dispatchedAt
   const styles = node.status ? BOARD_STATUS_STYLE[node.status] : null
   const { dispatchId } = node
-  const offer = dispatchId ? boardManualOffer(node.manual, node.manualBlock, t) : null
+  const offer = dispatchId ? boardManualOffer(node, t) : null
   const workerHint = boardWorkerHint(node, now, t)
   const cardButton = (
     <button
@@ -91,6 +96,7 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
           <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', styles.text)}>
             <span aria-hidden className={cn('size-1.5 rounded-full', styles.dot)} />
             {boardStatusLabel(node.status, t)}
+            {node.acceptance ? <BoardAcceptanceTag acceptance={node.acceptance} /> : null}
             {node.manual ? <BoardManualTag manual={node.manual} /> : null}
             {node.itemClosure ? <BoardItemClosureTag closure={node.itemClosure} /> : null}
           </span>
@@ -146,23 +152,17 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
       <ContextMenu>
         <ContextMenuTrigger asChild>{cardButton}</ContextMenuTrigger>
         <ContextMenuContent>
-          {offer.kind === 'unmark' ? (
-            <ContextMenuItem
-              disabled={manualBusy}
-              onSelect={() => onSetManualCompleted(dispatchId, false)}
-            >
+          <ContextMenuItem
+            disabled={manualBusy || offer.kind === 'blocked'}
+            onSelect={() => onManualAct(dispatchId, offer)}
+          >
+            {offer.kind === 'unaccept' || offer.kind === 'unmark' ? (
               <Undo2 aria-hidden />
-              {t('orchestrationBoard.manual.unmark', 'Undo manual mark')}
-            </ContextMenuItem>
-          ) : (
-            <ContextMenuItem
-              disabled={manualBusy || offer.kind === 'blocked'}
-              onSelect={() => onSetManualCompleted(dispatchId, true)}
-            >
+            ) : (
               <CircleCheck aria-hidden />
-              {t('orchestrationBoard.manual.mark', 'Mark as completed')}
-            </ContextMenuItem>
-          )}
+            )}
+            {boardOfferLabel(offer, t)}
+          </ContextMenuItem>
           {offer.kind === 'blocked' ? (
             <ContextMenuLabel className="max-w-64 whitespace-normal">
               {offer.reason}

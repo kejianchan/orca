@@ -11,6 +11,7 @@ import {
   buildOrchestrationBoard,
   deriveBoardStatus
 } from './orchestration-board-model'
+import { boardAcceptable } from './orchestration-board-derive'
 import { isBoardRootAllSettled, isBoardSubtreeSettled } from './orchestration-board-fold'
 import { boardManualOffer } from './orchestration-board-manual'
 import { boardNodeTakesReply } from './orchestration-board-reply'
@@ -152,18 +153,31 @@ describe('closed linked items', () => {
       manual: { markedAt: NOW },
       itemClosure: null
     })
-    // The mark can still be undone.
-    expect(boardManualBlock(relation)).toBeNull()
+    // A mark made before Accept existed can still be undone; a new one is not offered for a waiting dispatch.
+    expect(boardManualBlock(relation)).toBe('awaiting')
+    const facts = {
+      manual: deriveBoardStatus(relation).manual,
+      manualBlock: boardManualBlock(relation),
+      acceptance: null,
+      acceptable: boardAcceptable(relation)
+    }
+    expect(boardManualOffer(facts, t)).toEqual({ kind: 'unmark' })
   })
 
-  it('offers no manual mark on a dispatch closed items already show as completed', () => {
+  it('offers no manual mark, only Accept, on a dispatch closed items already show as completed', () => {
     const relation = rel('w', review([item(1, 'done')]))
     expect(boardDispatchHandled(relation)).toEqual({
       kind: 'item',
       closure: { outcome: 'done', previous: 'review' }
     })
     expect(boardManualBlock(relation)).toBe('completed')
-    expect(boardManualOffer(null, boardManualBlock(relation), t)).toEqual({ kind: 'none' })
+    const facts = {
+      manual: null,
+      manualBlock: boardManualBlock(relation),
+      acceptance: null,
+      acceptable: boardAcceptable(relation)
+    }
+    expect(boardManualOffer(facts, t)).toEqual({ kind: 'accept', awaiting: 'review' })
   })
 })
 

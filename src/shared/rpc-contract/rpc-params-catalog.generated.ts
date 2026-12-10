@@ -773,6 +773,7 @@ import {
   RunStopParams
 } from './orchestration/orchestration-gates-params'
 import {
+  AcceptParams,
   AskParams,
   BriefParams,
   CheckParams,
@@ -2147,6 +2148,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.migration.stageCatalog': OrcadMigrationCatalogParams,
   'orcad.migration.stageSnapshotChunk': OrcadMigrationSnapshotChunkRequestSchema,
   'orcad.terminalCensus': OrcadTerminalCensusParamsSchema,
+  'orchestration.accept': AcceptParams,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
   'orchestration.brief': BriefParams,

@@ -57,11 +57,50 @@ export function formatReportFollowUpNext(action: ReportFollowUpAction): string {
   return `${formatReportFollowUpLine(action)}.`
 }
 
+/** What a finished Dispatch's report declared it still waits on, as `worker_done --awaiting` set it. */
+export type FinishedDispatchAwaiting = 'review' | 'reply'
+
+export function formatAcceptCommand(dispatchId: string, cli = 'orca'): string {
+  return `${cli} orchestration accept --dispatch ${dispatchId}`
+}
+
+/** The step that records the user's acceptance (or answer) of a finished Dispatch without waking its worker. */
+export function formatAcceptNext(
+  dispatchId: string,
+  awaiting: FinishedDispatchAwaiting,
+  cli = 'orca'
+): string {
+  const what =
+    awaiting === 'review'
+      ? 'To record that the user accepted the result'
+      : 'To record that the user answered it'
+  return `${what} without waking the worker: ${formatAcceptCommand(dispatchId, cli)} [--note '...'].`
+}
+
 export function formatFinishedReportReplyRefusal(
   reportDispatchId: string,
-  action: ReportFollowUpAction
+  action: ReportFollowUpAction,
+  awaiting?: FinishedDispatchAwaiting
 ): string {
-  return `The task behind this report (Dispatch ${reportDispatchId}) finished, so a reply would never reach its worker; nothing was sent. ${formatReportFollowUpNext(action)} To just acknowledge the report, do nothing.`
+  const last = awaiting
+    ? formatAcceptNext(reportDispatchId, awaiting)
+    : 'To just acknowledge the report, do nothing.'
+  return `The task behind this report (Dispatch ${reportDispatchId}) finished, so a reply would never reach its worker; nothing was sent. ${formatReportFollowUpNext(action)} ${last}`
+}
+
+/** A coordinator's reply to a question its worker asked before the Dispatch finished, which closed the question. */
+export function formatClosedQuestionReplyRefusal(
+  questionId: string,
+  dispatchId: string,
+  action: ReportFollowUpAction | undefined,
+  awaiting?: FinishedDispatchAwaiting
+): string {
+  const waits = awaiting ? ` (its report waits on the user's ${awaiting})` : ''
+  const steps = [
+    action ? formatReportFollowUpNext(action) : undefined,
+    awaiting ? formatAcceptNext(dispatchId, awaiting) : undefined
+  ].filter((step) => step !== undefined)
+  return `Question ${questionId} was closed when Dispatch ${dispatchId} finished${waits}, so a reply would never reach its worker; nothing was sent.${steps.length > 0 ? ` ${steps.join(' ')}` : ''}`
 }
 
 export function formatNotYoursReplyRefusal(action: ReportFollowUpAction | undefined): string {

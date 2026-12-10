@@ -128,7 +128,11 @@ Never:
 - A `worker_done` settles its Task; never mark a reported failure completed.
   A succeeded report sent with `--awaiting review` still waits on the user to
   accept the result, and one with `--awaiting reply` waits on a user answer:
-  bring it to the user instead of treating the work as accepted.
+  bring it to the user instead of treating the work as accepted. Once the user
+  has accepted it (or answered), record that with
+  `ORCA orchestration accept --dispatch <dispatch_id> [--note "..."]`; it does
+  not wake the worker (use `send` for more work), and `--undo` removes it.
+  Closing a bot item done does not accept its workers' results.
 - When every worker has settled, report to the user per Task: outcome,
   evidence, open blockers.
 - Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`

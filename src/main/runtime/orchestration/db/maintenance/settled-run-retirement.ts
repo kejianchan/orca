@@ -74,6 +74,8 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   byLegacyPrincipal('legacy_mail_receipts'),
   { table: 'legacy_compatibility_principals', where: LEGACY_PRINCIPAL_WHERE },
   { table: 'question_threads', where: 'run_id = ?1' },
+  // The session relation record keeps its own copy of each acceptance.
+  { table: 'dispatch_acceptances', where: 'run_id = ?1' },
   { table: 'decision_gates', where: 'run_id = ?1' },
   { table: 'deliveries', where: 'run_id = ?1' },
   { table: 'dispatch_contexts', where: 'run_id = ?1', pageRows: 32 },

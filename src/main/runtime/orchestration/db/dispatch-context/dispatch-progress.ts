@@ -27,7 +27,7 @@ export function recordWorkerProgress(
   if (!updateDispatchProgressNoteInTransaction(this, params)) {
     throw new OrchestrationError(
       'dispatch_inactive',
-      `Dispatch ${params.dispatchId} is not active.`
+      `Dispatch ${params.dispatchId} is not active: it has settled or not started, and progress notes apply only to an active Dispatch. Nothing was recorded and nothing else is needed; report results with worker_done instead.`
     )
   }
   this.workerDockSources?.changedDispatchProgress(params.dispatchId)

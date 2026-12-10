@@ -97,23 +97,31 @@ describe('setSessionRelationManualCompleted', () => {
     expect((await store.list()).some((entry) => entry.manualState)).toBe(false)
   })
 
-  it('allows a report waiting on review or reply, and an archived record', async () => {
+  it('refuses a report waiting on review or reply, which Accept closes instead, and allows an archived record', async () => {
     await store.recordMany([relation('review'), relation('reply'), relation('archived')])
     const db = fakeDb({
       review: { status: 'completed', result: JSON.stringify({ awaiting: 'review' }) },
       reply: { status: 'completed', result: JSON.stringify({ awaiting: 'reply' }) }
     })
-    for (const dispatchId of ['review', 'reply', 'archived']) {
+    for (const dispatchId of ['review', 'reply']) {
       expect(
         await setSessionRelationManualCompleted(db, store, { dispatchId, completed: true }, 1)
-      ).toEqual({ ok: true })
+      ).toEqual({ ok: false, reason: 'awaiting' })
     }
+    expect(
+      await setSessionRelationManualCompleted(
+        db,
+        store,
+        { dispatchId: 'archived', completed: true },
+        1
+      )
+    ).toEqual({ ok: true })
     const previous = Object.fromEntries(
       (await store.list()).map((entry) => [entry.dispatchId, entry.manualState?.previous])
     )
     expect(previous).toEqual({
-      review: { status: 'completed', awaiting: 'review' },
-      reply: { status: 'completed', awaiting: 'reply' },
+      review: undefined,
+      reply: undefined,
       archived: { status: 'archived' }
     })
   })

@@ -1078,6 +1078,7 @@
     "orcad.migration.stageCatalog",
     "orcad.migration.stageSnapshotChunk",
     "orcad.terminalCensus",
+    "orchestration.accept",
     "orchestration.approvalAnswer",
     "orchestration.ask",
     "orchestration.brief",

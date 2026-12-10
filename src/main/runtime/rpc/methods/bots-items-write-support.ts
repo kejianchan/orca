@@ -33,6 +33,10 @@ export type BotItemWriteResult = {
   unchanged?: boolean
   /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
   advice?: BotItemAskAdvice
+  /** On `done`: linked dispatches still waiting on review or a reply, which closing the item does not accept. */
+  unacceptedDispatches?: { dispatchId: string; awaiting: 'review' | 'reply' }[]
+  /** On `done` with unaccepted dispatches: the accept step for each. */
+  next?: string
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session

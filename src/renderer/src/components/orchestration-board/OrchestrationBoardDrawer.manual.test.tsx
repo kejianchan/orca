@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { boardManualActionsFrom } from './use-orchestration-board-manual-actions'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
@@ -26,7 +27,7 @@ function renderDrawer(
       parent={root.node}
       now={NOW}
       actions={ACTIONS}
-      manualActions={{ setCompleted, busy: new Set() }}
+      manualActions={boardManualActionsFrom({ setCompleted })}
       onSelect={() => {}}
       onClose={() => {}}
     />

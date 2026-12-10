@@ -81,7 +81,7 @@ export async function askRemoteRunHome(args: {
     runtime: args.runtime,
     questionId,
     readQuestion: () => db.getRemoteQuestion(questionId),
-    closedMessage: `Question ${questionId} closed because its remote Dispatch is inactive.`,
+    closedMessage: `Question ${questionId} was closed because its remote Dispatch ${args.dispatchId} settled before anyone answered it; the coordinator can no longer reply to it. If you still need the answer, say so in your worker_done body and add --awaiting reply.`,
     timeoutMs,
     signal: args.signal,
     recordMutationReceipt: args.recordMutationReceipt,

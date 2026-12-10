@@ -17,6 +17,7 @@ import { boardManualOffer } from './orchestration-board-manual'
 import { buildBoardTimeline } from './orchestration-board-timeline'
 import { BoardManualTag } from './OrchestrationBoardManualTag'
 import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
+import { BoardAcceptanceTag } from './OrchestrationBoardAcceptanceTag'
 import { BoardManualPanel, DispatchManualButton } from './OrchestrationBoardManualControls'
 import { boardStopReason } from './orchestration-board-stop-reason'
 import { BoardDrawerItems, BoardDrawerWorkerStatus } from './OrchestrationBoardDrawerFacts'
@@ -119,6 +120,7 @@ export function OrchestrationBoardDrawer({
           <span className={cn('inline-flex items-center gap-1', styles.text)}>
             <span aria-hidden className={cn('size-1.5 rounded-full', styles.dot)} />
             {boardStatusLabel(node.status, t)}
+            {node.acceptance ? <BoardAcceptanceTag acceptance={node.acceptance} /> : null}
             {manual ? <BoardManualTag manual={manual} /> : null}
             {node.itemClosure ? <BoardItemClosureTag closure={node.itemClosure} /> : null}
           </span>
@@ -282,6 +284,9 @@ export function OrchestrationBoardDrawer({
                     <span aria-hidden className={cn('size-1.5 rounded-full', dispatchStyles.dot)} />
                     {boardStatusLabel(dispatch.status, t)}
                   </span>
+                  {dispatch.acceptance ? (
+                    <BoardAcceptanceTag acceptance={dispatch.acceptance} />
+                  ) : null}
                   {dispatch.manual ? <BoardManualTag manual={dispatch.manual} /> : null}
                   {dispatch.itemClosure ? (
                     <BoardItemClosureTag closure={dispatch.itemClosure} />
@@ -290,11 +295,9 @@ export function OrchestrationBoardDrawer({
                     {formatBoardAgo(dispatch.dispatchedAt, now)}
                   </span>
                   <DispatchManualButton
-                    offer={boardManualOffer(dispatch.manual, dispatch.manualBlock, t)}
+                    offer={boardManualOffer(dispatch, t)}
                     busy={busy}
-                    onSet={(completed) =>
-                      manualActions.setCompleted(dispatch.dispatchId, completed)
-                    }
+                    onAct={(offer) => manualActions.act(dispatch.dispatchId, offer)}
                   />
                 </li>
               )
@@ -340,12 +343,7 @@ export function OrchestrationBoardDrawer({
       ) : null}
 
       {node.dispatchId ? (
-        <BoardManualPanel
-          dispatchId={node.dispatchId}
-          manual={manual}
-          block={node.manualBlock}
-          manualActions={manualActions}
-        />
+        <BoardManualPanel dispatchId={node.dispatchId} facts={node} manualActions={manualActions} />
       ) : null}
 
       <div className="mt-5 flex flex-wrap gap-1.5">
