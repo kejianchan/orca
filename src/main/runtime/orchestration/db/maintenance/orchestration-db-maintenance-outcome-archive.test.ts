@@ -177,6 +177,56 @@ describe('keeping dispatch outcomes before retention', () => {
     expect(answered.live?.pendingQuestion).toBeUndefined()
   })
 
+  it('backfills follow-up dispatches to a recorded worker chat and keeps what each waits on', async () => {
+    const first = createWorker('first')
+    const followUp = createWorker('followup')
+    const otherCoordinator = createWorker('other-coordinator')
+    const otherWorker = createWorker('other-worker')
+    const link = (dispatchId: string, assignee: string, creator: string) =>
+      db.db
+        .prepare(
+          `UPDATE dispatch_contexts
+           SET assignee_orca_session_id = ?, creator_orca_session_id = ?, created_at = ?
+           WHERE id = ?`
+        )
+        .run(assignee, creator, '2026-12-10 03:47:15', dispatchId)
+    link(first.dispatchId, 'worker-chat', 'coordinator-chat')
+    link(followUp.dispatchId, 'worker-chat', 'coordinator-chat')
+    link(otherCoordinator.dispatchId, 'worker-chat', 'someone-else')
+    link(otherWorker.dispatchId, 'another-chat', 'coordinator-chat')
+    // Only the first dispatch was recorded, as records kept once per pair did.
+    await store.record(relationFor(first.dispatchId, 'child-chat'))
+    settle(first.runId, 'completed')
+    db.db
+      .prepare('UPDATE tasks SET result = ? WHERE run_id = ?')
+      .run(JSON.stringify({ outcome: 'succeeded', awaiting: 'review' }), first.runId)
+    db.db
+      .prepare("UPDATE dispatch_contexts SET status = 'dispatched' WHERE id = ?")
+      .run(followUp.dispatchId)
+
+    const { relations } = await listSessionRelationsWithLiveState(db, store)
+    expect(relations.map((entry) => entry.dispatchId)).toEqual([
+      first.dispatchId,
+      followUp.dispatchId
+    ])
+    expect(relations[0].live).toMatchObject({ status: 'completed', awaiting: 'review' })
+    expect(relations[1]).toMatchObject({
+      parent: { sessionId: 'main' },
+      child: { sessionId: 'child-chat' },
+      recordedAt: Date.parse('2026-12-10T03:47:15Z'),
+      live: { status: 'dispatched' }
+    })
+    expect(relations[1].live).not.toHaveProperty('awaiting')
+
+    // A second read adds nothing new.
+    expect((await listSessionRelationsWithLiveState(db, store)).relations).toHaveLength(2)
+
+    expect(await archiveSettledDispatchOutcomes(db, store)).toBe(1)
+    const kept = await store.list()
+    expect(kept[0].finalState).toMatchObject({ status: 'completed', awaiting: 'review' })
+    expect(kept[1]).not.toHaveProperty('finalState')
+  })
+
   it('does not archive a dispatch that is still open', async () => {
     const worker = createWorker('open')
     await store.record(relationFor(worker.dispatchId, 'child-open'))

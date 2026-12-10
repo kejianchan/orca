@@ -67,6 +67,11 @@ const RELATIONS: SessionRelationView[] = [
   rel('main', 'c2', 'codex', 4 * HOUR, {
     finalState: { status: 'completed', endedAt: NOW - 2 * HOUR }
   }),
+  // A follow-up to the same worker, finished and waiting on the user's acceptance.
+  rel('main', 'c2', 'codex', 100 * MIN, {
+    dispatchId: 'dsp_c2_followup',
+    live: { status: 'completed', awaiting: 'review', endedAt: NOW - HOUR }
+  }),
   rel('main', 'c3', 'claude', 3 * HOUR, {
     live: { status: 'circuit_broken', failureReason: 'Tests failed three times in a row' }
   }),

@@ -49,14 +49,13 @@ describe('SessionRelationStore', () => {
     expect(list[0]).not.toHaveProperty('finalState')
   })
 
-  it('fills the final state of a recorded pair and keeps it across a reload', async () => {
+  it('fills the final state of a recorded dispatch and keeps it across a reload', async () => {
     const store = new SessionRelationStore(dir)
     await store.record(relation('a'))
     await store.record(relation('b'))
     const filled = await store.setFinalStates([
       {
-        parent: { agent: 'claude', sessionId: 'parent' },
-        child: { agent: 'codex', sessionId: 'a' },
+        dispatchId: 'd-a',
         finalState: { status: 'failed', failureReason: 'tests failed', endedAt: 500 }
       }
     ])
@@ -75,34 +74,71 @@ describe('SessionRelationStore', () => {
     })
   })
 
-  it('never overwrites a final state or the first-written pair, and ignores unknown pairs', async () => {
+  it('never overwrites a final state or a recorded dispatch, and ignores unknown dispatches', async () => {
     const store = new SessionRelationStore(dir)
     await store.record(relation('a'))
     await store.setFinalStates([
-      {
-        parent: { agent: 'claude', sessionId: 'parent' },
-        child: { agent: 'codex', sessionId: 'a' },
-        finalState: { status: 'completed', endedAt: 1 }
-      }
+      { dispatchId: 'd-a', finalState: { status: 'completed', endedAt: 1 } }
     ])
     const again = await store.setFinalStates([
-      {
-        parent: { agent: 'claude', sessionId: 'parent' },
-        child: { agent: 'codex', sessionId: 'a' },
-        finalState: { status: 'failed', endedAt: 2 }
-      },
-      {
-        parent: { agent: 'claude', sessionId: 'parent' },
-        child: { agent: 'codex', sessionId: 'unknown' },
-        finalState: { status: 'completed', endedAt: 3 }
-      }
+      { dispatchId: 'd-a', finalState: { status: 'failed', endedAt: 2 } },
+      { dispatchId: 'unknown', finalState: { status: 'completed', endedAt: 3 } }
     ])
     expect(again).toBe(0)
-    expect(await store.record(relation('a', { dispatchId: 'other', recordedAt: 999 }))).toBe(false)
+    expect(await store.record(relation('a', { recordedAt: 999 }))).toBe(false)
     const [only] = await store.list()
     expect(only).toMatchObject({ dispatchId: 'd-a', recordedAt: 100 })
     expect(only.finalState).toEqual({ status: 'completed', endedAt: 1 })
     expect(await store.list()).toHaveLength(1)
+  })
+
+  it('keeps every dispatch of the same pair, each with its own final state', async () => {
+    const store = new SessionRelationStore(dir)
+    expect(await store.record(relation('a'))).toBe(true)
+    expect(await store.record(relation('a', { dispatchId: 'd-a-2', recordedAt: 200 }))).toBe(true)
+    expect(
+      await store.recordMany([
+        relation('a', { dispatchId: 'd-a-2', recordedAt: 300 }),
+        relation('a', { dispatchId: 'd-a-3', recordedAt: 300 })
+      ])
+    ).toBe(1)
+    await store.setFinalStates([
+      { dispatchId: 'd-a', finalState: { status: 'completed', endedAt: 150 } },
+      { dispatchId: 'd-a-2', finalState: { status: 'completed', endedAt: 250, awaiting: 'review' } }
+    ])
+    const reloaded = await new SessionRelationStore(dir).list()
+    expect(reloaded.map((entry) => [entry.dispatchId, entry.recordedAt])).toEqual([
+      ['d-a', 100],
+      ['d-a-2', 200],
+      ['d-a-3', 300]
+    ])
+    expect(reloaded[0].finalState).toEqual({ status: 'completed', endedAt: 150 })
+    expect(reloaded[1].finalState).toEqual({
+      status: 'completed',
+      endedAt: 250,
+      awaiting: 'review'
+    })
+    expect(reloaded[2]).not.toHaveProperty('finalState')
+  })
+
+  it('reads awaiting only on a completed final state', async () => {
+    await writeFile(
+      join(dir, SESSION_RELATIONS_FILE),
+      JSON.stringify({
+        version: 1,
+        relations: [
+          { ...relation('a'), finalState: { status: 'completed', endedAt: 1, awaiting: 'reply' } },
+          { ...relation('b'), finalState: { status: 'failed', endedAt: 2, awaiting: 'review' } },
+          { ...relation('c'), finalState: { status: 'completed', endedAt: 3, awaiting: 'later' } }
+        ]
+      })
+    )
+    const list = await new SessionRelationStore(dir).list()
+    expect(list.map((entry) => entry.finalState)).toEqual([
+      { status: 'completed', endedAt: 1, awaiting: 'reply' },
+      { status: 'failed', endedAt: 2 },
+      { status: 'completed', endedAt: 3 }
+    ])
   })
 
   it('does not rewrite the file when nothing was filled', async () => {

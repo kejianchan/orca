@@ -77,6 +77,28 @@ describe('deriveBoardStatus', () => {
     expect(deriveBoardStatus(rel('a', 'b')).status).toBe('archived')
   })
 
+  it('reads a completed report that waits on the user as review or waiting, live or kept', () => {
+    const live = (awaiting?: 'review' | 'reply') =>
+      deriveBoardStatus(
+        rel('a', 'b', {
+          live: { status: 'completed', endedAt: 9, ...(awaiting ? { awaiting } : {}) }
+        })
+      )
+    expect(live('review')).toMatchObject({ status: 'review', endedAt: 9, pendingQuestion: null })
+    expect(live('reply')).toMatchObject({ status: 'waiting', endedAt: 9, pendingQuestion: null })
+    expect(live().status).toBe('completed')
+    expect(
+      deriveBoardStatus(
+        rel('a', 'b', { finalState: { status: 'completed', endedAt: 5, awaiting: 'review' } })
+      ).status
+    ).toBe('review')
+    expect(
+      deriveBoardStatus(
+        rel('a', 'b', { finalState: { status: 'completed', endedAt: 5, awaiting: 'reply' } })
+      ).status
+    ).toBe('waiting')
+  })
+
   it('prefers live state over a stored final state', () => {
     const view = rel('a', 'b', {
       live: { status: 'dispatched' },
@@ -101,6 +123,62 @@ describe('buildOrchestrationBoard', () => {
     expect(root.attention).toBe(2)
     expect(root.node.children.map((child) => child.id)).toEqual(['c1', 'c2'])
     expect(root.node.children[0].children[0].status).toBe('waiting')
+  })
+
+  it('shows the latest dispatch to a worker, keeps the others as its history, and counts it once', () => {
+    const relations = [
+      rel('m', 'w', {
+        dispatchId: 'd1',
+        recordedAt: NOW - 3 * HOUR,
+        finalState: { status: 'completed', endedAt: NOW - 3 * HOUR + 1 }
+      }),
+      rel('m', 'w', {
+        dispatchId: 'd3',
+        recordedAt: NOW - HOUR,
+        live: { status: 'completed', awaiting: 'review', endedAt: NOW - HOUR + 5 }
+      }),
+      rel('m', 'w', {
+        dispatchId: 'd2',
+        recordedAt: NOW - 2 * HOUR,
+        live: { status: 'completed', awaiting: 'review', endedAt: NOW - 2 * HOUR + 5 }
+      }),
+      rel('m', 'other', { live: { status: 'completed' } })
+    ]
+    const [root] = buildOrchestrationBoard(relations, [], NOW)
+    const worker = root.node.children.find((child) => child.id === 'w')
+    expect(worker).toMatchObject({
+      dispatchId: 'd3',
+      status: 'review',
+      dispatchedAt: NOW - HOUR,
+      endedAt: NOW - HOUR + 5
+    })
+    expect(worker?.dispatches.map((entry) => [entry.dispatchId, entry.status])).toEqual([
+      ['d1', 'completed'],
+      ['d2', 'review'],
+      ['d3', 'review']
+    ])
+    expect(root.node.children).toHaveLength(2)
+    expect(root.descendantCount).toBe(2)
+    expect(root.counts).toMatchObject({ review: 1, completed: 1 })
+    expect(root.attention).toBe(1)
+    expect(root.node.dispatches).toEqual([])
+  })
+
+  it('reads a follow-up still running as running, whatever earlier dispatches said', () => {
+    const [root] = buildOrchestrationBoard(
+      [
+        rel('m', 'w', {
+          dispatchId: 'd1',
+          recordedAt: NOW - 2 * HOUR,
+          live: { status: 'completed' }
+        }),
+        rel('m', 'w', { dispatchId: 'd2', recordedAt: NOW - HOUR, live: { status: 'dispatched' } })
+      ],
+      [],
+      NOW
+    )
+    expect(root.node.children[0]).toMatchObject({ dispatchId: 'd2', status: 'running' })
+    expect(root.attention).toBe(0)
   })
 
   it('shows a parent Session History lacks as a root, and keeps the recorded agent', () => {
@@ -159,6 +237,21 @@ describe('boardNodeMatches', () => {
     expect(boardNodeMatches(child, { query: '', statuses: new Set(['running' as const]) })).toBe(
       false
     )
+  })
+
+  it('filters by the review status', () => {
+    const [reviewRoot] = buildOrchestrationBoard(
+      [rel('m', 'r', { live: { status: 'completed', awaiting: 'review' } })],
+      [],
+      NOW
+    )
+    const reviewed = reviewRoot.node.children[0]
+    expect(boardNodeMatches(reviewed, { query: '', statuses: new Set(['review' as const]) })).toBe(
+      true
+    )
+    expect(
+      boardNodeMatches(reviewed, { query: '', statuses: new Set(['completed' as const]) })
+    ).toBe(false)
   })
 })
 

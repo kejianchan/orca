@@ -24,6 +24,12 @@ export const BOARD_STATUS_STYLE: Record<
     bar: 'bg-agent-question',
     stripe: 'bg-agent-question'
   },
+  review: {
+    dot: 'bg-status-warning',
+    text: 'text-status-warning-text',
+    bar: 'bg-status-warning',
+    stripe: 'bg-status-warning'
+  },
   completed: {
     dot: 'bg-status-success',
     text: 'text-status-success',
@@ -52,6 +58,8 @@ export function boardStatusLabel(status: BoardStatus, t: Translate): string {
       return t('orchestrationBoard.status.running', 'In progress')
     case 'waiting':
       return t('orchestrationBoard.status.waiting', 'Waiting for reply')
+    case 'review':
+      return t('orchestrationBoard.status.review', 'Waiting for review')
     case 'completed':
       return t('orchestrationBoard.status.completed', 'Completed')
     case 'failed':

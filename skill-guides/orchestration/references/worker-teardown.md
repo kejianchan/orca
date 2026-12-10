@@ -11,6 +11,11 @@ can still have live or unverifiable resources.
 - `worker_done` settles the Dispatch and its Task: `succeeded` completes both,
   `failed` fails both. A reported failure is a conclusion; never mark it
   completed.
+- A succeeded `worker_done` may add `--awaiting review` (the result waits on
+  the user's acceptance, e.g. changes left uncommitted) or `--awaiting reply`
+  (the user must answer or decide before work goes on). It still completes the
+  Dispatch and Task; the orchestration board shows it as waiting for review or
+  for a reply instead of completed until a follow-up Dispatch supersedes it.
 - If a terminal worker exits without reporting, Orca fails the Dispatch (the
   Task ordinarily returns to `ready`, or becomes `failed` at the circuit
   breaker) and mails the coordinator; a remote worker's stop relay carries the

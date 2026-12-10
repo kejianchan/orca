@@ -1,10 +1,11 @@
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
-import type {
-  SessionRelation,
-  SessionRelationEnd,
-  SessionRelationFinalState
+import {
+  isSessionRelationAwaiting,
+  type SessionRelation,
+  type SessionRelationEnd,
+  type SessionRelationFinalState
 } from '../../shared/session-relations/session-relation-types'
 
 const FILE_VERSION = 1
@@ -37,7 +38,16 @@ function parseFinalState(value: unknown): SessionRelationFinalState | undefined 
     'failureReason' in value && typeof value.failureReason === 'string'
       ? value.failureReason
       : undefined
-  return { status, endedAt, ...(failureReason ? { failureReason } : {}) }
+  const awaiting =
+    status === 'completed' && 'awaiting' in value && isSessionRelationAwaiting(value.awaiting)
+      ? value.awaiting
+      : undefined
+  return {
+    status,
+    endedAt,
+    ...(failureReason ? { failureReason } : {}),
+    ...(awaiting ? { awaiting } : {})
+  }
 }
 
 function parseRelations(text: string): SessionRelation[] | null {
@@ -83,8 +93,12 @@ function parseRelations(text: string): SessionRelation[] | null {
   return relations
 }
 
-export function sessionRelationKey(relation: Pick<SessionRelation, 'parent' | 'child'>): string {
-  return `${relation.parent.sessionId}\u0000${relation.child.sessionId}`
+/**
+ * One record per dispatch. Files written while records were kept once per parent→child pair hold only that pair's
+ * first dispatch; they read unchanged, and later dispatches of the pair are added beside them.
+ */
+export function sessionRelationKey(relation: Pick<SessionRelation, 'dispatchId'>): string {
+  return relation.dispatchId
 }
 
 /** Append-only relation records in the profile directory; outside orchestration.db, so its retention never touches them. */
@@ -140,23 +154,33 @@ export class SessionRelationStore {
     return this.writes
   }
 
-  /** True when the pair was new; a pair already recorded is left as first written. */
+  /** True when the dispatch was new; a dispatch already recorded is left as first written. */
   async record(relation: SessionRelation): Promise<boolean> {
-    const map = await this.load()
-    const key = sessionRelationKey(relation)
-    if (map.has(key)) {
-      return false
-    }
-    map.set(key, relation)
-    await this.persist(map)
-    return true
+    return (await this.recordMany([relation])) > 0
   }
 
-  /** Adds the final state to recorded pairs that have none yet; nothing else on a record changes. Returns how many were filled. */
+  /** Adds the dispatches not recorded yet in one write; returns how many were new. */
+  async recordMany(relations: readonly SessionRelation[]): Promise<number> {
+    const map = await this.load()
+    let added = 0
+    for (const relation of relations) {
+      const key = sessionRelationKey(relation)
+      if (map.has(key)) {
+        continue
+      }
+      map.set(key, relation)
+      added++
+    }
+    if (added > 0) {
+      await this.persist(map)
+    }
+    return added
+  }
+
+  /** Adds the final state to recorded dispatches that have none yet; nothing else on a record changes. Returns how many were filled. */
   async setFinalStates(
     entries: readonly {
-      parent: SessionRelationEnd
-      child: SessionRelationEnd
+      dispatchId: string
       finalState: SessionRelationFinalState
     }[]
   ): Promise<number> {

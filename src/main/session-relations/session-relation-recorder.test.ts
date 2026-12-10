@@ -16,17 +16,18 @@ function setup(
   over: { dispatch?: RelationDispatch | undefined; chat?: Record<string, string> } = {}
 ) {
   const record = vi.fn().mockResolvedValue(true)
+  const state = { dispatch: over.dispatch, now: 1000 }
   const recorder = createSessionRelationRecorder({
     hasAnyDispatches: () => true,
-    findActiveDispatch: (paneKey) => (paneKey === 'tab2:leafB' ? over.dispatch : undefined),
+    findActiveDispatch: (paneKey) => (paneKey === 'tab2:leafB' ? state.dispatch : undefined),
     chatProviderSession: (id) =>
       over.chat?.[id] ? { agent: 'claude', sessionId: over.chat[id] } : null,
     terminalProviderSession: (pane) =>
       pane === 'tab1:leafA' ? { agent: 'claude', sessionId: 'parent-sess' } : null,
     record,
-    now: () => 1000
+    now: () => state.now
   })
-  return { recorder, record }
+  return { recorder, record, state }
 }
 const workerEvent = {
   paneKey: 'tab2:leafB',
@@ -45,6 +46,28 @@ describe('session relation recorder', () => {
       child: { agent: 'claude', sessionId: 'child-sess' },
       dispatchId: 'd1',
       recordedAt: 1000
+    })
+  })
+
+  it('records a follow-up dispatch to the same worker conversation as its own relation', () => {
+    const { recorder, record, state } = setup({ dispatch: dispatch() })
+    recorder.observe(workerEvent)
+    state.now += 5_000
+    recorder.observe(workerEvent)
+    expect(record).toHaveBeenCalledTimes(1)
+    state.dispatch = dispatch({ id: 'd2' })
+    // Looked up again only once the interval has passed.
+    state.now += 500
+    recorder.observe(workerEvent)
+    expect(record).toHaveBeenCalledTimes(1)
+    state.now += 2_000
+    recorder.observe(workerEvent)
+    recorder.observe(workerEvent)
+    expect(record).toHaveBeenCalledTimes(2)
+    expect(record.mock.calls[1][0]).toMatchObject({
+      child: { agent: 'claude', sessionId: 'child-sess' },
+      dispatchId: 'd2',
+      recordedAt: state.now
     })
   })
 
@@ -72,7 +95,7 @@ describe('session relation recorder', () => {
 })
 
 describe('SessionRelationStore', () => {
-  it('persists a pair once and reloads it after a restart', async () => {
+  it('persists a dispatch once and reloads it after a restart', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'relations-'))
     const relation = {
       parent: { agent: 'claude', sessionId: 'p' },
@@ -82,10 +105,14 @@ describe('SessionRelationStore', () => {
     }
     const first = new SessionRelationStore(dir)
     expect(await first.record(relation)).toBe(true)
-    expect(await first.record({ ...relation, dispatchId: 'd2' })).toBe(false)
+    expect(await first.record({ ...relation, recordedAt: 9 })).toBe(false)
+    expect(await first.record({ ...relation, dispatchId: 'd2', recordedAt: 9 })).toBe(true)
     expect(
       JSON.parse(await readFile(join(dir, 'session-relations.json'), 'utf8')).relations
-    ).toHaveLength(1)
-    expect(await new SessionRelationStore(dir).list()).toEqual([relation])
+    ).toHaveLength(2)
+    expect(await new SessionRelationStore(dir).list()).toEqual([
+      relation,
+      { ...relation, dispatchId: 'd2', recordedAt: 9 }
+    ])
   })
 })

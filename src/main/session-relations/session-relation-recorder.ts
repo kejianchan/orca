@@ -31,15 +31,16 @@ export type SessionRelationRecorderDeps = {
   now: () => number
 }
 
-const MISS_RETRY_MS = 2_000
+const LOOKUP_INTERVAL_MS = 2_000
 const MAX_TRACKED = 2_000
 
-/** Turns worker status events into permanent parent→child records; reads only, never touches the status or dispatch flow. */
+/** Turns worker status events into permanent parent→child records, one per dispatch; reads only, never touches the status or dispatch flow. */
 export function createSessionRelationRecorder(deps: SessionRelationRecorderDeps): {
   observe: (event: RelationStatusEvent) => void
 } {
-  const done = new Set<string>()
-  const lastMissAt = new Map<string, number>()
+  // Per pane conversation: the last dispatch recorded, and when it was last looked up.
+  const recordedDispatch = new Map<string, string>()
+  const lastLookupAt = new Map<string, number>()
 
   const childOf = (event: RelationStatusEvent): SessionRelationEnd | null => {
     const agent = event.payload.agentType
@@ -68,22 +69,28 @@ export function createSessionRelationRecorder(deps: SessionRelationRecorderDeps)
     }
     const key = `${event.paneKey}|${event.providerSession?.id ?? ''}`
     const now = deps.now()
-    if (done.has(key) || now - (lastMissAt.get(key) ?? -Infinity) < MISS_RETRY_MS) {
+    // A follow-up dispatch reuses the same worker conversation, so a recorded pane is still looked up, just not on every event.
+    if (now - (lastLookupAt.get(key) ?? -Infinity) < LOOKUP_INTERVAL_MS) {
       return
     }
-    lastMissAt.set(key, now)
-    if (lastMissAt.size > MAX_TRACKED) {
-      lastMissAt.delete(lastMissAt.keys().next().value!)
+    lastLookupAt.delete(key)
+    lastLookupAt.set(key, now)
+    if (lastLookupAt.size > MAX_TRACKED) {
+      const oldest = lastLookupAt.keys().next().value!
+      lastLookupAt.delete(oldest)
+      recordedDispatch.delete(oldest)
     }
     try {
       const dispatch = deps.findActiveDispatch(event.paneKey)
-      const child = dispatch ? childOf(event) : null
-      const parent = dispatch && child ? parentOf(dispatch) : null
-      if (!dispatch || !child || !parent || parent.sessionId === child.sessionId) {
+      if (!dispatch || recordedDispatch.get(key) === dispatch.id) {
         return
       }
-      done.add(key)
-      lastMissAt.delete(key)
+      const child = childOf(event)
+      const parent = child ? parentOf(dispatch) : null
+      if (!child || !parent || parent.sessionId === child.sessionId) {
+        return
+      }
+      recordedDispatch.set(key, dispatch.id)
       void deps
         .record({ parent, child, dispatchId: dispatch.id, recordedAt: now })
         .catch((error: unknown) => {
