@@ -8,6 +8,9 @@ import type {
   SessionRelationEnd,
   SessionRelationView
 } from '../../../../shared/session-relations/session-relation-types'
+import type { Bot } from '../../../../shared/bot-types'
+import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'
 
 /** Roots whose records are all older than this, and have no live dispatch left, read as archive-only. */
@@ -190,6 +193,22 @@ function shortId(sessionId: string): string {
 export function boardNodeTitle(node: BoardNode): string {
   const title = node.session?.title.trim()
   return title ? title : shortId(node.id)
+}
+
+/**
+ * The bot whose chat this conversation is, by the chat's workspace: a bot's chats live in its home folder workspace.
+ * Null when Session History no longer lists it, it is not a native chat (a terminal CLI), or no bot owns that home.
+ */
+export function boardNodeBot(node: BoardNode, bots: readonly Bot[]): Bot | null {
+  const workspaceId = node.session?.structuredSession?.workspaceId ?? null
+  // The board lists this computer's sessions only, so only a bot on this host can own one.
+  return resolveWorkspaceAgent(bots, workspaceId, LOCAL_EXECUTION_HOST_ID)?.agent ?? null
+}
+
+/** A main session as the root list names it: "<Bot> · <title>" for a bot's chat (every bot's Home is titled "Home"). */
+export function boardRootTitle(node: BoardNode, bot: Pick<Bot, 'name'> | null): string {
+  const title = boardNodeTitle(node)
+  return bot ? `${bot.name} · ${title}` : title
 }
 
 export function walkBoardNode(node: BoardNode, visit: (node: BoardNode) => void): void {
