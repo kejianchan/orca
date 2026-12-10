@@ -202,6 +202,12 @@ export function OrchestrationBoardGraph({
       tone: BOARD_STATUS_STYLE.review.text
     },
     {
+      key: 'handedOn',
+      value: counts.handed_on,
+      label: t('orchestrationBoard.summary.handedOn', 'Handed on'),
+      tone: BOARD_STATUS_STYLE.handed_on.text
+    },
+    {
       key: 'stopped',
       value: counts.stopped,
       label: t('orchestrationBoard.summary.stopped', 'Stopped'),

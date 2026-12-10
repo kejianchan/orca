@@ -92,6 +92,11 @@ export type SessionRelation = {
   manualState?: SessionRelationManualState
   /** The user's formal acceptance of a dispatch that waited on review or a reply. */
   acceptance?: SessionRelationAcceptance
+  /**
+   * The follow-up dispatch that took this dispatch's work over. Kept here so the board still reads the dispatch as
+   * handed on after its row is retired; absent while no follow-up has been dispatched.
+   */
+  followUpDispatchId?: string
 }
 
 export type SessionRelationLiveStatus = 'pending' | 'dispatched' | SessionRelationSettledStatus
@@ -109,6 +114,11 @@ export type SessionRelationLiveState = {
   coordinator?: SessionRelationCoordinator
   /** Only on a completed dispatch whose report declared it still waits on the user. */
   awaiting?: SessionRelationAwaiting
+  /**
+   * The follow-up dispatch that continues this one; the board then reads this dispatch as handed on rather than as
+   * waiting for the user. Absent while no follow-up has been dispatched.
+   */
+  followUpDispatchId?: string
 }
 
 export type SessionRelationView = SessionRelation & {

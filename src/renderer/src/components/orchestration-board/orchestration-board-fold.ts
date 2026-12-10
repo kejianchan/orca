@@ -8,7 +8,7 @@ import {
 
 /** Statuses that need nothing more from anyone: what "Hide completed" folds away. */
 export function isBoardSettledStatus(status: BoardStatus | null): boolean {
-  return status === 'completed' || status === 'stopped'
+  return status === 'completed' || status === 'stopped' || status === 'handed_on'
 }
 
 /** A worker whose whole subtree is settled; a settled worker with an open descendant stays, so that path shows. */
@@ -70,6 +70,6 @@ export function isBoardFoldActive(hideCompleted: boolean, filter: BoardFilter): 
 /** A main session whose workers are all settled: nothing in it needs a person. */
 export function isBoardRootAllSettled(root: BoardRoot): boolean {
   const { counts } = root
-  const settled = counts.completed + counts.stopped
+  const settled = counts.completed + counts.stopped + counts.handed_on
   return settled > 0 && settled + counts.archived === root.descendantCount
 }

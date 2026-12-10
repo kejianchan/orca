@@ -1,14 +1,8 @@
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
-import {
-  isSessionRelationAwaiting,
-  type SessionRelation,
-  type SessionRelationAcceptance,
-  type SessionRelationAwaiting,
-  type SessionRelationLiveState,
-  type SessionRelationLiveStatus,
-  type SessionRelationSettledStatus,
-  type SessionRelationsResult
+import type {
+  SessionRelation,
+  SessionRelationAcceptance,
+  SessionRelationLiveState,
+  SessionRelationsResult
 } from '../../shared/session-relations/session-relation-types'
 import { getSessionRelationStore, type SessionRelationStore } from './session-relation-store'
 import {
@@ -17,109 +11,17 @@ import {
 } from './session-relation-parent-chat-backfill'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
-
-type DbHandle = Pick<OrchestrationDb, 'db'>
-
-export type DispatchStateRow = {
-  id: string
-  run_id: string | null
-  status: SessionRelationLiveStatus
-  last_failure: string | null
-  completed_at: string | null
-  task_result: string | null
-  assignee_orca_session_id: string | null
-  creator_orca_session_id: string | null
-  creator_pane_key: string | null
-}
+import {
+  awaitingOf,
+  isSettled,
+  parseTime,
+  readDispatchRows,
+  readPendingQuestions,
+  type DbHandle,
+  type PendingQuestion
+} from './session-relation-dispatch-rows'
 
 type SiblingDispatchRow = { id: string; created_at: string | null }
-
-// Stays well under SQLite's bound-variable limit.
-const IDS_PER_QUERY = 400
-
-function chunks<T>(items: readonly T[]): T[][] {
-  const out: T[][] = []
-  for (let i = 0; i < items.length; i += IDS_PER_QUERY) {
-    out.push(items.slice(i, i + IDS_PER_QUERY))
-  }
-  return out
-}
-
-function parseTime(timestamp: string | null): number | undefined {
-  const exposed = exposeUtcTimestamp(timestamp)
-  const ms = exposed ? Date.parse(exposed) : Number.NaN
-  return Number.isNaN(ms) ? undefined : ms
-}
-
-function isSettled(status: SessionRelationLiveStatus): status is SessionRelationSettledStatus {
-  return status === 'completed' || status === 'failed' || status === 'circuit_broken'
-}
-
-/** What a completed dispatch's worker_done declared it still waits on; the Task result carries the report. */
-export function awaitingOf(row: DispatchStateRow): SessionRelationAwaiting | undefined {
-  if (row.status !== 'completed' || !row.task_result) {
-    return undefined
-  }
-  try {
-    const parsed: unknown = JSON.parse(row.task_result)
-    const awaiting =
-      typeof parsed === 'object' && parsed !== null && 'awaiting' in parsed
-        ? parsed.awaiting
-        : undefined
-    return isSessionRelationAwaiting(awaiting) ? awaiting : undefined
-  } catch {
-    return undefined
-  }
-}
-
-export function readDispatchRows(
-  db: DbHandle,
-  ids: readonly string[]
-): Map<string, DispatchStateRow> {
-  const rows = new Map<string, DispatchStateRow>()
-  for (const chunk of chunks(ids)) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns DispatchStateRow names.
-    const found = db.db
-      .prepare(
-        `SELECT d.id AS id, d.run_id AS run_id, d.status AS status, d.last_failure AS last_failure,
-                d.completed_at AS completed_at, t.result AS task_result,
-                d.assignee_orca_session_id AS assignee_orca_session_id,
-                d.creator_orca_session_id AS creator_orca_session_id,
-                d.creator_pane_key AS creator_pane_key
-         FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
-         WHERE d.id IN (${chunk.map(() => '?').join(',')})`
-      )
-      .all(...chunk) as DispatchStateRow[]
-    for (const row of found) {
-      rows.set(row.id, row)
-    }
-  }
-  return rows
-}
-
-type PendingQuestion = { id: string; body: string }
-
-function readPendingQuestions(db: DbHandle, ids: readonly string[]): Map<string, PendingQuestion> {
-  const questions = new Map<string, PendingQuestion>()
-  for (const chunk of chunks(ids)) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns named here.
-    const found = db.db
-      .prepare(
-        `SELECT q.dispatch_id AS dispatch_id, q.message_id AS message_id, m.body AS body
-         FROM question_threads q
-         JOIN messages m ON m.id = q.message_id AND m.run_id = q.run_id
-         WHERE q.status = 'pending' AND q.dispatch_id IN (${chunk.map(() => '?').join(',')})
-         ORDER BY q.created_at ASC, q.rowid ASC`
-      )
-      .all(...chunk) as { dispatch_id: string; message_id: string; body: string }[]
-    for (const row of found) {
-      if (!questions.has(row.dispatch_id)) {
-        questions.set(row.dispatch_id, { id: row.message_id, body: row.body })
-      }
-    }
-  }
-  return questions
-}
 
 /**
  * Records the dispatches a coordinator sent to an already-recorded worker chat that the store lacks: follow-ups the
@@ -193,6 +95,26 @@ async function mirrorDispatchAcceptances(db: DbHandle, store: SessionRelationSto
   }
 }
 
+/**
+ * Copies which follow-up dispatch took a recorded dispatch's work over into the relation records that lack it, ahead
+ * of the rows' retirement: the hand-over is a fact that outlives the row.
+ */
+async function mirrorDispatchFollowUps(db: DbHandle, store: SessionRelationStore): Promise<void> {
+  const missing = (await store.list()).filter((relation) => !relation.followUpDispatchId)
+  const rows = readDispatchRows(
+    db,
+    missing.map((relation) => relation.dispatchId)
+  )
+  const entries: { dispatchId: string; followUpDispatchId: string }[] = []
+  for (const relation of missing) {
+    const followUpDispatchId = rows.get(relation.dispatchId)?.follow_up_dispatch_id
+    if (followUpDispatchId) {
+      entries.push({ dispatchId: relation.dispatchId, followUpDispatchId })
+    }
+  }
+  await store.setFollowUps(entries)
+}
+
 /** Copies the outcome of finished dispatches into the permanent relation records, ahead of the dispatch rows' retirement. */
 export async function archiveSettledDispatchOutcomes(
   db: DbHandle,
@@ -207,6 +129,11 @@ export async function archiveSettledDispatchOutcomes(
     await mirrorDispatchAcceptances(db, store)
   } catch (error) {
     console.warn('[session-relations] could not keep dispatch acceptances:', error)
+  }
+  try {
+    await mirrorDispatchFollowUps(db, store)
+  } catch (error) {
+    console.warn('[session-relations] could not keep dispatch follow-ups:', error)
   }
   const pending = (await store.list()).filter((relation) => !relation.finalState)
   if (pending.length === 0) {
@@ -261,19 +188,16 @@ export async function listSessionRelationsWithLiveState(
   try {
     const ids = relations.map((relation) => relation.dispatchId)
     const rows = readDispatchRows(db, ids)
-    const openIds = ids.filter((id) => {
-      const status = rows.get(id)?.status
-      return status === 'pending' || status === 'dispatched'
-    })
     let acceptances = new Map<string, SessionRelationAcceptance>()
     try {
       acceptances = readDispatchAcceptances(db, ids)
     } catch (error) {
       console.warn('[session-relations] could not read dispatch acceptances:', error)
     }
+    // Every dispatch, not only the open ones: a worker that asked a question after its dispatch settled still waits.
     let questions = new Map<string, PendingQuestion>()
     try {
-      questions = readPendingQuestions(db, openIds)
+      questions = readPendingQuestions(db, ids)
     } catch (error) {
       console.warn('[session-relations] could not read pending questions:', error)
     }
@@ -306,7 +230,8 @@ export async function listSessionRelationsWithLiveState(
             ? { pendingQuestion: pendingQuestion.body, pendingQuestionId: pendingQuestion.id }
             : {}),
           ...(awaiting ? { awaiting } : {}),
-          ...(coordinator ? { coordinator } : {})
+          ...(coordinator ? { coordinator } : {}),
+          ...(row.follow_up_dispatch_id ? { followUpDispatchId: row.follow_up_dispatch_id } : {})
         }
         return { ...withAcceptance, live }
       })

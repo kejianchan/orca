@@ -237,6 +237,44 @@ describe('SessionRelationStore', () => {
     })
   })
 
+  it('keeps the follow-up that took a dispatch over, and never replaces it', async () => {
+    const store = new SessionRelationStore(dir)
+    await store.record(relation('a'))
+    await store.record(relation('b'))
+    const filled = await store.setFollowUps([
+      { dispatchId: 'd-a', followUpDispatchId: 'ctx_next' },
+      { dispatchId: 'd-b', followUpDispatchId: 'ctx_first' },
+      { dispatchId: 'd-missing', followUpDispatchId: 'ctx-none' }
+    ])
+    expect(filled).toBe(2)
+    expect(await store.setFollowUps([{ dispatchId: 'd-a', followUpDispatchId: 'ctx_other' }])).toBe(
+      0
+    )
+    const byId = new Map(
+      (await new SessionRelationStore(dir).list()).map((entry) => [entry.dispatchId, entry])
+    )
+    expect(byId.get('d-a')?.followUpDispatchId).toBe('ctx_next')
+    expect(byId.get('d-b')?.followUpDispatchId).toBe('ctx_first')
+  })
+
+  it('reads the follow-up of a record, and drops a malformed one', async () => {
+    await writeFile(
+      join(dir, SESSION_RELATIONS_FILE),
+      JSON.stringify({
+        version: 1,
+        relations: [
+          { ...relation('a'), followUpDispatchId: 'ctx_next' },
+          { ...relation('b'), followUpDispatchId: 42 },
+          relation('c')
+        ]
+      })
+    )
+    const list = await new SessionRelationStore(dir).list()
+    expect(list[0].followUpDispatchId).toBe('ctx_next')
+    expect(list[1]).not.toHaveProperty('followUpDispatchId')
+    expect(list[2]).not.toHaveProperty('followUpDispatchId')
+  })
+
   it('reads the coordinator chat when present and ignores a workspace without a chat', async () => {
     await writeFile(
       join(dir, SESSION_RELATIONS_FILE),

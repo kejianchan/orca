@@ -72,6 +72,17 @@ export function buildBoardTimeline(
       at: node.endedAt
     })
   }
+  if (shownStatus === 'handed_on') {
+    timeline.push({
+      key: 'handedOn',
+      tone: BOARD_STATUS_STYLE.handed_on.dot,
+      text: t(
+        'orchestrationBoard.drawer.timeline.handedOn',
+        'Finished; a follow-up took this work over'
+      ),
+      at: node.endedAt
+    })
+  }
   if (shownStatus === 'completed') {
     timeline.push({
       key: 'done',

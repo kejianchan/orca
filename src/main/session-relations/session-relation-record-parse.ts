@@ -148,6 +148,11 @@ export function parseRelations(text: string): SessionRelation[] | null {
       const finalState = 'finalState' in entry ? parseFinalState(entry.finalState) : undefined
       const manualState = 'manualState' in entry ? parseManualState(entry.manualState) : undefined
       const acceptance = 'acceptance' in entry ? parseAcceptance(entry.acceptance) : undefined
+      // Files written before the hand-over was kept have no such field; they read as they always did.
+      const followUpDispatchId =
+        'followUpDispatchId' in entry && typeof entry.followUpDispatchId === 'string'
+          ? entry.followUpDispatchId
+          : undefined
       // Only a record that names its coordinator chat keeps that chat's workspace.
       const parentOrcaSessionId =
         'parentOrcaSessionId' in entry && typeof entry.parentOrcaSessionId === 'string'
@@ -168,7 +173,8 @@ export function parseRelations(text: string): SessionRelation[] | null {
         ...(parentWorkspaceId ? { parentWorkspaceId } : {}),
         ...(finalState ? { finalState } : {}),
         ...(manualState ? { manualState } : {}),
-        ...(acceptance ? { acceptance } : {})
+        ...(acceptance ? { acceptance } : {}),
+        ...(followUpDispatchId ? { followUpDispatchId } : {})
       })
     }
   }

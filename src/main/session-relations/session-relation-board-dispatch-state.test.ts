@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { SessionRelationStore } from './session-relation-store'
-import { listSessionRelationsWithLiveState } from './session-relation-dispatch-state'
+import {
+  archiveSettledDispatchOutcomes,
+  listSessionRelationsWithLiveState
+} from './session-relation-dispatch-state'
 import '../runtime/orchestration/db/contract-constants'
 import '../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../runtime/orchestration/db/dispatch-row-writer'
@@ -88,6 +91,110 @@ describe('board facts from live dispatch rows', () => {
       pendingQuestionId: message.id,
       coordinator: { orcaSessionId: 'coordinator-chat', paneKey: null }
     })
+  })
+
+  it('reads the pending question of a settled dispatch too, and none once it is answered', async () => {
+    const asked = createWorker('settled-ask')
+    const answered = createWorker('settled-answered')
+    await store.record(relationFor(asked.dispatchId))
+    await store.record(relationFor(answered.dispatchId))
+    for (const { dispatchId } of [asked, answered]) {
+      db.db
+        .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+        .run(dispatchId)
+    }
+    // A finished Dispatch still asks: its worker keeps talking to the coordinator after reporting.
+    const { message } = db.createQuestion({
+      runId: asked.runId,
+      dispatchId: asked.dispatchId,
+      askerHandle: 'worker',
+      question: 'Which year?'
+    })
+    const settled = db.createQuestion({
+      runId: answered.runId,
+      dispatchId: answered.dispatchId,
+      askerHandle: 'worker',
+      question: 'Which month?'
+    })
+    db.db
+      .prepare("UPDATE question_threads SET status = 'answered' WHERE message_id = ?")
+      .run(settled.message.id)
+
+    const byId = new Map(
+      (await listSessionRelationsWithLiveState(db, store)).relations.map((entry) => [
+        entry.dispatchId,
+        entry
+      ])
+    )
+    expect(byId.get(asked.dispatchId)?.live).toMatchObject({
+      status: 'completed',
+      pendingQuestion: 'Which year?',
+      pendingQuestionId: message.id
+    })
+    expect(byId.get(answered.dispatchId)?.live).toMatchObject({ status: 'completed' })
+    expect(byId.get(answered.dispatchId)?.live).not.toHaveProperty('pendingQuestion')
+  })
+
+  it('names the follow-up dispatch that continues a dispatch, and nothing without one', async () => {
+    const continued = createWorker('continued')
+    const alone = createWorker('alone')
+    await store.record(relationFor(continued.dispatchId))
+    await store.record(relationFor(alone.dispatchId))
+    db.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+      .run(continued.dispatchId)
+    const followUpTask = db.createTask({ spec: 'more work', runId: continued.runId })
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, status, follow_up_of_dispatch_id)
+         VALUES ('ctx_follow_up', ?, ?, 'dispatched', ?)`
+      )
+      .run(continued.runId, followUpTask.id, continued.dispatchId)
+
+    const byId = new Map(
+      (await listSessionRelationsWithLiveState(db, store)).relations.map((entry) => [
+        entry.dispatchId,
+        entry
+      ])
+    )
+    expect(byId.get(continued.dispatchId)?.live).toMatchObject({
+      status: 'completed',
+      followUpDispatchId: 'ctx_follow_up'
+    })
+    expect(byId.get(alone.dispatchId)?.live).not.toHaveProperty('followUpDispatchId')
+  })
+
+  it('keeps the follow-up in the record, so a retired dispatch still reads handed on', async () => {
+    const worker = createWorker('handed-over')
+    await store.record(relationFor(worker.dispatchId))
+    db.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+      .run(worker.dispatchId)
+    db.db
+      .prepare(
+        'UPDATE tasks SET result = ? WHERE id = (SELECT task_id FROM dispatch_contexts WHERE id = ?)'
+      )
+      .run(JSON.stringify({ awaiting: 'review' }), worker.dispatchId)
+    const followUpTask = db.createTask({ spec: 'more work', runId: worker.runId })
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, status, follow_up_of_dispatch_id)
+         VALUES ('ctx_follow_up', ?, ?, 'dispatched', ?)`
+      )
+      .run(worker.runId, followUpTask.id, worker.dispatchId)
+
+    expect(await archiveSettledDispatchOutcomes(db, store)).toBe(1)
+    const kept = await store.list()
+    expect(kept[0]).toMatchObject({
+      followUpDispatchId: 'ctx_follow_up',
+      finalState: { status: 'completed', awaiting: 'review' }
+    })
+
+    // The row is retired; the record still names the follow-up.
+    db.db.prepare('DELETE FROM dispatch_contexts WHERE id = ?').run(worker.dispatchId)
+    const [entry] = (await listSessionRelationsWithLiveState(db, store)).relations
+    expect(entry.followUpDispatchId).toBe('ctx_follow_up')
+    expect(entry.live).toBeUndefined()
   })
 
   it('names a terminal main session by its pane, and nobody when the row names none', async () => {

@@ -126,6 +126,61 @@ describe('lifecycle reconciliation', () => {
     )
   })
 
+  it('makes a report wait on a reply when the worker left a question unanswered', () => {
+    db = new OrchestrationDb(':memory:')
+    const report = (leaf: string, options: { question?: string; answer?: boolean }) => {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+      const handle = `term_${leaf.slice(0, 4)}_asking`
+      const paneKey = `tab_${handle}:${leaf}`
+      const dispatch = createRootDispatch(db, task.id, handle, paneKey)
+      let questionId: string | undefined
+      if (options.question) {
+        questionId = db.createQuestion({
+          runId: 'run_legacy_local',
+          dispatchId: dispatch.id,
+          askerHandle: handle,
+          question: options.question
+        }).message.id
+      }
+      if (questionId && options.answer) {
+        db.db
+          .prepare("UPDATE question_threads SET status = 'answered' WHERE message_id = ?")
+          .run(questionId)
+      }
+      const message = db.insertMessage({
+        runId: 'run_legacy_local',
+        from: handle,
+        to: 'term_coordinator',
+        subject: 'Done',
+        type: 'worker_done',
+        payload: JSON.stringify({
+          taskId: task.id,
+          dispatchId: dispatch.id,
+          outcome: 'succeeded',
+          awaiting: 'review'
+        }),
+        senderPaneKey: paneKey
+      })
+      const logs: string[] = []
+      reconcileLifecycleMessage(db, message, (line) => logs.push(line))
+      return { result: JSON.parse(db.getTask(task.id)?.result ?? '{}'), logs }
+    }
+
+    // The question nobody answered outranks what the worker declared: the user owes an answer.
+    const asked = report('55555555-5555-4555-8555-555555555555', { question: 'Which year?' })
+    expect(asked.result.awaiting).toBe('reply')
+    expect(asked.logs.join('\n')).toContain('waits on a reply')
+    // An answered question is no demand any more, so the worker's own declaration stands.
+    expect(
+      report('66666666-6666-4666-8666-666666666666', {
+        question: 'Which year?',
+        answer: true
+      }).result.awaiting
+    ).toBe('review')
+    // No question at all: nothing overrides the worker.
+    expect(report('77777777-7777-4777-8777-777777777777', {}).result.awaiting).toBe('review')
+  })
+
   it('keeps worker report settlement nested in its caller transaction', () => {
     db = new OrchestrationDb(':memory:')
     const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })

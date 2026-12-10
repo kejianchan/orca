@@ -36,6 +36,12 @@ export const BOARD_STATUS_STYLE: Record<
     bar: 'bg-status-success',
     stripe: 'bg-status-success'
   },
+  handed_on: {
+    dot: 'bg-muted-foreground/45',
+    text: 'text-muted-foreground',
+    bar: 'bg-muted-foreground/45',
+    stripe: 'bg-muted-foreground/45'
+  },
   stopped: {
     dot: 'bg-foreground/45',
     text: 'text-foreground/70',
@@ -56,6 +62,31 @@ export const BOARD_STATUS_STYLE: Record<
   }
 }
 
+/** Every status the board shows, in the order the legend and the summary list them. */
+export const BOARD_STATUSES: readonly BoardStatus[] = [
+  'running',
+  'waiting',
+  'review',
+  'handed_on',
+  'pending',
+  'completed',
+  'stopped',
+  'failed',
+  'archived'
+]
+
+/** The statuses the toolbar can filter by; archived rows carry no state to filter on. */
+export const BOARD_FILTER_STATUSES: readonly BoardStatus[] = [
+  'running',
+  'waiting',
+  'review',
+  'handed_on',
+  'pending',
+  'completed',
+  'stopped',
+  'failed'
+]
+
 export function boardStatusLabel(status: BoardStatus, t: Translate): string {
   switch (status) {
     case 'pending':
@@ -66,6 +97,8 @@ export function boardStatusLabel(status: BoardStatus, t: Translate): string {
       return t('orchestrationBoard.status.waiting', 'Waiting for reply')
     case 'review':
       return t('orchestrationBoard.status.review', 'Waiting for review')
+    case 'handed_on':
+      return t('orchestrationBoard.status.handedOn', 'Handed on')
     case 'completed':
       return t('orchestrationBoard.status.completed', 'Completed')
     case 'stopped':
