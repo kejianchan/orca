@@ -8,6 +8,7 @@ import {
   type LookupFailure
 } from './agent-session/open/open-located-agent-message-sender'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { useAppStore } from '@/store'
 import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
 import { openAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-log-open'
 import { canOpenAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-path-actions'
@@ -132,6 +133,11 @@ export async function openWorkerTranscript(
         : null
     if (log && canOpenAiVaultSessionLogInOrca(log)) {
       if (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false })) {
+        // The log opens in the active workspace, which a full-page view (the orchestration board) may cover.
+        const state = useAppStore.getState()
+        if (state.activeView !== 'terminal') {
+          state.setActiveView('terminal')
+        }
         return
       }
     }

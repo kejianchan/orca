@@ -20,6 +20,7 @@ import { BoardManualPanel, DispatchManualButton } from './OrchestrationBoardManu
 import { boardStopReason } from './orchestration-board-stop-reason'
 import { BoardDrawerItems, BoardDrawerWorkerStatus } from './OrchestrationBoardDrawerFacts'
 import { OrchestrationBoardReplyPanel } from './OrchestrationBoardReplyPanel'
+import { boardNodeOpenable } from './orchestration-board-open'
 
 function Section({
   title,
@@ -343,11 +344,13 @@ export function OrchestrationBoardDrawer({
       ) : null}
 
       <div className="mt-5 flex flex-wrap gap-1.5">
+        {boardNodeOpenable(node) ? (
+          <Button type="button" size="xs" onClick={() => actions.openSession(node)}>
+            {t('orchestrationBoard.drawer.openSession', 'Open session')}
+          </Button>
+        ) : null}
         {session ? (
           <>
-            <Button type="button" size="xs" onClick={() => actions.openSession(session)}>
-              {t('orchestrationBoard.drawer.openSession', 'Open session')}
-            </Button>
             <Button
               type="button"
               variant="outline"
