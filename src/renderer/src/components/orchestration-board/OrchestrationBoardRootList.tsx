@@ -1,10 +1,14 @@
 import { TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { BotAvatar } from '../bots/BotAvatar'
+import type { Bot } from '../../../../shared/bot-types'
 import {
   BOARD_STATUSES,
   boardAgentLabel,
-  boardNodeTitle,
+  boardNodeBot,
+  boardRootTitle,
   type BoardRoot,
   type BoardRootGroup
 } from './orchestration-board-model'
@@ -13,17 +17,21 @@ import { formatBoardAgo } from './orchestration-board-format'
 
 function RootItem({
   root,
+  bots,
   selected,
   now,
   onSelect
 }: {
   root: BoardRoot
+  bots: readonly Bot[]
   selected: boolean
   now: number
   onSelect: (id: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const title = boardNodeTitle(root.node)
+  // Every bot's Home is titled "Home"; the bot behind it is what tells two orchestrations apart.
+  const bot = boardNodeBot(root.node, bots)
+  const title = boardRootTitle(root.node, bot)
   return (
     <button
       type="button"
@@ -35,6 +43,7 @@ function RootItem({
       )}
     >
       <span className="flex items-center gap-1.5">
+        {bot ? <BotAvatar bot={bot} className="size-4 rounded-sm border-0 text-[9px]" /> : null}
         <span className="shrink-0 rounded bg-muted px-1.5 py-px text-3xs font-semibold text-muted-foreground uppercase">
           {boardAgentLabel(root.node.agent)}
         </span>
@@ -81,12 +90,14 @@ function RootItem({
 function Group({
   group,
   roots,
+  bots,
   selectedId,
   now,
   onSelect
 }: {
   group: BoardRootGroup
   roots: readonly BoardRoot[]
+  bots: readonly Bot[]
   selectedId: string | null
   now: number
   onSelect: (id: string) => void
@@ -106,6 +117,7 @@ function Group({
         <RootItem
           key={root.node.id}
           root={root}
+          bots={bots}
           selected={root.node.id === selectedId}
           now={now}
           onSelect={onSelect}
@@ -128,6 +140,8 @@ export function OrchestrationBoardRootList({
   onSelect: (id: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // With bots off there is no catalog to name a Home by; the roots keep their plain titles.
+  const bots = useBots(useBotsEnabled())
   return (
     <nav
       aria-label={t('orchestrationBoard.roots.heading', 'Orchestrations')}
@@ -136,6 +150,7 @@ export function OrchestrationBoardRootList({
       <Group
         group="recent"
         roots={roots.filter((root) => root.group === 'recent')}
+        bots={bots}
         selectedId={selectedId}
         now={now}
         onSelect={onSelect}
@@ -143,6 +158,7 @@ export function OrchestrationBoardRootList({
       <Group
         group="older"
         roots={roots.filter((root) => root.group === 'older')}
+        bots={bots}
         selectedId={selectedId}
         now={now}
         onSelect={onSelect}

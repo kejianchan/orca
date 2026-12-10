@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import type { Bot } from '../../../../shared/bot-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import {
+  boardNodeBot,
   boardNodeMatches,
+  boardRootTitle,
   buildOrchestrationBoard,
   deriveBoardStatus,
   walkBoardNode
@@ -252,6 +259,51 @@ describe('boardNodeMatches', () => {
     expect(
       boardNodeMatches(reviewed, { query: '', statuses: new Set(['completed' as const]) })
     ).toBe(false)
+  })
+})
+
+describe('boardNodeBot and boardRootTitle', () => {
+  function bot(
+    id: string,
+    name: string,
+    folderWorkspaceId: string,
+    hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  ): Bot {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only these fields.
+    return { id, name, folderWorkspaceId, hostId, chatSessionId: null } as unknown as Bot
+  }
+  function chat(sessionId: string, workspaceId: string): AiVaultSession {
+    return {
+      ...session(sessionId, 'Home'),
+      structuredSession: { sessionId: `orca-${sessionId}`, workspaceId }
+    }
+  }
+  const bots = [bot('b1', 'Chen', 'f-chen'), bot('b2', 'Starting Bot', 'f-start')]
+
+  it('names each bot Home by the bot whose home workspace holds it', () => {
+    const roots = buildOrchestrationBoard(
+      [rel('m1', 'w1'), rel('m2', 'w2')],
+      [chat('m1', 'folder:f-chen'), chat('m2', 'folder:f-start')],
+      NOW
+    )
+    const titles = roots.map((root) => boardRootTitle(root.node, boardNodeBot(root.node, bots)))
+    expect(titles.sort()).toEqual(['Chen · Home', 'Starting Bot · Home'])
+  })
+
+  it('keeps the plain title when no bot owns the chat', () => {
+    const [cli] = buildOrchestrationBoard([rel('m', 'w')], [session('m', 'CLI main')], NOW)
+    expect(boardNodeBot(cli.node, bots)).toBeNull()
+    expect(boardRootTitle(cli.node, null)).toBe('CLI main')
+    const [gone] = buildOrchestrationBoard([rel('m', 'w')], [chat('m', 'folder:f-deleted')], NOW)
+    expect(boardNodeBot(gone.node, bots)).toBeNull()
+    const [missing] = buildOrchestrationBoard([rel('m', 'w')], [], NOW)
+    expect(boardNodeBot(missing.node, bots)).toBeNull()
+    expect(boardNodeBot(gone.node, [])).toBeNull()
+  })
+
+  it('ignores a bot on another host with the same home workspace', () => {
+    const [root] = buildOrchestrationBoard([rel('m', 'w')], [chat('m', 'folder:f-x')], NOW)
+    expect(boardNodeBot(root.node, [bot('b3', 'Remote', 'f-x', 'ssh:other')])).toBeNull()
   })
 })
 
