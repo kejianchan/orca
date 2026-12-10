@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAiVaultSessionRefresh } from '../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
+import { installWindowVisibilityInterval } from '../../lib/window-activity/window-visibility-interval'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
@@ -64,17 +65,25 @@ export function useOrchestrationBoardData(): {
   useEffect(() => {
     mountedRef.current = true
     void loadRelations()
-    const timer = window.setInterval(() => void loadRelations(), RELATION_POLL_MS)
+    // The poll pauses while the window is hidden and catches up when it shows again.
+    const stop = installWindowVisibilityInterval({
+      run: () => void loadRelations(),
+      intervalMs: RELATION_POLL_MS
+    })
     return () => {
       mountedRef.current = false
-      window.clearInterval(timer)
+      stop()
     }
   }, [loadRelations])
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
-    return () => window.clearInterval(timer)
-  }, [])
+  useEffect(
+    () =>
+      installWindowVisibilityInterval({
+        run: () => setNow(Date.now()),
+        intervalMs: CLOCK_TICK_MS
+      }),
+    []
+  )
 
   const roots = useMemo(
     () => buildOrchestrationBoard(state.relations, sessions, now),

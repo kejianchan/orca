@@ -6,6 +6,7 @@ import type { AgentMessageTarget } from '@/lib/agent-session/messaging/agent-mes
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
 import { boardNodeTitle, type BoardNode } from './orchestration-board-model'
 
 /** Where a board reply is written: the main session's open chat tab or terminal pane. */
@@ -26,7 +27,8 @@ export function boardNodeTakesReply(node: BoardNode): boolean {
 }
 
 function chatTarget(tabs: BoardReplyTabs, sessionId: string): BoardReplyTarget | null {
-  for (const [worktreeId, list] of Object.entries(tabs.unifiedTabsByWorktree)) {
+  // Only this window's own workspaces: a teammate's viewed workspace is not ours to write into.
+  for (const [worktreeId, list] of ownWorkspaceEntries(tabs.unifiedTabsByWorktree)) {
     if (list.some((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)) {
       return {
         kind: 'chat',
@@ -43,7 +45,7 @@ function terminalTarget(tabs: BoardReplyTabs, paneKey: string): BoardReplyTarget
   if (!pane) {
     return null
   }
-  for (const [worktreeId, list] of Object.entries(tabs.tabsByWorktree)) {
+  for (const [worktreeId, list] of ownWorkspaceEntries(tabs.tabsByWorktree)) {
     if (list.some((tab) => tab.id === pane.tabId)) {
       return {
         kind: 'terminal',
