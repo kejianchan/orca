@@ -17,6 +17,17 @@ export function createLocalBuildVersion(baseVersion, timestamp, commit) {
   return baseVersion.includes('-') ? `${baseVersion}.${suffix}` : `${baseVersion}-${suffix}`
 }
 
+export function createElectronBuilderArgs(extraArgs = []) {
+  return [
+    'exec',
+    'electron-builder',
+    '--config',
+    'config/electron-builder.config.cjs',
+    '--mac',
+    ...extraArgs
+  ]
+}
+
 export function getLocalBuildIdentity() {
   const packageJson = JSON.parse(readFileSync(resolve('package.json'), 'utf8'))
   const commit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
@@ -33,7 +44,9 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   console.log(`[build:mac] local update version ${identity.version}`)
   execFileSync(
     process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    ['exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--mac'],
+    // Why: extra CLI args (e.g. `dmg --arm64`) are appended after `--mac` so they narrow its
+    // targets/arch; with no extra args the electron-builder argv stays identical to before.
+    createElectronBuilderArgs(process.argv.slice(2)),
     {
       env: {
         ...process.env,

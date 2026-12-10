@@ -145,6 +145,14 @@ const isWinHourly = process.env.ORCA_WIN_HOURLY === '1'
 const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
+// Why: build:mac:fast sets this so the outer app signature skips non-executable resource files
+// (they stay sealed via the bundle's resource seal); release builds never honor it.
+const isMacFastSign = process.env.ORCA_MAC_FAST_SIGN === '1' && !isMacRelease
+const macFastSignIgnore = isMacFastSign
+  ? [
+      '\\.(pak|bcmap|br|webp|png|jpe?g|gif|ico|icns|svg|mp3|wav|ogg|woff2?|ttf|otf|pfb|wasm|silero_vad)$'
+    ]
+  : []
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
   isMacRelease || isWinDevChannel ? undefined : process.env.ORCA_LOCAL_BUILD_VERSION
@@ -920,7 +928,8 @@ module.exports = {
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
       '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
       '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
-      ...macTerminalHostSignIgnore
+      ...macTerminalHostSignIgnore,
+      ...macFastSignIgnore
     ],
     extendInfo: macUsageDescriptions,
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
