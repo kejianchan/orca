@@ -15,6 +15,7 @@ import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-stat
 import { formatBoardAgo, formatBoardTokens, parseBoardTime } from './orchestration-board-format'
 import { boardManualOffer } from './orchestration-board-manual'
 import { BoardManualTag } from './OrchestrationBoardManualTag'
+import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
 import { BoardNodeItemChip, BoardNodeWorkerHint } from './OrchestrationBoardNodeFacts'
 import { boardWorkerHint } from './orchestration-board-worker-hint'
 
@@ -91,6 +92,7 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
             <span aria-hidden className={cn('size-1.5 rounded-full', styles.dot)} />
             {boardStatusLabel(node.status, t)}
             {node.manual ? <BoardManualTag manual={node.manual} /> : null}
+            {node.itemClosure ? <BoardItemClosureTag closure={node.itemClosure} /> : null}
           </span>
         ) : (
           <span className="whitespace-nowrap">

@@ -1,3 +1,4 @@
+import type { SessionRelationItemRef } from '../../../../shared/session-relations/session-relation-board-facts'
 import type {
   SessionRelationAwaiting,
   SessionRelationManualBlock,
@@ -20,6 +21,25 @@ export type BoardManualMark = {
  */
 export type BoardManualBlock = SessionRelationManualBlock | null
 
+/**
+ * A dispatch that finished waiting on the user (review or reply) whose linked bot items are all closed: the board reads
+ * it completed. `outcome` is `done` when every item is done, `canceled` when every item is canceled, `closed` for a mix.
+ * `previous` is what it showed before.
+ */
+export type BoardItemClosure = {
+  outcome: 'done' | 'canceled' | 'closed'
+  previous: 'review' | 'waiting'
+}
+
+/**
+ * What took a dispatch off a person's list even though the dispatch itself still waits on them. The single place that
+ * decides it, in priority order: a manual mark from the board, then closed linked items. A formal acceptance belongs
+ * here too when it exists.
+ */
+export type BoardDispatchHandled =
+  | { kind: 'manual'; mark: BoardManualMark }
+  | { kind: 'item'; closure: BoardItemClosure }
+
 /** How one dispatch reads on the board. */
 export type DerivedStatus = {
   status: BoardStatus
@@ -28,6 +48,8 @@ export type DerivedStatus = {
   pendingQuestion: string | null
   endedAt: number | null
   manual: BoardManualMark | null
+  /** Set when closed linked items, not a manual mark, made the dispatch read completed. */
+  itemClosure: BoardItemClosure | null
 }
 
 function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardStatus {
@@ -35,22 +57,73 @@ function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardSt
 }
 
 /**
- * A manual mark from the board wins over everything: the dispatch reads completed, while the failure reason and end
- * time it had stay on the result for the drawer to show. Otherwise live dispatch state wins while the row exists; the
- * kept final state covers it after retirement; neither means archived. A completed dispatch whose report declared it
- * waits on the user reads as `review` or `waiting`.
+ * Whether something already handled the dispatch for the person, in priority order: a manual mark from the board (any
+ * settled state), then closed linked items (only a dispatch that finished waiting on review or a reply). Null when the
+ * dispatch reads as its real state.
+ */
+export function boardDispatchHandled(relation: SessionRelationView): BoardDispatchHandled | null {
+  const mark = relation.manualState
+  if (mark) {
+    return { kind: 'manual', mark: { markedAt: mark.markedAt, previous: mark.previous } }
+  }
+  const awaiting = settledAwaiting(relation)
+  const outcome = awaiting ? boardItemsClosedOutcome(relation.items) : null
+  if (awaiting && outcome) {
+    return {
+      kind: 'item',
+      closure: { outcome, previous: awaiting === 'review' ? 'review' : 'waiting' }
+    }
+  }
+  return null
+}
+
+/**
+ * Whether the linked items are all closed, and how: every item done, every item canceled, or a mix. Null with no
+ * linked item or while any of them is still open: one open item means the work is not finished.
+ */
+export function boardItemsClosedOutcome(
+  items: readonly Pick<SessionRelationItemRef, 'status'>[] | undefined
+): BoardItemClosure['outcome'] | null {
+  if (!items || items.length === 0) {
+    return null
+  }
+  if (!items.every((item) => item.status === 'done' || item.status === 'canceled')) {
+    return null
+  }
+  if (items.every((item) => item.status === 'done')) {
+    return 'done'
+  }
+  return items.every((item) => item.status === 'canceled') ? 'canceled' : 'closed'
+}
+
+/** What a completed dispatch still waits on, from live state while its row exists and the kept final state after. */
+function settledAwaiting(relation: SessionRelationView): SessionRelationAwaiting | null {
+  const live = relation.live
+  if (live) {
+    return live.status === 'completed' ? (live.awaiting ?? null) : null
+  }
+  const final = relation.finalState
+  return final?.status === 'completed' ? (final.awaiting ?? null) : null
+}
+
+/**
+ * Something that handled the dispatch (see boardDispatchHandled) makes it read completed, while the failure reason and
+ * end time it had stay on the result for the drawer to show. Otherwise live dispatch state wins while the row exists;
+ * the kept final state covers it after retirement; neither means archived. A completed dispatch whose report declared
+ * it waits on the user reads as `review` or `waiting`.
  */
 export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus {
   const real = deriveRealStatus(relation)
-  const mark = relation.manualState
-  if (!mark) {
+  const handled = boardDispatchHandled(relation)
+  if (!handled) {
     return real
   }
   return {
     ...real,
     status: 'completed',
     pendingQuestion: null,
-    manual: { markedAt: mark.markedAt, previous: mark.previous }
+    manual: handled.kind === 'manual' ? handled.mark : null,
+    itemClosure: handled.kind === 'item' ? handled.closure : null
   }
 }
 
@@ -68,8 +141,15 @@ export function boardManualPreviousStatus(previous: SessionRelationManualPreviou
   }
 }
 
-/** Whether "mark as completed" applies to the dispatch, judged by its real state. */
+/**
+ * Whether "mark as completed" applies to the dispatch, judged by its real state; a dispatch closed items already show
+ * as completed has nothing left to mark.
+ */
 export function boardManualBlock(relation: SessionRelationView): BoardManualBlock {
+  const handled = boardDispatchHandled(relation)
+  if (handled?.kind === 'item') {
+    return 'completed'
+  }
   const eligibility = sessionRelationManualEligibility(relation)
   return eligibility.ok ? null : eligibility.reason
 }
@@ -126,6 +206,7 @@ function base(status: BoardStatus, pendingQuestion: string | null): DerivedStatu
     failureReason: null,
     pendingQuestion,
     endedAt: null,
-    manual: null
+    manual: null,
+    itemClosure: null
   }
 }

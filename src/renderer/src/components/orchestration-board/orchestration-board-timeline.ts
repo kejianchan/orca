@@ -6,17 +6,25 @@ import {
 } from './orchestration-board-model'
 import { BOARD_STATUS_STYLE } from './orchestration-board-status'
 import { boardManualPreviousLabel, formatBoardMarkedAt } from './orchestration-board-manual'
+import { boardItemClosureText } from './orchestration-board-item-closure'
 
 export type TimelineEntry = { key: string; tone: string; text: string; at: number | null }
 
-/** The drawer's timeline. A manual mark keeps what really happened, then adds the mark after it. */
+/**
+ * The drawer's timeline. A manual mark, or closed linked items, keep what really happened, then add why the dispatch
+ * reads completed after it.
+ */
 export function buildBoardTimeline(
   node: BoardNode,
   parent: BoardNode | null,
   t: Translate
 ): TimelineEntry[] {
-  const { manual } = node
-  const shownStatus = manual ? boardManualPreviousStatus(manual.previous) : node.status
+  const { manual, itemClosure } = node
+  const shownStatus = manual
+    ? boardManualPreviousStatus(manual.previous)
+    : itemClosure
+      ? itemClosure.previous
+      : node.status
   const timeline: TimelineEntry[] = []
   if (parent && node.dispatchedAt) {
     timeline.push({
@@ -93,6 +101,14 @@ export function buildBoardTimeline(
         }
       ),
       at: manual.markedAt
+    })
+  }
+  if (itemClosure) {
+    timeline.push({
+      key: 'itemClosure',
+      tone: BOARD_STATUS_STYLE.completed.dot,
+      text: boardItemClosureText(itemClosure, t),
+      at: null
     })
   }
   return timeline
