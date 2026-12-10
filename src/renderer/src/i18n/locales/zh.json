@@ -31565,6 +31565,7 @@
       "pending": "待派发",
       "running": "进行中",
       "waiting": "等待回复",
+      "review": "等待验收",
       "completed": "已完成",
       "failed": "失败",
       "archived": "已归档"
@@ -31586,6 +31587,7 @@
       "children": "子会话",
       "active": "进行中",
       "waiting": "等待回复",
+      "review": "等待验收",
       "failed": "失败",
       "tokens": "总 tokens"
     },
@@ -31623,10 +31625,13 @@
         "heading": "时间线",
         "dispatched": "由「{{parent}}」派发",
         "question": "Worker 发起提问",
+        "awaitingReply": "本轮已结束，等待你的回复",
+        "review": "已完成，等待你验收",
         "completed": "已结束",
         "failed": "失败"
       },
       "children": "子会话（{{count}}）",
+      "dispatches": "派发历史（{{count}}）",
       "openSession": "打开会话",
       "openDirectory": "在分支目录打开",
       "copyResume": "复制 resume 命令",

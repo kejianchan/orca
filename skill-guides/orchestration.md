@@ -126,6 +126,9 @@ Never:
   is confirmed — stop if needed, then retry it or tell the user; for other stop
   reasons, steer it with `send`, stop and retry it, or tell the user.
 - A `worker_done` settles its Task; never mark a reported failure completed.
+  A succeeded report sent with `--awaiting review` still waits on the user to
+  accept the result, and one with `--awaiting reply` waits on a user answer:
+  bring it to the user instead of treating the work as accepted.
 - When every worker has settled, report to the user per Task: outcome,
   evidence, open blockers.
 - Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`

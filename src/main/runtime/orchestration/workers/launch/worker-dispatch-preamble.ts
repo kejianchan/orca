@@ -146,7 +146,10 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # you found, what is left. --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
   # results are bad (e.g. tests found bugs); list the problems in --body.
-  # Add --files-modified or --report-path only with real values. You are
+  # Add --files-modified or --report-path only with real values. Add
+  # --awaiting review when the result waits on the user's acceptance (e.g.
+  # changes left uncommitted for review), or --awaiting reply when the user
+  # must answer or decide before work goes on. You are
   # done when it confirms; if it fails, follow the recovery it prints.
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 

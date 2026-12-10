@@ -11,13 +11,15 @@ export function getOptionalStructuredMessagePayload(
   const filesModified = getOptionalStringFlag(flags, 'files-modified')
   const reportPath = getOptionalStringFlag(flags, 'report-path')
   const phase = getOptionalStringFlag(flags, 'phase')
+  const awaiting = getOptionalStringFlag(flags, 'awaiting')
   const hasStructuredPayload =
     taskId !== undefined ||
     dispatchId !== undefined ||
     outcome !== undefined ||
     filesModified !== undefined ||
     reportPath !== undefined ||
-    phase !== undefined
+    phase !== undefined ||
+    awaiting !== undefined
   if (!hasStructuredPayload) {
     return rawPayload
   }
@@ -55,6 +57,15 @@ export function getOptionalStructuredMessagePayload(
   }
   if (phase) {
     payload.phase = phase
+  }
+  if (awaiting) {
+    if (awaiting !== 'review' && awaiting !== 'reply') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Invalid --awaiting. Expected review or reply.'
+      )
+    }
+    payload.awaiting = awaiting
   }
   return JSON.stringify(payload)
 }

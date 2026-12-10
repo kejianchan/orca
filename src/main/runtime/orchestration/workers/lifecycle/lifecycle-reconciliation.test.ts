@@ -95,6 +95,37 @@ describe('lifecycle reconciliation', () => {
     })
   })
 
+  it('keeps what a succeeded worker report still waits on, and nothing else', () => {
+    db = new OrchestrationDb(':memory:')
+    const report = (leaf: string, outcome: string, awaiting: unknown) => {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+      const handle = `term_${leaf.slice(0, 4)}_${outcome}_${String(awaiting)}`
+      const paneKey = `tab_${handle}:${leaf}`
+      const dispatch = createRootDispatch(db, task.id, handle, paneKey)
+      const message = db.insertMessage({
+        runId: 'run_legacy_local',
+        from: handle,
+        to: 'term_coordinator',
+        subject: 'Done',
+        type: 'worker_done',
+        payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome, awaiting }),
+        senderPaneKey: paneKey
+      })
+      reconcileLifecycleMessage(db, message)
+      expect(db.getTask(task.id)?.status).toBe(outcome === 'failed' ? 'failed' : 'completed')
+      const result: Record<string, unknown> = JSON.parse(db.getTask(task.id)?.result ?? '{}')
+      return result
+    }
+    expect(report(LEAF_A, 'succeeded', 'review').awaiting).toBe('review')
+    expect(report(LEAF_B, 'succeeded', 'reply').awaiting).toBe('reply')
+    expect(report('33333333-3333-4333-8333-333333333333', 'succeeded', 'later')).not.toHaveProperty(
+      'awaiting'
+    )
+    expect(report('44444444-4444-4444-8444-444444444444', 'failed', 'review')).not.toHaveProperty(
+      'awaiting'
+    )
+  })
+
   it('keeps worker report settlement nested in its caller transaction', () => {
     db = new OrchestrationDb(':memory:')
     const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })

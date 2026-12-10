@@ -180,6 +180,12 @@ export function OrchestrationBoardGraph({
       tone: BOARD_STATUS_STYLE.waiting.text
     },
     {
+      key: 'review',
+      value: counts.review,
+      label: t('orchestrationBoard.summary.review', 'Review'),
+      tone: BOARD_STATUS_STYLE.review.text
+    },
+    {
       key: 'failed',
       value: counts.failed,
       label: t('orchestrationBoard.summary.failed', 'Failed'),

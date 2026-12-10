@@ -4,6 +4,7 @@ import {
   type AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
+  SessionRelationAwaiting,
   SessionRelationEnd,
   SessionRelationView
 } from '../../../../shared/session-relations/session-relation-types'
@@ -13,14 +14,24 @@ import { buildRelationForest, type RelationTreeNode } from './session-relation-t
 export const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
 
 /**
- * What the board can tell about a worker's dispatch. `running` merges the dispatch states "dispatched" and "running":
- * the dispatch row has no separate signal for the worker having started, so they cannot be told apart.
+ * What the board can tell about a worker's latest dispatch. `running` merges the dispatch states "dispatched" and
+ * "running": the dispatch row has no separate signal for the worker having started, so they cannot be told apart.
+ * `waiting` is an open question or a finished report that waits on a user answer; `review` is a finished report that
+ * waits on the user accepting the result.
  */
-export type BoardStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'archived'
+export type BoardStatus =
+  | 'pending'
+  | 'running'
+  | 'waiting'
+  | 'review'
+  | 'completed'
+  | 'failed'
+  | 'archived'
 
 export const BOARD_STATUSES: readonly BoardStatus[] = [
   'running',
   'waiting',
+  'review',
   'pending',
   'completed',
   'failed',
@@ -31,10 +42,19 @@ export const BOARD_STATUSES: readonly BoardStatus[] = [
 export const BOARD_FILTER_STATUSES: readonly BoardStatus[] = [
   'running',
   'waiting',
+  'review',
   'pending',
   'completed',
   'failed'
 ]
+
+/** One dispatch the parent sent to this conversation; a worker can be dispatched again for follow-ups. */
+export type BoardDispatch = {
+  dispatchId: string
+  status: BoardStatus
+  dispatchedAt: number
+  endedAt: number | null
+}
 
 export type BoardNode = {
   /** The provider's session id, the key relation records use. */
@@ -43,15 +63,18 @@ export type BoardNode = {
   /** Absent when Session History no longer lists the conversation. */
   session: AiVaultSession | null
   parentId: string | null
+  /** The latest dispatch, whose state the node shows. */
   dispatchId: string | null
   /** Null for a root: a coordinator has no dispatch of its own. */
   status: BoardStatus | null
   circuitBroken: boolean
   failureReason: string | null
   pendingQuestion: string | null
-  /** When the parent dispatched it. */
+  /** When the parent sent the latest dispatch. */
   dispatchedAt: number | null
   endedAt: number | null
+  /** Every dispatch from the parent, oldest first; empty for a root. */
+  dispatches: BoardDispatch[]
   children: BoardNode[]
 }
 
@@ -62,7 +85,7 @@ export type BoardRoot = {
   group: BoardRootGroup
   descendantCount: number
   counts: Record<BoardStatus, number>
-  /** Workers waiting on an answer or failed: what a person should look at. */
+  /** Workers waiting on an answer or a review, or failed: what a person should look at. */
   attention: number
   lastActivityAt: number
 }
@@ -76,7 +99,15 @@ type BoardTreeSession = {
 }
 
 function emptyCounts(): Record<BoardStatus, number> {
-  return { pending: 0, running: 0, waiting: 0, completed: 0, failed: 0, archived: 0 }
+  return {
+    pending: 0,
+    running: 0,
+    waiting: 0,
+    review: 0,
+    completed: 0,
+    failed: 0,
+    archived: 0
+  }
 }
 
 type DerivedStatus = Pick<
@@ -84,7 +115,14 @@ type DerivedStatus = Pick<
   'status' | 'circuitBroken' | 'failureReason' | 'pendingQuestion' | 'endedAt'
 >
 
-/** Live dispatch state wins while the row exists; the kept final state covers it after retirement; neither means archived. */
+function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardStatus {
+  return awaiting === 'review' ? 'review' : awaiting === 'reply' ? 'waiting' : 'completed'
+}
+
+/**
+ * Live dispatch state wins while the row exists; the kept final state covers it after retirement; neither means
+ * archived. A completed dispatch whose report declared it waits on the user reads as `review` or `waiting`.
+ */
 export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus {
   const live = relation.live
   if (live) {
@@ -95,7 +133,7 @@ export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus 
       case 'dispatched':
         return base(pendingQuestion ? 'waiting' : 'running', pendingQuestion)
       case 'completed':
-        return { ...base('completed', null), endedAt: live.endedAt ?? null }
+        return { ...base(completedStatus(live.awaiting), null), endedAt: live.endedAt ?? null }
       case 'failed':
       case 'circuit_broken':
         return {
@@ -109,7 +147,7 @@ export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus 
   const final = relation.finalState
   if (final) {
     return final.status === 'completed'
-      ? { ...base('completed', null), endedAt: final.endedAt }
+      ? { ...base(completedStatus(final.awaiting), null), endedAt: final.endedAt }
       : {
           ...base('failed', null),
           circuitBroken: final.status === 'circuit_broken',
@@ -172,12 +210,22 @@ export function buildOrchestrationBoard(
   }
   const vaultBySessionId = indexSessions(sessions)
   const ordered = [...relations].sort((a, b) => a.recordedAt - b.recordedAt)
-  // Earliest record wins, matching how the forest picks a parent.
-  const relationByChild = new Map<string, SessionRelationView>()
+  // The forest places a child under its earliest record's parent; that parent's dispatches, oldest first, are its history.
+  const firstParentByChild = new Map<string, string>()
+  const dispatchesByChild = new Map<string, SessionRelationView[]>()
   const ends = new Map<string, SessionRelationEnd>()
   for (const relation of ordered) {
-    if (!relationByChild.has(relation.child.sessionId)) {
-      relationByChild.set(relation.child.sessionId, relation)
+    const childId = relation.child.sessionId
+    if (!firstParentByChild.has(childId)) {
+      firstParentByChild.set(childId, relation.parent.sessionId)
+    }
+    if (firstParentByChild.get(childId) === relation.parent.sessionId) {
+      const list = dispatchesByChild.get(childId)
+      if (list) {
+        list.push(relation)
+      } else {
+        dispatchesByChild.set(childId, [relation])
+      }
     }
     // A child is listed before its parent so siblings keep their dispatch order.
     if (!ends.has(relation.child.sessionId)) {
@@ -203,8 +251,19 @@ export function buildOrchestrationBoard(
 
   const toNode = (tree: RelationTreeNode<BoardTreeSession>, parentId: string | null): BoardNode => {
     const { session } = tree
-    const relation = parentId ? relationByChild.get(session.sessionId) : undefined
+    const history = parentId ? (dispatchesByChild.get(session.sessionId) ?? []) : []
+    const relation = history.at(-1)
     const derived = relation ? deriveBoardStatus(relation) : null
+    const dispatches = history.map((entry): BoardDispatch => {
+      const state = entry === relation && derived ? derived : deriveBoardStatus(entry)
+      return {
+        dispatchId: entry.dispatchId,
+        // deriveBoardStatus always yields a status; the fallback only satisfies the shared node type.
+        status: state.status ?? 'archived',
+        dispatchedAt: entry.recordedAt,
+        endedAt: state.endedAt
+      }
+    })
     return {
       id: session.sessionId,
       agent: session.agent,
@@ -217,6 +276,7 @@ export function buildOrchestrationBoard(
       pendingQuestion: derived?.pendingQuestion ?? null,
       dispatchedAt: relation?.recordedAt ?? null,
       endedAt: derived?.endedAt ?? null,
+      dispatches,
       children: tree.children.map((child) => toNode(child, session.sessionId))
     }
   }
@@ -240,8 +300,8 @@ export function buildOrchestrationBoard(
       }
       descendantCount++
       counts[visited.status]++
-      const relation = relationByChild.get(visited.id)
-      if (relation?.live || (visited.dispatchedAt ?? 0) >= recentSince) {
+      const history = dispatchesByChild.get(visited.id) ?? []
+      if (history.some((relation) => relation.live) || (visited.dispatchedAt ?? 0) >= recentSince) {
         recent = true
       }
     })
@@ -250,7 +310,7 @@ export function buildOrchestrationBoard(
       group: recent ? 'recent' : 'older',
       descendantCount,
       counts,
-      attention: counts.waiting + counts.failed,
+      attention: counts.waiting + counts.review + counts.failed,
       lastActivityAt
     }
   })

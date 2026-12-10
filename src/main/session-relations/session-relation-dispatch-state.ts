@@ -1,11 +1,13 @@
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
-import type {
-  SessionRelation,
-  SessionRelationLiveState,
-  SessionRelationLiveStatus,
-  SessionRelationSettledStatus,
-  SessionRelationsResult
+import {
+  isSessionRelationAwaiting,
+  type SessionRelation,
+  type SessionRelationAwaiting,
+  type SessionRelationLiveState,
+  type SessionRelationLiveStatus,
+  type SessionRelationSettledStatus,
+  type SessionRelationsResult
 } from '../../shared/session-relations/session-relation-types'
 import { getSessionRelationStore, type SessionRelationStore } from './session-relation-store'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -17,7 +19,13 @@ type DispatchStateRow = {
   status: SessionRelationLiveStatus
   last_failure: string | null
   completed_at: string | null
+  task_result: string | null
+  assignee_orca_session_id: string | null
+  creator_orca_session_id: string | null
+  creator_pane_key: string | null
 }
+
+type SiblingDispatchRow = { id: string; created_at: string | null }
 
 // Stays well under SQLite's bound-variable limit.
 const IDS_PER_QUERY = 400
@@ -40,14 +48,36 @@ function isSettled(status: SessionRelationLiveStatus): status is SessionRelation
   return status === 'completed' || status === 'failed' || status === 'circuit_broken'
 }
 
+/** What a completed dispatch's worker_done declared it still waits on; the Task result carries the report. */
+function awaitingOf(row: DispatchStateRow): SessionRelationAwaiting | undefined {
+  if (row.status !== 'completed' || !row.task_result) {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(row.task_result)
+    const awaiting =
+      typeof parsed === 'object' && parsed !== null && 'awaiting' in parsed
+        ? parsed.awaiting
+        : undefined
+    return isSessionRelationAwaiting(awaiting) ? awaiting : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function readDispatchRows(db: DbHandle, ids: readonly string[]): Map<string, DispatchStateRow> {
   const rows = new Map<string, DispatchStateRow>()
   for (const chunk of chunks(ids)) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns DispatchStateRow names.
     const found = db.db
       .prepare(
-        `SELECT id, status, last_failure, completed_at FROM dispatch_contexts
-         WHERE id IN (${chunk.map(() => '?').join(',')})`
+        `SELECT d.id AS id, d.status AS status, d.last_failure AS last_failure,
+                d.completed_at AS completed_at, t.result AS task_result,
+                d.assignee_orca_session_id AS assignee_orca_session_id,
+                d.creator_orca_session_id AS creator_orca_session_id,
+                d.creator_pane_key AS creator_pane_key
+         FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
+         WHERE d.id IN (${chunk.map(() => '?').join(',')})`
       )
       .all(...chunk) as DispatchStateRow[]
     for (const row of found) {
@@ -79,11 +109,76 @@ function readPendingQuestions(db: DbHandle, ids: readonly string[]): Map<string,
   return questions
 }
 
+/**
+ * Records the dispatches a coordinator sent to an already-recorded worker chat that the store lacks: follow-ups the
+ * recorder missed, and every follow-up before records were kept per dispatch. Only chat workers qualify, since an
+ * Orca chat session keeps its conversation while a terminal pane can start another one.
+ */
+export async function backfillSiblingDispatches(
+  db: DbHandle,
+  store: SessionRelationStore
+): Promise<number> {
+  const relations = await store.list()
+  if (relations.length === 0) {
+    return 0
+  }
+  const known = new Set(relations.map((relation) => relation.dispatchId))
+  const rows = readDispatchRows(db, [...known])
+  const seenGroups = new Set<string>()
+  const added: SessionRelation[] = []
+  for (const relation of relations) {
+    const row = rows.get(relation.dispatchId)
+    if (!row?.assignee_orca_session_id) {
+      continue
+    }
+    const creatorColumn = row.creator_orca_session_id
+      ? 'creator_orca_session_id'
+      : row.creator_pane_key
+        ? 'creator_pane_key'
+        : null
+    const creator = row.creator_orca_session_id ?? row.creator_pane_key
+    if (!creatorColumn || !creator) {
+      continue
+    }
+    const group = `${row.assignee_orca_session_id}\u0000${creatorColumn}\u0000${creator}\u0000${relation.parent.sessionId}\u0000${relation.child.sessionId}`
+    if (seenGroups.has(group)) {
+      continue
+    }
+    seenGroups.add(group)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns SiblingDispatchRow names.
+    const siblings = db.db
+      .prepare(
+        `SELECT id, created_at FROM dispatch_contexts
+         WHERE assignee_orca_session_id = ? AND ${creatorColumn} = ?
+         ORDER BY rowid ASC`
+      )
+      .all(row.assignee_orca_session_id, creator) as SiblingDispatchRow[]
+    for (const sibling of siblings) {
+      if (known.has(sibling.id)) {
+        continue
+      }
+      known.add(sibling.id)
+      added.push({
+        parent: relation.parent,
+        child: relation.child,
+        dispatchId: sibling.id,
+        recordedAt: parseTime(sibling.created_at) ?? Date.now()
+      })
+    }
+  }
+  return added.length > 0 ? store.recordMany(added) : 0
+}
+
 /** Copies the outcome of finished dispatches into the permanent relation records, ahead of the dispatch rows' retirement. */
 export async function archiveSettledDispatchOutcomes(
   db: DbHandle,
   store: SessionRelationStore
 ): Promise<number> {
+  try {
+    await backfillSiblingDispatches(db, store)
+  } catch (error) {
+    console.warn('[session-relations] could not backfill follow-up dispatches:', error)
+  }
   const pending = (await store.list()).filter((relation) => !relation.finalState)
   if (pending.length === 0) {
     return 0
@@ -98,13 +193,14 @@ export async function archiveSettledDispatchOutcomes(
     if (!row || !isSettled(row.status)) {
       continue
     }
+    const awaiting = awaitingOf(row)
     entries.push({
-      parent: relation.parent,
-      child: relation.child,
+      dispatchId: relation.dispatchId,
       finalState: {
         status: row.status,
         endedAt: parseTime(row.completed_at) ?? Date.now(),
-        ...(row.last_failure ? { failureReason: row.last_failure } : {})
+        ...(row.last_failure ? { failureReason: row.last_failure } : {}),
+        ...(awaiting ? { awaiting } : {})
       }
     })
   }
@@ -116,6 +212,13 @@ export async function listSessionRelationsWithLiveState(
   db: DbHandle | null,
   store: SessionRelationStore
 ): Promise<SessionRelationsResult> {
+  if (db) {
+    try {
+      await backfillSiblingDispatches(db, store)
+    } catch (error) {
+      console.warn('[session-relations] could not backfill follow-up dispatches:', error)
+    }
+  }
   const relations: SessionRelation[] = await store.list()
   if (!db || relations.length === 0) {
     return { relations }
@@ -141,11 +244,13 @@ export async function listSessionRelationsWithLiveState(
         }
         const endedAt = isSettled(row.status) ? parseTime(row.completed_at) : undefined
         const pendingQuestion = questions.get(relation.dispatchId)
+        const awaiting = awaitingOf(row)
         const live: SessionRelationLiveState = {
           status: row.status,
           ...(row.last_failure && isSettled(row.status) ? { failureReason: row.last_failure } : {}),
           ...(endedAt === undefined ? {} : { endedAt }),
-          ...(pendingQuestion ? { pendingQuestion } : {})
+          ...(pendingQuestion ? { pendingQuestion } : {}),
+          ...(awaiting ? { awaiting } : {})
         }
         return { ...relation, live }
       })

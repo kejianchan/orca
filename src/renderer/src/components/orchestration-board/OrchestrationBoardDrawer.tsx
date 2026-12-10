@@ -76,11 +76,31 @@ export function OrchestrationBoardDrawer({
     })
   }
   if (node.status === 'waiting') {
+    timeline.push(
+      node.pendingQuestion
+        ? {
+            key: 'question',
+            tone: BOARD_STATUS_STYLE.waiting.dot,
+            text: t('orchestrationBoard.drawer.timeline.question', 'Worker asked a question'),
+            at: null
+          }
+        : {
+            key: 'awaitingReply',
+            tone: BOARD_STATUS_STYLE.waiting.dot,
+            text: t(
+              'orchestrationBoard.drawer.timeline.awaitingReply',
+              'Finished its turn and waits for your reply'
+            ),
+            at: node.endedAt
+          }
+    )
+  }
+  if (node.status === 'review') {
     timeline.push({
-      key: 'question',
-      tone: BOARD_STATUS_STYLE.waiting.dot,
-      text: t('orchestrationBoard.drawer.timeline.question', 'Worker asked a question'),
-      at: null
+      key: 'review',
+      tone: BOARD_STATUS_STYLE.review.dot,
+      text: t('orchestrationBoard.drawer.timeline.review', 'Finished and waits for your review'),
+      at: node.endedAt
     })
   }
   if (node.status === 'completed') {
@@ -233,6 +253,37 @@ export function OrchestrationBoardDrawer({
                 ) : null}
               </li>
             ))}
+          </ol>
+        </Section>
+      ) : null}
+
+      {node.dispatches.length > 1 ? (
+        <Section
+          title={t('orchestrationBoard.drawer.dispatches', 'Dispatch history ({{count}})', {
+            count: node.dispatches.length
+          })}
+        >
+          <ol className="flex flex-col gap-1">
+            {node.dispatches.toReversed().map((dispatch) => {
+              const dispatchStyles = BOARD_STATUS_STYLE[dispatch.status]
+              return (
+                <li
+                  key={dispatch.dispatchId}
+                  className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1 text-xs"
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono">{dispatch.dispatchId}</span>
+                  <span
+                    className={cn('inline-flex shrink-0 items-center gap-1', dispatchStyles.text)}
+                  >
+                    <span aria-hidden className={cn('size-1.5 rounded-full', dispatchStyles.dot)} />
+                    {boardStatusLabel(dispatch.status, t)}
+                  </span>
+                  <span className="shrink-0 text-2xs text-muted-foreground">
+                    {formatBoardAgo(dispatch.dispatchedAt, now)}
+                  </span>
+                </li>
+              )
+            })}
           </ol>
         </Section>
       ) : null}

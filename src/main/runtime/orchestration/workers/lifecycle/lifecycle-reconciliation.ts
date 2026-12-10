@@ -4,6 +4,7 @@ import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { workerDoneRejectionReason } from './worker-done-resend'
+import { isSessionRelationAwaiting } from '../../../../../shared/session-relations/session-relation-types'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -278,6 +279,8 @@ function reconcileWorkerDoneMessage(
     payload.filesModified.every((file) => typeof file === 'string')
       ? payload.filesModified
       : []
+  // Only finished work can wait on the user; an unknown value is ignored rather than refused.
+  const awaiting = outcome === 'succeeded' ? payload.awaiting : undefined
 
   const result = JSON.stringify({
     provenance: 'worker_report',
@@ -289,6 +292,7 @@ function reconcileWorkerDoneMessage(
     completedBy: msg.from_handle,
     filesModified,
     reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null,
+    ...(isSessionRelationAwaiting(awaiting) ? { awaiting } : {}),
     completedAt: new Date().toISOString()
   })
   const settlement = db.settleWorkerReport({

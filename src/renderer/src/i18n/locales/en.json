@@ -33501,6 +33501,7 @@
       "pending": "Pending",
       "running": "In progress",
       "waiting": "Waiting for reply",
+      "review": "Waiting for review",
       "completed": "Completed",
       "failed": "Failed",
       "archived": "Archived"
@@ -33522,6 +33523,7 @@
       "children": "Sub-sessions",
       "active": "In progress",
       "waiting": "Waiting",
+      "review": "Review",
       "failed": "Failed",
       "tokens": "Total tokens"
     },
@@ -33559,10 +33561,13 @@
         "heading": "Timeline",
         "dispatched": "Dispatched by {{parent}}",
         "question": "Worker asked a question",
+        "awaitingReply": "Finished its turn and waits for your reply",
+        "review": "Finished and waits for your review",
         "completed": "Finished",
         "failed": "Failed"
       },
       "children": "Sub-sessions ({{count}})",
+      "dispatches": "Dispatch history ({{count}})",
       "openSession": "Open session",
       "openDirectory": "Open branch directory",
       "copyResume": "Copy resume command",
