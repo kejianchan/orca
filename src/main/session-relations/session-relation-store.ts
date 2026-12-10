@@ -5,7 +5,9 @@ import {
   isSessionRelationAwaiting,
   type SessionRelation,
   type SessionRelationEnd,
-  type SessionRelationFinalState
+  type SessionRelationFinalState,
+  type SessionRelationManualPrevious,
+  type SessionRelationManualState
 } from '../../shared/session-relations/session-relation-types'
 
 const FILE_VERSION = 1
@@ -50,6 +52,51 @@ function parseFinalState(value: unknown): SessionRelationFinalState | undefined 
   }
 }
 
+function parseManualPrevious(value: unknown): SessionRelationManualPrevious | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const status = 'status' in value ? value.status : undefined
+  if (
+    status !== 'completed' &&
+    status !== 'failed' &&
+    status !== 'circuit_broken' &&
+    status !== 'archived'
+  ) {
+    return undefined
+  }
+  const failureReason =
+    'failureReason' in value && typeof value.failureReason === 'string'
+      ? value.failureReason
+      : undefined
+  const awaiting =
+    status === 'completed' && 'awaiting' in value && isSessionRelationAwaiting(value.awaiting)
+      ? value.awaiting
+      : undefined
+  return {
+    status,
+    ...(failureReason ? { failureReason } : {}),
+    ...(awaiting ? { awaiting } : {})
+  }
+}
+
+function parseManualState(value: unknown): SessionRelationManualState | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const markedAt = 'markedAt' in value ? value.markedAt : undefined
+  const previous = 'previous' in value ? parseManualPrevious(value.previous) : undefined
+  if (
+    !('status' in value) ||
+    value.status !== 'completed' ||
+    typeof markedAt !== 'number' ||
+    !previous
+  ) {
+    return undefined
+  }
+  return { status: 'completed', markedAt, source: 'board', previous }
+}
+
 function parseRelations(text: string): SessionRelation[] | null {
   let parsed: unknown
   try {
@@ -81,12 +128,14 @@ function parseRelations(text: string): SessionRelation[] | null {
     ) {
       // Files written before final states existed have no such field; they read as they always did.
       const finalState = 'finalState' in entry ? parseFinalState(entry.finalState) : undefined
+      const manualState = 'manualState' in entry ? parseManualState(entry.manualState) : undefined
       relations.push({
         parent: entry.parent,
         child: entry.child,
         dispatchId: entry.dispatchId,
         recordedAt: entry.recordedAt,
-        ...(finalState ? { finalState } : {})
+        ...(finalState ? { finalState } : {}),
+        ...(manualState ? { manualState } : {})
       })
     }
   }
@@ -199,6 +248,29 @@ export class SessionRelationStore {
       await this.persist(map)
     }
     return filled
+  }
+
+  /** Sets, replacing any earlier one, or with null removes, a recorded dispatch's board override; false when the dispatch is not recorded. */
+  async setManualState(
+    dispatchId: string,
+    manualState: SessionRelationManualState | null
+  ): Promise<boolean> {
+    const map = await this.load()
+    const key = sessionRelationKey({ dispatchId })
+    const existing = map.get(key)
+    if (!existing) {
+      return false
+    }
+    if (manualState) {
+      map.set(key, { ...existing, manualState })
+    } else if (existing.manualState) {
+      const { manualState: _removed, ...rest } = existing
+      map.set(key, rest)
+    } else {
+      return true
+    }
+    await this.persist(map)
+    return true
   }
 }
 

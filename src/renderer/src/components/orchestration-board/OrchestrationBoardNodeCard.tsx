@@ -1,11 +1,22 @@
 import { memo } from 'react'
-import { ChevronDown, Folder, GitBranch, MessageSquare } from 'lucide-react'
+import { ChevronDown, CircleCheck, Folder, GitBranch, MessageSquare, Undo2 } from 'lucide-react'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BOARD_NODE_HEIGHT, BOARD_NODE_WIDTH } from './orchestration-board-layout'
 import { boardAgentLabel, boardNodeTitle, type BoardNode } from './orchestration-board-model'
 import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
 import { formatBoardAgo, formatBoardTokens, parseBoardTime } from './orchestration-board-format'
+import { boardManualOffer } from './orchestration-board-manual'
+import { BoardManualTag } from './OrchestrationBoardManualTag'
+import { BoardNodeItemChip, BoardNodeWorkerHint } from './OrchestrationBoardNodeFacts'
+import { boardWorkerHint } from './orchestration-board-worker-hint'
 
 type Props = {
   node: BoardNode
@@ -15,8 +26,11 @@ type Props = {
   selected: boolean
   dimmed: boolean
   collapsed: boolean
+  /** True while this node's manual mark is being saved. */
+  manualBusy: boolean
   onSelect: (id: string) => void
   onToggleCollapse: (id: string) => void
+  onSetManualCompleted: (dispatchId: string, completed: boolean) => void
 }
 
 /** One conversation on the graph: the card selects it; the chevron under it folds its workers. */
@@ -28,8 +42,10 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
   selected,
   dimmed,
   collapsed,
+  manualBusy,
   onSelect,
-  onToggleCollapse
+  onToggleCollapse,
+  onSetManualCompleted
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const { session } = node
@@ -37,88 +53,131 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
   const lastActivity =
     parseBoardTime(session?.updatedAt ?? session?.modifiedAt) ?? node.dispatchedAt
   const styles = node.status ? BOARD_STATUS_STYLE[node.status] : null
+  const { dispatchId } = node
+  const offer = dispatchId ? boardManualOffer(node.manual, node.manualBlock, t) : null
+  const workerHint = boardWorkerHint(node, now, t)
+  const cardButton = (
+    <button
+      type="button"
+      onClick={() => onSelect(node.id)}
+      aria-pressed={selected}
+      aria-label={title}
+      className={cn(
+        'relative flex size-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-card px-3 py-2.5 text-left text-card-foreground transition-[border-color,box-shadow,opacity]',
+        'hover:border-muted-foreground/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        selected ? 'border-ring ring-2 ring-ring/30' : 'border-border',
+        node.parentId === null && !selected && 'border-foreground/25 bg-muted/40',
+        dimmed && 'opacity-30'
+      )}
+    >
+      {styles ? (
+        <span
+          aria-hidden
+          className={cn('absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r', styles.stripe)}
+        />
+      ) : null}
+      <span className="flex w-full items-center gap-1.5">
+        <span className="shrink-0 rounded bg-muted px-1.5 py-px text-3xs font-semibold text-muted-foreground uppercase">
+          {boardAgentLabel(node.agent)}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={title}>
+          {title}
+        </span>
+        <BoardNodeItemChip node={node} />
+      </span>
+      <span className="mt-1.5 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
+        {node.status && styles ? (
+          <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', styles.text)}>
+            <span aria-hidden className={cn('size-1.5 rounded-full', styles.dot)} />
+            {boardStatusLabel(node.status, t)}
+            {node.manual ? <BoardManualTag manual={node.manual} /> : null}
+          </span>
+        ) : (
+          <span className="whitespace-nowrap">
+            {t('orchestrationBoard.rootLabel', 'Main session')}
+          </span>
+        )}
+        {/* The worker's live status takes the model's place; the drawer still shows the model. */}
+        {workerHint ? (
+          <BoardNodeWorkerHint hint={workerHint} />
+        ) : session?.model ? (
+          <>
+            <span aria-hidden>·</span>
+            <span className="min-w-0 truncate">{session.model}</span>
+          </>
+        ) : null}
+      </span>
+      {session ? (
+        <>
+          <span className="mt-1.5 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
+            <GitBranch className="size-3 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate font-mono" title={session.branch ?? undefined}>
+              {session.branch ?? '—'}
+            </span>
+          </span>
+          <span className="mt-1 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
+            <Folder className="size-3 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate font-mono" title={session.cwd ?? undefined}>
+              {session.cwd ?? '—'}
+            </span>
+          </span>
+          <span className="mt-auto flex w-full items-center justify-between gap-2 border-t border-border pt-1.5 text-2xs text-muted-foreground">
+            <span className="inline-flex min-w-0 items-center gap-1 truncate">
+              <MessageSquare className="size-3 shrink-0" aria-hidden />
+              {session.messageCount} · {formatBoardTokens(session.totalTokens)}{' '}
+              {t('orchestrationBoard.node.tokensShort', 'tok')}
+            </span>
+            {lastActivity ? (
+              <span className="shrink-0">{formatBoardAgo(lastActivity, now)}</span>
+            ) : null}
+          </span>
+        </>
+      ) : (
+        <span className="mt-1.5 text-2xs text-muted-foreground">
+          {t('orchestrationBoard.node.notInHistory', 'Not in Session History')}
+        </span>
+      )}
+    </button>
+  )
+  const menu =
+    offer && dispatchId && offer.kind !== 'none' ? (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{cardButton}</ContextMenuTrigger>
+        <ContextMenuContent>
+          {offer.kind === 'unmark' ? (
+            <ContextMenuItem
+              disabled={manualBusy}
+              onSelect={() => onSetManualCompleted(dispatchId, false)}
+            >
+              <Undo2 aria-hidden />
+              {t('orchestrationBoard.manual.unmark', 'Undo manual mark')}
+            </ContextMenuItem>
+          ) : (
+            <ContextMenuItem
+              disabled={manualBusy || offer.kind === 'blocked'}
+              onSelect={() => onSetManualCompleted(dispatchId, true)}
+            >
+              <CircleCheck aria-hidden />
+              {t('orchestrationBoard.manual.mark', 'Mark as completed')}
+            </ContextMenuItem>
+          )}
+          {offer.kind === 'blocked' ? (
+            <ContextMenuLabel className="max-w-64 whitespace-normal">
+              {offer.reason}
+            </ContextMenuLabel>
+          ) : null}
+        </ContextMenuContent>
+      </ContextMenu>
+    ) : (
+      cardButton
+    )
   return (
     <div
       data-board-interactive=""
       className="absolute"
       style={{ left: x, top: y, width: BOARD_NODE_WIDTH, height: BOARD_NODE_HEIGHT }}
     >
-      <button
-        type="button"
-        onClick={() => onSelect(node.id)}
-        aria-pressed={selected}
-        aria-label={title}
-        className={cn(
-          'relative flex size-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-card px-3 py-2.5 text-left text-card-foreground transition-[border-color,box-shadow,opacity]',
-          'hover:border-muted-foreground/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-          selected ? 'border-ring ring-2 ring-ring/30' : 'border-border',
-          node.parentId === null && !selected && 'border-foreground/25 bg-muted/40',
-          dimmed && 'opacity-30'
-        )}
-      >
-        {styles ? (
-          <span
-            aria-hidden
-            className={cn('absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r', styles.stripe)}
-          />
-        ) : null}
-        <span className="flex w-full items-center gap-1.5">
-          <span className="shrink-0 rounded bg-muted px-1.5 py-px text-3xs font-semibold text-muted-foreground uppercase">
-            {boardAgentLabel(node.agent)}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={title}>
-            {title}
-          </span>
-        </span>
-        <span className="mt-1.5 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
-          {node.status && styles ? (
-            <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', styles.text)}>
-              <span aria-hidden className={cn('size-1.5 rounded-full', styles.dot)} />
-              {boardStatusLabel(node.status, t)}
-            </span>
-          ) : (
-            <span className="whitespace-nowrap">
-              {t('orchestrationBoard.rootLabel', 'Main session')}
-            </span>
-          )}
-          {session?.model ? (
-            <>
-              <span aria-hidden>·</span>
-              <span className="min-w-0 truncate">{session.model}</span>
-            </>
-          ) : null}
-        </span>
-        {session ? (
-          <>
-            <span className="mt-1.5 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
-              <GitBranch className="size-3 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate font-mono" title={session.branch ?? undefined}>
-                {session.branch ?? '—'}
-              </span>
-            </span>
-            <span className="mt-1 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
-              <Folder className="size-3 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate font-mono" title={session.cwd ?? undefined}>
-                {session.cwd ?? '—'}
-              </span>
-            </span>
-            <span className="mt-auto flex w-full items-center justify-between gap-2 border-t border-border pt-1.5 text-2xs text-muted-foreground">
-              <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                <MessageSquare className="size-3 shrink-0" aria-hidden />
-                {session.messageCount} · {formatBoardTokens(session.totalTokens)}{' '}
-                {t('orchestrationBoard.node.tokensShort', 'tok')}
-              </span>
-              {lastActivity ? (
-                <span className="shrink-0">{formatBoardAgo(lastActivity, now)}</span>
-              ) : null}
-            </span>
-          </>
-        ) : (
-          <span className="mt-1.5 text-2xs text-muted-foreground">
-            {t('orchestrationBoard.node.notInHistory', 'Not in Session History')}
-          </span>
-        )}
-      </button>
+      {menu}
       {node.children.length > 0 ? (
         <button
           type="button"

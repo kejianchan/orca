@@ -55,6 +55,8 @@ export const aiVaultApi = {
   resolveSessionTitles: (args: AiVaultSessionTitlesArgs) =>
     ipcRenderer.invoke('aiVault:resolveSessionTitles', args),
   listSessionRelations: () => ipcRenderer.invoke('aiVault:listSessionRelations'),
+  setSessionRelationManualState: (args) =>
+    ipcRenderer.invoke('aiVault:setSessionRelationManualState', args),
   cancelListSessions: (args: { requestToken: string }): Promise<void> =>
     ipcRenderer.invoke('aiVault:cancelListSessions', args),
   prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>

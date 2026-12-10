@@ -55,6 +55,7 @@ const SESSIONS = [
   session('c2', 'Export feature', { agent: 'codex', model: 'example-codex' }),
   session('c3', 'Fix callback', { branch: 'fix/callback' }),
   session('c4', 'Audit changes', { agent: 'codex', messageCount: 1, totalTokens: 4_000 }),
+  session('c5', 'Investigate board status', { branch: 'fix/board-status' }),
   session('old', 'Earlier coordinator', { updatedAt: new Date(NOW - 50 * HOUR).toISOString() })
 ]
 
@@ -76,6 +77,15 @@ const RELATIONS: SessionRelationView[] = [
     live: { status: 'circuit_broken', failureReason: 'Tests failed three times in a row' }
   }),
   rel('main', 'c4', 'codex', 8 * MIN, { live: { status: 'pending' } }),
+  rel('main', 'c5', 'claude', 2 * HOUR, {
+    live: { status: 'failed', failureReason: 'stopped', endedAt: NOW - 90 * MIN },
+    manualState: {
+      status: 'completed',
+      markedAt: NOW - 30 * MIN,
+      source: 'board',
+      previous: { status: 'failed', failureReason: 'stopped' }
+    }
+  }),
   rel('old', 'o1', 'claude', 49 * HOUR),
   rel('old', 'o2', 'codex', 49 * HOUR, {
     finalState: { status: 'failed', failureReason: 'Worker exited early', endedAt: NOW - 47 * HOUR }
@@ -83,6 +93,7 @@ const RELATIONS: SessionRelationView[] = [
 ]
 
 const ACTIONS = { openSession: () => {}, openDirectory: () => {}, copyResumeCommand: () => {} }
+const MANUAL_ACTIONS = { setCompleted: () => {}, busy: new Set<string>() }
 
 function BoardFrame({
   initialRoot,
@@ -125,6 +136,7 @@ function BoardFrame({
                 selectedId={selected?.id ?? null}
                 collapsed={collapsed}
                 fitVersion={0}
+                manualActions={MANUAL_ACTIONS}
                 onSelect={setSelectedId}
                 onToggleCollapse={(id) =>
                   setCollapsed((current) => {
@@ -143,6 +155,7 @@ function BoardFrame({
                   parent={selected.parentId ? (nodes.get(selected.parentId) ?? null) : null}
                   now={NOW}
                   actions={ACTIONS}
+                  manualActions={MANUAL_ACTIONS}
                   onSelect={setSelectedId}
                   onClose={() => setSelectedId(null)}
                 />
@@ -168,6 +181,11 @@ export const waitingDrawer = defineFixture({
 export const failedDrawer = defineFixture({
   width: 1280,
   render: () => <BoardFrame initialSelected="c3" />
+})
+
+export const manuallyCompletedDrawer = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialSelected="c5" />
 })
 
 export const foldedSubtree = defineFixture({

@@ -31580,14 +31580,16 @@
       "review": "等待验收",
       "completed": "已完成",
       "failed": "失败",
-      "archived": "已归档"
+      "archived": "已归档",
+      "stopped": "已停止"
     },
     "roots": {
       "heading": "编排主会话",
       "recent": "24 小时内",
       "older": "更早 · 仅关系记录",
       "children": "{{count}} 个子会话",
-      "attention": "{{count}} 个需要关注"
+      "attention": "{{count}} 个需要关注",
+      "allDone": "已全部完成（{{count}}）"
     },
     "node": {
       "notInHistory": "不在会话历史中",
@@ -31601,7 +31603,8 @@
       "waiting": "等待回复",
       "review": "等待验收",
       "failed": "失败",
-      "tokens": "总 tokens"
+      "tokens": "总 tokens",
+      "stopped": "已停止"
     },
     "tools": {
       "zoomIn": "放大",
@@ -31640,14 +31643,101 @@
         "awaitingReply": "本轮已结束，等待你的回复",
         "review": "已完成，等待你验收",
         "completed": "已结束",
-        "failed": "失败"
+        "failed": "失败",
+        "manual": "于 {{time}} 手动标记为已完成（原状态：{{previous}}）",
+        "stopped": "被主会话停止"
       },
       "children": "子会话（{{count}}）",
       "dispatches": "派发历史（{{count}}）",
       "openSession": "打开会话",
       "openDirectory": "在分支目录打开",
       "copyResume": "复制 resume 命令",
-      "unavailable": "该会话已不在会话历史中，无法执行会话操作。"
+      "unavailable": "该会话已不在会话历史中，无法执行会话操作。",
+      "previousFailure": "原失败原因",
+      "stopped": "已停止",
+      "stoppedBody": "主会话停止了该 worker（worker-stop），这不是失败。",
+      "abandonedBody": "主会话放弃了该 worker（worker-abandon），这不是失败。",
+      "worker": "Worker 实时状态",
+      "progressNote": "最近进展",
+      "items": "关联 Item"
+    },
+    "manual": {
+      "tag": "手动",
+      "tagTitle": "于 {{time}} 手动标记为已完成（原状态：{{previous}}）",
+      "mark": "标记为已完成",
+      "unmark": "撤销手动标记",
+      "note": "仅改变看板上的显示：编排任务状态保持不变，不会通知主会话，也不会重新派发。",
+      "blocked": {
+        "pending": "尚未派发：请等派发结束，或让主会话停止该 worker 后再标记。",
+        "running": "仍在进行中：请等 worker 结束，或让主会话停止该 worker 后再标记。",
+        "question": "Worker 有未回答的问题：请先回答，或让主会话停止该 worker 后再标记。"
+      },
+      "toast": {
+        "marked": "已标记为已完成",
+        "unmarked": "已撤销手动标记",
+        "notSettled": "该派发仍未结束，不能标记为已完成。",
+        "alreadyCompleted": "该派发已经完成。",
+        "unknown": "找不到该派发记录。",
+        "failed": "保存失败。"
+      }
+    },
+    "fold": {
+      "hideCompleted": "隐藏已完成",
+      "filterOverrides": "状态筛选选中了已完成或已停止，因此照常显示。",
+      "stack": "已完成 {{count}} 个",
+      "expandStack": "展开 {{count}} 个已完成的会话"
+    },
+    "worker": {
+      "minutes": "{{count}} 分钟",
+      "hours": "{{count}} 小时",
+      "days": "{{count}} 天",
+      "working": "工作中",
+      "blocked": "被阻塞",
+      "waiting": "等待输入",
+      "idle": "空闲",
+      "unknown": "状态未知",
+      "exited": "终端已退出",
+      "idleFor": "空闲 {{duration}}",
+      "noUpdate": "{{label}} · {{duration}}无更新",
+      "activeNow": "{{label}} · 刚刚有活动",
+      "quiet": "{{label}} · {{duration}}无活动"
+    },
+    "item": {
+      "open": "打开 Item #{{number}}",
+      "botMissing": "Item #{{number}} 所属的 bot 不在本机。",
+      "status": {
+        "planned": "计划中",
+        "working": "进行中",
+        "waiting": "等待中",
+        "needsYou": "需要你处理",
+        "done": "已完成",
+        "canceled": "已取消"
+      }
+    },
+    "reply": {
+      "heading": "回复",
+      "headingReview": "验收或回复",
+      "placeholder": "回复会发给主会话，由主会话转给该 worker…",
+      "label": "回复主会话",
+      "terminalConfirm": "主会话运行在终端中：内容会直接输入到终端，可能打断它正在做的事。再次点击确认发送。",
+      "approve": "通过",
+      "confirmApprove": "确认通过",
+      "send": "发送回复",
+      "confirmSend": "确认发送",
+      "cancel": "取消",
+      "noteTerminal": "将发送到主会话的终端。点「通过」不会在看板上把该 worker 标记为已完成。",
+      "noteChat": "将发送到主会话的对话。点「通过」不会在看板上把该 worker 标记为已完成。",
+      "notOpen": "主会话没有在标签页中打开，看板无法发送。请先打开主会话再回复。",
+      "openMain": "打开主会话",
+      "toast": {
+        "sent": "已发送给主会话",
+        "unconfirmed": "已发送，但主会话尚未确认收到"
+      },
+      "message": {
+        "approve": "【看板验收】worker「{{title}}」（dispatch {{dispatchId}}）：通过。",
+        "question": "【看板回复】worker「{{title}}」（dispatch {{dispatchId}}，问题 {{questionId}}）：\n{{body}}\n\n请用 `orca orchestration reply --id {{questionId}}` 把这条回复转给该 worker。",
+        "reply": "【看板回复】worker「{{title}}」（dispatch {{dispatchId}}，已结束本轮、等待回复）：\n{{body}}\n\n请据此继续处理该 worker。"
+      }
     }
   }
 }

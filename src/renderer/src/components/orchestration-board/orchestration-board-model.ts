@@ -4,7 +4,6 @@ import {
   type AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
-  SessionRelationAwaiting,
   SessionRelationEnd,
   SessionRelationView
 } from '../../../../shared/session-relations/session-relation-types'
@@ -12,6 +11,20 @@ import type { Bot } from '../../../../shared/bot-types'
 import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'
+import {
+  boardManualBlock,
+  deriveBoardStatus,
+  type BoardManualBlock,
+  type BoardManualMark
+} from './orchestration-board-derive'
+
+export {
+  boardManualBlock,
+  boardManualPreviousStatus,
+  deriveBoardStatus,
+  type BoardManualBlock,
+  type BoardManualMark
+} from './orchestration-board-derive'
 
 /** Roots whose records are all older than this, and have no live dispatch left, read as archive-only. */
 export const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -20,7 +33,7 @@ export const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
  * What the board can tell about a worker's latest dispatch. `running` merges the dispatch states "dispatched" and
  * "running": the dispatch row has no separate signal for the worker having started, so they cannot be told apart.
  * `waiting` is an open question or a finished report that waits on a user answer; `review` is a finished report that
- * waits on the user accepting the result.
+ * waits on the user accepting the result. `stopped` is a dispatch the main session stopped or abandoned on purpose.
  */
 export type BoardStatus =
   | 'pending'
@@ -28,6 +41,7 @@ export type BoardStatus =
   | 'waiting'
   | 'review'
   | 'completed'
+  | 'stopped'
   | 'failed'
   | 'archived'
 
@@ -37,6 +51,7 @@ export const BOARD_STATUSES: readonly BoardStatus[] = [
   'review',
   'pending',
   'completed',
+  'stopped',
   'failed',
   'archived'
 ]
@@ -48,6 +63,7 @@ export const BOARD_FILTER_STATUSES: readonly BoardStatus[] = [
   'review',
   'pending',
   'completed',
+  'stopped',
   'failed'
 ]
 
@@ -57,6 +73,8 @@ export type BoardDispatch = {
   status: BoardStatus
   dispatchedAt: number
   endedAt: number | null
+  manual: BoardManualMark | null
+  manualBlock: BoardManualBlock
 }
 
 export type BoardNode = {
@@ -76,8 +94,14 @@ export type BoardNode = {
   /** When the parent sent the latest dispatch. */
   dispatchedAt: number | null
   endedAt: number | null
+  /** Set when the latest dispatch was marked completed by hand; status then reads completed. */
+  manual: BoardManualMark | null
+  /** Whether the latest dispatch can be marked completed; null for a root too, which has no dispatch. */
+  manualBlock: BoardManualBlock
   /** Every dispatch from the parent, oldest first; empty for a root. */
   dispatches: BoardDispatch[]
+  /** The latest dispatch's record as read, with its worker status, linked items and main session; null for a root. */
+  latest: SessionRelationView | null
   children: BoardNode[]
 }
 
@@ -88,7 +112,7 @@ export type BoardRoot = {
   group: BoardRootGroup
   descendantCount: number
   counts: Record<BoardStatus, number>
-  /** Workers waiting on an answer or a review, or failed: what a person should look at. */
+  /** Workers waiting on an answer or a review, or failed: what a person should look at. A stopped worker is not. */
   attention: number
   lastActivityAt: number
 }
@@ -108,61 +132,10 @@ function emptyCounts(): Record<BoardStatus, number> {
     waiting: 0,
     review: 0,
     completed: 0,
+    stopped: 0,
     failed: 0,
     archived: 0
   }
-}
-
-type DerivedStatus = Pick<
-  BoardNode,
-  'status' | 'circuitBroken' | 'failureReason' | 'pendingQuestion' | 'endedAt'
->
-
-function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardStatus {
-  return awaiting === 'review' ? 'review' : awaiting === 'reply' ? 'waiting' : 'completed'
-}
-
-/**
- * Live dispatch state wins while the row exists; the kept final state covers it after retirement; neither means
- * archived. A completed dispatch whose report declared it waits on the user reads as `review` or `waiting`.
- */
-export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus {
-  const live = relation.live
-  if (live) {
-    const pendingQuestion = live.pendingQuestion ?? null
-    switch (live.status) {
-      case 'pending':
-        return base('pending', pendingQuestion)
-      case 'dispatched':
-        return base(pendingQuestion ? 'waiting' : 'running', pendingQuestion)
-      case 'completed':
-        return { ...base(completedStatus(live.awaiting), null), endedAt: live.endedAt ?? null }
-      case 'failed':
-      case 'circuit_broken':
-        return {
-          ...base('failed', null),
-          circuitBroken: live.status === 'circuit_broken',
-          failureReason: live.failureReason ?? relation.finalState?.failureReason ?? null,
-          endedAt: live.endedAt ?? null
-        }
-    }
-  }
-  const final = relation.finalState
-  if (final) {
-    return final.status === 'completed'
-      ? { ...base(completedStatus(final.awaiting), null), endedAt: final.endedAt }
-      : {
-          ...base('failed', null),
-          circuitBroken: final.status === 'circuit_broken',
-          failureReason: final.failureReason ?? null,
-          endedAt: final.endedAt
-        }
-  }
-  return base('archived', null)
-}
-
-function base(status: BoardStatus, pendingQuestion: string | null): DerivedStatus {
-  return { status, circuitBroken: false, failureReason: null, pendingQuestion, endedAt: null }
 }
 
 function sessionTime(session: AiVaultSession | null): number {
@@ -277,10 +250,11 @@ export function buildOrchestrationBoard(
       const state = entry === relation && derived ? derived : deriveBoardStatus(entry)
       return {
         dispatchId: entry.dispatchId,
-        // deriveBoardStatus always yields a status; the fallback only satisfies the shared node type.
-        status: state.status ?? 'archived',
+        status: state.status,
         dispatchedAt: entry.recordedAt,
-        endedAt: state.endedAt
+        endedAt: state.endedAt,
+        manual: state.manual,
+        manualBlock: boardManualBlock(entry)
       }
     })
     return {
@@ -295,7 +269,10 @@ export function buildOrchestrationBoard(
       pendingQuestion: derived?.pendingQuestion ?? null,
       dispatchedAt: relation?.recordedAt ?? null,
       endedAt: derived?.endedAt ?? null,
+      manual: derived?.manual ?? null,
+      manualBlock: relation ? boardManualBlock(relation) : null,
       dispatches,
+      latest: relation ?? null,
       children: tree.children.map((child) => toNode(child, session.sessionId))
     }
   }

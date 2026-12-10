@@ -3,10 +3,23 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
-import { boardAgentLabel, boardNodeTitle, type BoardNode } from './orchestration-board-model'
+import {
+  boardAgentLabel,
+  boardManualPreviousStatus,
+  boardNodeTitle,
+  type BoardNode
+} from './orchestration-board-model'
 import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
 import { formatBoardAgo, formatBoardDuration, parseBoardTime } from './orchestration-board-format'
 import type { OrchestrationBoardSessionActions } from './use-orchestration-board-session-actions'
+import type { OrchestrationBoardManualActions } from './use-orchestration-board-manual-actions'
+import { boardManualOffer } from './orchestration-board-manual'
+import { buildBoardTimeline } from './orchestration-board-timeline'
+import { BoardManualTag } from './OrchestrationBoardManualTag'
+import { BoardManualPanel, DispatchManualButton } from './OrchestrationBoardManualControls'
+import { boardStopReason } from './orchestration-board-stop-reason'
+import { BoardDrawerItems, BoardDrawerWorkerStatus } from './OrchestrationBoardDrawerFacts'
+import { OrchestrationBoardReplyPanel } from './OrchestrationBoardReplyPanel'
 
 function Section({
   title,
@@ -40,7 +53,8 @@ function Fact({
   )
 }
 
-type TimelineEntry = { key: string; tone: string; text: string; at: number | null }
+const FAILURE_CLASS =
+  'rounded-md border border-destructive/40 bg-muted/40 px-2.5 py-2 text-xs break-words whitespace-pre-wrap text-destructive'
 
 /** Everything about one conversation, with the view-only actions; closes with Esc or its button. */
 export function OrchestrationBoardDrawer({
@@ -48,6 +62,7 @@ export function OrchestrationBoardDrawer({
   parent,
   now,
   actions,
+  manualActions,
   onSelect,
   onClose
 }: {
@@ -55,6 +70,7 @@ export function OrchestrationBoardDrawer({
   parent: BoardNode | null
   now: number
   actions: OrchestrationBoardSessionActions
+  manualActions: OrchestrationBoardManualActions
   onSelect: (id: string) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -64,61 +80,18 @@ export function OrchestrationBoardDrawer({
   const styles = node.status ? BOARD_STATUS_STYLE[node.status] : null
   const startedAt = parseBoardTime(session?.createdAt) ?? node.dispatchedAt
   const lastActivity = parseBoardTime(session?.updatedAt ?? session?.modifiedAt)
-  const timeline: TimelineEntry[] = []
-  if (parent && node.dispatchedAt) {
-    timeline.push({
-      key: 'dispatched',
-      tone: 'bg-muted-foreground/60',
-      text: t('orchestrationBoard.drawer.timeline.dispatched', 'Dispatched by {{parent}}', {
-        parent: boardNodeTitle(parent)
-      }),
-      at: node.dispatchedAt
-    })
-  }
-  if (node.status === 'waiting') {
-    timeline.push(
-      node.pendingQuestion
-        ? {
-            key: 'question',
-            tone: BOARD_STATUS_STYLE.waiting.dot,
-            text: t('orchestrationBoard.drawer.timeline.question', 'Worker asked a question'),
-            at: null
-          }
-        : {
-            key: 'awaitingReply',
-            tone: BOARD_STATUS_STYLE.waiting.dot,
-            text: t(
-              'orchestrationBoard.drawer.timeline.awaitingReply',
-              'Finished its turn and waits for your reply'
-            ),
-            at: node.endedAt
-          }
-    )
-  }
-  if (node.status === 'review') {
-    timeline.push({
-      key: 'review',
-      tone: BOARD_STATUS_STYLE.review.dot,
-      text: t('orchestrationBoard.drawer.timeline.review', 'Finished and waits for your review'),
-      at: node.endedAt
-    })
-  }
-  if (node.status === 'completed') {
-    timeline.push({
-      key: 'done',
-      tone: BOARD_STATUS_STYLE.completed.dot,
-      text: t('orchestrationBoard.drawer.timeline.completed', 'Finished'),
-      at: node.endedAt
-    })
-  }
-  if (node.status === 'failed') {
-    timeline.push({
-      key: 'failed',
-      tone: BOARD_STATUS_STYLE.failed.dot,
-      text: t('orchestrationBoard.drawer.timeline.failed', 'Failed'),
-      at: node.endedAt
-    })
-  }
+  const { manual } = node
+  const failedBeforeMark =
+    manual !== null && boardManualPreviousStatus(manual.previous) === 'failed'
+  const failureText =
+    node.failureReason ??
+    (node.circuitBroken
+      ? t(
+          'orchestrationBoard.drawer.circuitBroken',
+          'The circuit breaker tripped after repeated failures.'
+        )
+      : t('orchestrationBoard.drawer.noReason', 'No failure reason was recorded.'))
+  const timeline = buildBoardTimeline(node, parent, t)
 
   return (
     <aside
@@ -144,6 +117,7 @@ export function OrchestrationBoardDrawer({
           <span className={cn('inline-flex items-center gap-1', styles.text)}>
             <span aria-hidden className={cn('size-1.5 rounded-full', styles.dot)} />
             {boardStatusLabel(node.status, t)}
+            {manual ? <BoardManualTag manual={manual} /> : null}
           </span>
         ) : (
           <span className="text-muted-foreground">
@@ -156,6 +130,9 @@ export function OrchestrationBoardDrawer({
         {session?.model ? <span className="text-muted-foreground">{session.model}</span> : null}
       </div>
 
+      <BoardDrawerWorkerStatus node={node} now={now} />
+      <BoardDrawerItems node={node} />
+
       {node.pendingQuestion ? (
         <Section title={t('orchestrationBoard.drawer.question', 'Question waiting for a reply')}>
           <p className="rounded-md border border-agent-question/40 bg-muted/40 px-2.5 py-2 text-xs break-words whitespace-pre-wrap">
@@ -164,18 +141,41 @@ export function OrchestrationBoardDrawer({
         </Section>
       ) : null}
 
+      <OrchestrationBoardReplyPanel
+        node={node}
+        parent={parent}
+        onOpenSession={actions.openSession}
+      />
+
       {node.status === 'failed' ? (
         <Section title={t('orchestrationBoard.drawer.failure', 'Failure reason')}>
-          <p className="rounded-md border border-destructive/40 bg-muted/40 px-2.5 py-2 text-xs break-words whitespace-pre-wrap text-destructive">
-            {node.failureReason ??
-              (node.circuitBroken
-                ? t(
-                    'orchestrationBoard.drawer.circuitBroken',
-                    'The circuit breaker tripped after repeated failures.'
-                  )
-                : t('orchestrationBoard.drawer.noReason', 'No failure reason was recorded.'))}
+          <p className={FAILURE_CLASS}>{failureText}</p>
+        </Section>
+      ) : null}
+
+      {node.status === 'stopped' ? (
+        <Section title={t('orchestrationBoard.drawer.stopped', 'Stopped')}>
+          <p className="rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs break-words whitespace-pre-wrap text-muted-foreground">
+            {boardStopReason(node.failureReason) === 'abandoned'
+              ? t(
+                  'orchestrationBoard.drawer.abandonedBody',
+                  'The main session abandoned this worker (worker-abandon). This is not a failure.'
+                )
+              : t(
+                  'orchestrationBoard.drawer.stoppedBody',
+                  'The main session stopped this worker (worker-stop). This is not a failure.'
+                )}
           </p>
         </Section>
+      ) : null}
+
+      {failedBeforeMark ? (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-2xs font-semibold tracking-wider text-muted-foreground uppercase select-none hover:text-foreground">
+            {t('orchestrationBoard.drawer.previousFailure', 'Original failure reason')}
+          </summary>
+          <p className={cn('mt-1.5', FAILURE_CLASS)}>{failureText}</p>
+        </details>
       ) : null}
 
       <Section title={t('orchestrationBoard.drawer.workspace', 'Workspace')}>
@@ -266,6 +266,7 @@ export function OrchestrationBoardDrawer({
           <ol className="flex flex-col gap-1">
             {node.dispatches.toReversed().map((dispatch) => {
               const dispatchStyles = BOARD_STATUS_STYLE[dispatch.status]
+              const busy = manualActions.busy.has(dispatch.dispatchId)
               return (
                 <li
                   key={dispatch.dispatchId}
@@ -278,9 +279,17 @@ export function OrchestrationBoardDrawer({
                     <span aria-hidden className={cn('size-1.5 rounded-full', dispatchStyles.dot)} />
                     {boardStatusLabel(dispatch.status, t)}
                   </span>
+                  {dispatch.manual ? <BoardManualTag manual={dispatch.manual} /> : null}
                   <span className="shrink-0 text-2xs text-muted-foreground">
                     {formatBoardAgo(dispatch.dispatchedAt, now)}
                   </span>
+                  <DispatchManualButton
+                    offer={boardManualOffer(dispatch.manual, dispatch.manualBlock, t)}
+                    busy={busy}
+                    onSet={(completed) =>
+                      manualActions.setCompleted(dispatch.dispatchId, completed)
+                    }
+                  />
                 </li>
               )
             })}
@@ -322,6 +331,15 @@ export function OrchestrationBoardDrawer({
             })}
           </ul>
         </Section>
+      ) : null}
+
+      {node.dispatchId ? (
+        <BoardManualPanel
+          dispatchId={node.dispatchId}
+          manual={manual}
+          block={node.manualBlock}
+          manualActions={manualActions}
+        />
       ) : null}
 
       <div className="mt-5 flex flex-wrap gap-1.5">

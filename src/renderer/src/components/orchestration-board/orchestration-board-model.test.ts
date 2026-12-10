@@ -7,6 +7,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import {
+  boardManualBlock,
   boardNodeBot,
   boardNodeMatches,
   boardRootTitle,
@@ -106,6 +107,29 @@ describe('deriveBoardStatus', () => {
     ).toBe('waiting')
   })
 
+  it('reads a manual mark as completed and keeps the failure it replaced', () => {
+    const manualState = {
+      status: 'completed' as const,
+      markedAt: 50,
+      source: 'board' as const,
+      previous: { status: 'failed' as const, failureReason: 'stopped' }
+    }
+    const derived = deriveBoardStatus(
+      rel('a', 'b', {
+        live: { status: 'failed', failureReason: 'stopped', endedAt: 40 },
+        finalState: { status: 'failed', failureReason: 'stopped', endedAt: 40 },
+        manualState
+      })
+    )
+    expect(derived).toMatchObject({
+      status: 'completed',
+      failureReason: 'stopped',
+      endedAt: 40,
+      manual: { markedAt: 50, previous: { status: 'failed', failureReason: 'stopped' } }
+    })
+    expect(deriveBoardStatus(rel('a', 'b', { live: { status: 'failed' } })).manual).toBeNull()
+  })
+
   it('prefers live state over a stored final state', () => {
     const view = rel('a', 'b', {
       live: { status: 'dispatched' },
@@ -115,7 +139,81 @@ describe('deriveBoardStatus', () => {
   })
 })
 
+describe('boardManualBlock', () => {
+  it('allows only dispatches that can no longer change, and hides it for a plain completion', () => {
+    expect(boardManualBlock(rel('a', 'b', { live: { status: 'failed' } }))).toBeNull()
+    expect(boardManualBlock(rel('a', 'b', { live: { status: 'circuit_broken' } }))).toBeNull()
+    expect(
+      boardManualBlock(rel('a', 'b', { live: { status: 'completed', awaiting: 'review' } }))
+    ).toBeNull()
+    expect(
+      boardManualBlock(rel('a', 'b', { live: { status: 'completed', awaiting: 'reply' } }))
+    ).toBeNull()
+    expect(boardManualBlock(rel('a', 'b'))).toBeNull()
+    expect(boardManualBlock(rel('a', 'b', { live: { status: 'pending' } }))).toBe('pending')
+    expect(boardManualBlock(rel('a', 'b', { live: { status: 'dispatched' } }))).toBe('running')
+    expect(
+      boardManualBlock(rel('a', 'b', { live: { status: 'dispatched', pendingQuestion: 'q?' } }))
+    ).toBe('question')
+    expect(boardManualBlock(rel('a', 'b', { live: { status: 'completed' } }))).toBe('completed')
+    expect(
+      boardManualBlock(rel('a', 'b', { finalState: { status: 'completed', endedAt: 1 } }))
+    ).toBe('completed')
+  })
+})
+
 describe('buildOrchestrationBoard', () => {
+  it('counts a manually completed worker as completed, not as needing attention', () => {
+    const relations = [
+      rel('m', 'c1', {
+        live: { status: 'failed', failureReason: 'stopped' },
+        manualState: {
+          status: 'completed',
+          markedAt: NOW,
+          source: 'board',
+          previous: { status: 'failed', failureReason: 'stopped' }
+        }
+      }),
+      rel('m', 'c2', { live: { status: 'failed' } })
+    ]
+    const [root] = buildOrchestrationBoard(relations, [session('m', 'Main')], NOW)
+    expect(root.counts).toMatchObject({ completed: 1, failed: 1 })
+    expect(root.attention).toBe(1)
+    const [marked, failed] = root.node.children
+    expect(marked).toMatchObject({ status: 'completed', manualBlock: null })
+    expect(marked.manual?.previous.status).toBe('failed')
+    expect(marked.dispatches[0].manual?.markedAt).toBe(NOW)
+    expect(failed.manual).toBeNull()
+    const completedOnly = { query: '', statuses: new Set(['completed' as const]) }
+    expect(boardNodeMatches(marked, completedOnly)).toBe(true)
+    expect(boardNodeMatches(failed, completedOnly)).toBe(false)
+  })
+
+  it('marks each dispatch in the history on its own', () => {
+    const relations = [
+      rel('m', 'w', {
+        dispatchId: 'd1',
+        recordedAt: NOW - 3 * HOUR,
+        finalState: { status: 'failed', endedAt: NOW - 3 * HOUR + 1 },
+        manualState: {
+          status: 'completed',
+          markedAt: NOW,
+          source: 'board',
+          previous: { status: 'failed' }
+        }
+      }),
+      rel('m', 'w', { dispatchId: 'd2', recordedAt: NOW - HOUR, live: { status: 'dispatched' } })
+    ]
+    const [root] = buildOrchestrationBoard(relations, [session('m', 'Main')], NOW)
+    const [worker] = root.node.children
+    expect(worker).toMatchObject({ status: 'running', manual: null, manualBlock: 'running' })
+    expect(worker.dispatches.map((entry) => [entry.status, entry.manualBlock])).toEqual([
+      ['completed', null],
+      ['running', 'running']
+    ])
+    expect(worker.dispatches[0].manual).not.toBeNull()
+  })
+
   it('builds grandchildren, counts statuses and flags attention', () => {
     const relations = [
       rel('m', 'c1', { live: { status: 'dispatched' } }),

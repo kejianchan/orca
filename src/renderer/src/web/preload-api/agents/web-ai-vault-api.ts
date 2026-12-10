@@ -109,6 +109,7 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     // No RPC cancel verb; refreshId drops late results, but the unused scan runs until its timeout.
     // Relations are recorded by a local host's dispatches; a web client has none to read.
     listSessionRelations: () => Promise.resolve({ relations: [] }),
+    setSessionRelationManualState: () => Promise.resolve({ ok: false, reason: 'unknown' }),
     cancelListSessions: () => Promise.resolve(),
     prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>
       callRuntimeResult<AiVaultPrepareSessionResumeResult>('aiVault.prepareSessionResume', args),

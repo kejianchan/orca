@@ -87,22 +87,24 @@ function readDispatchRows(db: DbHandle, ids: readonly string[]): Map<string, Dis
   return rows
 }
 
-function readPendingQuestions(db: DbHandle, ids: readonly string[]): Map<string, string> {
-  const questions = new Map<string, string>()
+type PendingQuestion = { id: string; body: string }
+
+function readPendingQuestions(db: DbHandle, ids: readonly string[]): Map<string, PendingQuestion> {
+  const questions = new Map<string, PendingQuestion>()
   for (const chunk of chunks(ids)) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns named here.
     const found = db.db
       .prepare(
-        `SELECT q.dispatch_id AS dispatch_id, m.body AS body
+        `SELECT q.dispatch_id AS dispatch_id, q.message_id AS message_id, m.body AS body
          FROM question_threads q
          JOIN messages m ON m.id = q.message_id AND m.run_id = q.run_id
          WHERE q.status = 'pending' AND q.dispatch_id IN (${chunk.map(() => '?').join(',')})
          ORDER BY q.created_at ASC, q.rowid ASC`
       )
-      .all(...chunk) as { dispatch_id: string; body: string }[]
+      .all(...chunk) as { dispatch_id: string; message_id: string; body: string }[]
     for (const row of found) {
       if (!questions.has(row.dispatch_id)) {
-        questions.set(row.dispatch_id, row.body)
+        questions.set(row.dispatch_id, { id: row.message_id, body: row.body })
       }
     }
   }
@@ -230,7 +232,7 @@ export async function listSessionRelationsWithLiveState(
       const status = rows.get(id)?.status
       return status === 'pending' || status === 'dispatched'
     })
-    let questions = new Map<string, string>()
+    let questions = new Map<string, PendingQuestion>()
     try {
       questions = readPendingQuestions(db, openIds)
     } catch (error) {
@@ -245,12 +247,22 @@ export async function listSessionRelationsWithLiveState(
         const endedAt = isSettled(row.status) ? parseTime(row.completed_at) : undefined
         const pendingQuestion = questions.get(relation.dispatchId)
         const awaiting = awaitingOf(row)
+        const coordinator =
+          row.creator_orca_session_id || row.creator_pane_key
+            ? {
+                orcaSessionId: row.creator_orca_session_id,
+                paneKey: row.creator_pane_key
+              }
+            : null
         const live: SessionRelationLiveState = {
           status: row.status,
           ...(row.last_failure && isSettled(row.status) ? { failureReason: row.last_failure } : {}),
           ...(endedAt === undefined ? {} : { endedAt }),
-          ...(pendingQuestion ? { pendingQuestion } : {}),
-          ...(awaiting ? { awaiting } : {})
+          ...(pendingQuestion
+            ? { pendingQuestion: pendingQuestion.body, pendingQuestionId: pendingQuestion.id }
+            : {}),
+          ...(awaiting ? { awaiting } : {}),
+          ...(coordinator ? { coordinator } : {})
         }
         return { ...relation, live }
       })

@@ -36,6 +36,12 @@ export const BOARD_STATUS_STYLE: Record<
     bar: 'bg-status-success',
     stripe: 'bg-status-success'
   },
+  stopped: {
+    dot: 'bg-foreground/45',
+    text: 'text-foreground/70',
+    bar: 'bg-foreground/45',
+    stripe: 'bg-foreground/45'
+  },
   failed: {
     dot: 'bg-destructive',
     text: 'text-destructive',
@@ -62,6 +68,8 @@ export function boardStatusLabel(status: BoardStatus, t: Translate): string {
       return t('orchestrationBoard.status.review', 'Waiting for review')
     case 'completed':
       return t('orchestrationBoard.status.completed', 'Completed')
+    case 'stopped':
+      return t('orchestrationBoard.status.stopped', 'Stopped')
     case 'failed':
       return t('orchestrationBoard.status.failed', 'Failed')
     case 'archived':
