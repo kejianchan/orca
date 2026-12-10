@@ -129,11 +129,24 @@ function parseRelations(text: string): SessionRelation[] | null {
       // Files written before final states existed have no such field; they read as they always did.
       const finalState = 'finalState' in entry ? parseFinalState(entry.finalState) : undefined
       const manualState = 'manualState' in entry ? parseManualState(entry.manualState) : undefined
+      // Only a record that names its coordinator chat keeps that chat's workspace.
+      const parentOrcaSessionId =
+        'parentOrcaSessionId' in entry && typeof entry.parentOrcaSessionId === 'string'
+          ? entry.parentOrcaSessionId
+          : undefined
+      const parentWorkspaceId =
+        parentOrcaSessionId &&
+        'parentWorkspaceId' in entry &&
+        typeof entry.parentWorkspaceId === 'string'
+          ? entry.parentWorkspaceId
+          : undefined
       relations.push({
         parent: entry.parent,
         child: entry.child,
         dispatchId: entry.dispatchId,
         recordedAt: entry.recordedAt,
+        ...(parentOrcaSessionId ? { parentOrcaSessionId } : {}),
+        ...(parentWorkspaceId ? { parentWorkspaceId } : {}),
         ...(finalState ? { finalState } : {}),
         ...(manualState ? { manualState } : {})
       })
@@ -242,6 +255,43 @@ export class SessionRelationStore {
         continue
       }
       map.set(key, { ...existing, finalState: entry.finalState })
+      filled++
+    }
+    if (filled > 0) {
+      await this.persist(map)
+    }
+    return filled
+  }
+
+  /**
+   * Fills which Orca chat sent recorded dispatches, and that chat's workspace, where a record lacks them; a chat
+   * already recorded is never replaced, and a workspace is only added to the same chat. Returns how many changed.
+   */
+  async setParentChats(
+    entries: readonly {
+      dispatchId: string
+      parentOrcaSessionId: string
+      parentWorkspaceId?: string | null
+    }[]
+  ): Promise<number> {
+    const map = await this.load()
+    let filled = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      const chatId = existing?.parentOrcaSessionId ?? entry.parentOrcaSessionId
+      const workspace = existing?.parentWorkspaceId ?? entry.parentWorkspaceId ?? undefined
+      // A recorded chat is never replaced, and a record already holding both stays as it is.
+      const unchanged =
+        existing?.parentOrcaSessionId === chatId && existing.parentWorkspaceId === workspace
+      if (!existing || !chatId || chatId !== entry.parentOrcaSessionId || unchanged) {
+        continue
+      }
+      map.set(key, {
+        ...existing,
+        parentOrcaSessionId: entry.parentOrcaSessionId,
+        ...(workspace ? { parentWorkspaceId: workspace } : {})
+      })
       filled++
     }
     if (filled > 0) {

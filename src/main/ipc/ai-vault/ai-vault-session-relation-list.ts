@@ -4,6 +4,7 @@ import type { SessionRelationsResult } from '../../../shared/session-relations/s
 import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import { getSessionRelationDispatchDb } from '../../session-relations/session-relation-dispatch-source'
 import { listSessionRelationsWithLiveState } from '../../session-relations/session-relation-dispatch-state'
+import { sessionRelationChatWorkspace } from '../../session-relations/session-relation-chat-workspace'
 import {
   attachSessionRelationBoardFacts,
   getSessionRelationBoardSource
@@ -15,7 +16,8 @@ export function registerSessionRelationListHandler(ipc: IpcHandleRegistrar = ipc
     attachSessionRelationBoardFacts(
       await listSessionRelationsWithLiveState(
         getSessionRelationDispatchDb(),
-        getSessionRelationStore(app.getPath('userData'))
+        getSessionRelationStore(app.getPath('userData')),
+        sessionRelationChatWorkspace
       ),
       getSessionRelationBoardSource()
     )

@@ -136,4 +136,42 @@ describe('board facts from live dispatch rows', () => {
     const [entry] = (await listSessionRelationsWithLiveState(db, store)).relations
     expect(entry.live).toMatchObject({ status: 'failed', failureReason: 'stopped' })
   })
+
+  it('backfills the coordinator chat and its workspace once, and leaves a terminal coordinator alone', async () => {
+    const chat = createWorker('chat')
+    const terminal = createWorker('terminal-coordinator')
+    await store.record(relationFor(chat.dispatchId))
+    await store.record(relationFor(terminal.dispatchId))
+    db.db
+      .prepare(
+        'UPDATE dispatch_contexts SET creator_orca_session_id = ?, creator_pane_key = NULL WHERE id = ?'
+      )
+      .run('orca-chat', chat.dispatchId)
+    db.db
+      .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = NULL WHERE id = ?')
+      .run(terminal.dispatchId)
+    const workspaceOf = (id: string) => (id === 'orca-chat' ? 'folder:bot-home' : null)
+
+    const byId = new Map(
+      (await listSessionRelationsWithLiveState(db, store, workspaceOf)).relations.map((entry) => [
+        entry.dispatchId,
+        entry
+      ])
+    )
+    expect(byId.get(chat.dispatchId)).toMatchObject({
+      parentOrcaSessionId: 'orca-chat',
+      parentWorkspaceId: 'folder:bot-home'
+    })
+    expect(byId.get(terminal.dispatchId)).not.toHaveProperty('parentOrcaSessionId')
+
+    // Kept once the dispatch row is gone.
+    db.db.prepare('DELETE FROM dispatch_contexts WHERE id = ?').run(chat.dispatchId)
+    const kept = (await new SessionRelationStore(dir).list()).find(
+      (entry) => entry.dispatchId === chat.dispatchId
+    )
+    expect(kept).toMatchObject({
+      parentOrcaSessionId: 'orca-chat',
+      parentWorkspaceId: 'folder:bot-home'
+    })
+  })
 })

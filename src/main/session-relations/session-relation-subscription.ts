@@ -4,6 +4,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { listStructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { getSessionRelationStore } from './session-relation-store'
+import { sessionRelationChatWorkspace } from './session-relation-chat-workspace'
 import { createSessionRelationRecorder, type RelationDispatch } from './session-relation-recorder'
 
 /** Subscribes to worker status and records which conversation dispatched which; read-only toward status and orchestration. */
@@ -35,6 +36,7 @@ export function installSessionRelationSubscription(
         : undefined
       return head ? { agent: head.provider, sessionId: head.providerSessionId } : null
     },
+    chatWorkspace: sessionRelationChatWorkspace,
     terminalProviderSession: (paneKey) => {
       let row: ReturnType<typeof agentHookServer.getStatusSnapshotForPane>[number] | undefined
       for (const entry of agentHookServer.getStatusSnapshotForPane(paneKey)) {

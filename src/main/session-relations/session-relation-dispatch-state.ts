@@ -10,6 +10,10 @@ import {
   type SessionRelationsResult
 } from '../../shared/session-relations/session-relation-types'
 import { getSessionRelationStore, type SessionRelationStore } from './session-relation-store'
+import {
+  backfillParentChats,
+  type SessionRelationChatWorkspace
+} from './session-relation-parent-chat-backfill'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
 type DbHandle = Pick<OrchestrationDb, 'db'>
@@ -212,7 +216,8 @@ export async function archiveSettledDispatchOutcomes(
 /** Relations with each dispatch's current state attached; a null database (none yet, or closed) attaches nothing. */
 export async function listSessionRelationsWithLiveState(
   db: DbHandle | null,
-  store: SessionRelationStore
+  store: SessionRelationStore,
+  chatWorkspace?: SessionRelationChatWorkspace
 ): Promise<SessionRelationsResult> {
   if (db) {
     try {
@@ -220,6 +225,11 @@ export async function listSessionRelationsWithLiveState(
     } catch (error) {
       console.warn('[session-relations] could not backfill follow-up dispatches:', error)
     }
+  }
+  try {
+    await backfillParentChats(db, store, chatWorkspace)
+  } catch (error) {
+    console.warn('[session-relations] could not backfill coordinator chats:', error)
   }
   const relations: SessionRelation[] = await store.list()
   if (!db || relations.length === 0) {
