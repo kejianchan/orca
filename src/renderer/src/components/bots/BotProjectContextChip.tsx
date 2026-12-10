@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   FileText,
   FolderGit2,
+  FolderTree,
   KeyRound,
   Plug,
   Settings,
@@ -9,12 +10,16 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { Bot } from '../../../../shared/bot-types'
+import type { Project } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { BotPanelSection } from './BotPanelSection'
 import { BotProjectMark } from './BotProjectPicker'
+import { openBotProjectExplorerAt } from './project-explorer/bot-project-explorer-open'
+import { collectBotProjectExplorerMembers } from './project-explorer/bot-project-explorer-roots'
 
 type BotProjectContextChipProps = {
   bot: Bot
@@ -54,10 +59,21 @@ export function BotProjectContextChip({
       }
     }
     const matchedRepos = repos.filter((repo) => repoIds.has(repo.id))
-    const memberItems =
+    const memberItems: { key: string; label: string; path: string | null }[] =
       project.members && project.members.length > 0
-        ? project.members.map((member) => ({ key: member.id, label: member.displayName }))
-        : matchedRepos.map((repo) => ({ key: repo.id, label: repo.displayName }))
+        ? project.members.map((member) => ({
+            key: member.id,
+            label: member.displayName,
+            path: localMemberPath(member, repos)
+          }))
+        : matchedRepos.map((repo) => ({
+            key: repo.id,
+            label: repo.displayName,
+            path: repo.connectionId ? null : repo.path
+          }))
+    // The folder the Explorer tab opens at from this popover's footer: the Project's top folder.
+    const explorerRootPath =
+      collectBotProjectExplorerMembers(project, repos).members[0]?.path ?? null
     const envKeys = Object.keys(project.config?.envVars ?? {})
     const declaredSecrets = project.config?.secretDeclarations ?? []
     const grantSet = new Set(bot.projectSecretGrants ?? [])
@@ -70,7 +86,8 @@ export function BotProjectContextChip({
       envKeys,
       declaredSecretsCount: declaredSecrets.length,
       grantedCount,
-      instructionsPath
+      instructionsPath,
+      explorerRootPath
     }
   }, [bot.projectSecretGrants, project, projectHostSetups, repos])
 
@@ -126,14 +143,30 @@ export function BotProjectContextChip({
               </div>
               {shownMembers.length > 0 ? (
                 <div className="flex flex-wrap gap-1">
-                  {shownMembers.map((member) => (
-                    <span
-                      key={member.key}
-                      className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-2xs text-foreground"
-                    >
-                      {member.label}
-                    </span>
-                  ))}
+                  {shownMembers.map((member) =>
+                    member.path ? (
+                      // A folder on this computer opens in the Explorer tab, shown down to it.
+                      <button
+                        key={member.key}
+                        type="button"
+                        title={member.path}
+                        onClick={() => {
+                          setOpen(false)
+                          openBotProjectExplorerAt(bot.id, member.path!)
+                        }}
+                        className="max-w-full cursor-pointer truncate rounded bg-muted px-1.5 py-0.5 text-2xs text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      >
+                        {member.label}
+                      </button>
+                    ) : (
+                      <span
+                        key={member.key}
+                        className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-2xs text-foreground"
+                      >
+                        {member.label}
+                      </span>
+                    )
+                  )}
                   {extraMembers > 0 ? (
                     <span className="rounded bg-muted/60 px-1.5 py-0.5 text-2xs text-muted-foreground">
                       +{extraMembers}
@@ -230,6 +263,21 @@ export function BotProjectContextChip({
             ) : null}
           </div>
 
+          {contextSummary.explorerRootPath ? (
+            <div className="border-t border-border p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  openBotProjectExplorerAt(bot.id, contextSummary.explorerRootPath!)
+                }}
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <FolderTree className="size-3.5 shrink-0" />
+                <span>{t('bots.panel.browseProjectFolders', 'Browse in Explorer')}</span>
+              </button>
+            </div>
+          ) : null}
           {!readOnly ? (
             <div className="border-t border-border p-1">
               {onOpenBotSettings ? (
@@ -264,4 +312,21 @@ export function BotProjectContextChip({
       </Popover>
     </BotPanelSection>
   )
+}
+
+/** A member's folder on this computer, or null when it lives on another host. */
+function localMemberPath(
+  member: NonNullable<Project['members']>[number],
+  repos: readonly Repo[]
+): string | null {
+  const repo = member.repoId ? repos.find((entry) => entry.id === member.repoId) : undefined
+  if (repo) {
+    return repo.connectionId || (repo.executionHostId && repo.executionHostId !== 'local')
+      ? null
+      : repo.path
+  }
+  if (!member.sourcePath || (member.sourceHostId && member.sourceHostId !== 'local')) {
+    return null
+  }
+  return member.sourcePath
 }
