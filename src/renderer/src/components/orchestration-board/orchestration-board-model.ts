@@ -12,6 +12,10 @@ import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-r
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'
 import {
+  boardCoordinatorChats,
+  type BoardCoordinatorChat
+} from './orchestration-board-coordinator-chat'
+import {
   boardManualBlock,
   deriveBoardStatus,
   type BoardManualBlock,
@@ -102,6 +106,8 @@ export type BoardNode = {
   dispatches: BoardDispatch[]
   /** The latest dispatch's record as read, with its worker status, linked items and main session; null for a root. */
   latest: SessionRelationView | null
+  /** The Orca chat this conversation dispatched from, when it was a chat; null for a terminal CLI or a worker-only node. */
+  coordinatorChat: BoardCoordinatorChat | null
   children: BoardNode[]
 }
 
@@ -170,10 +176,12 @@ export function boardNodeTitle(node: BoardNode): string {
 
 /**
  * The bot whose chat this conversation is, by the chat's workspace: a bot's chats live in its home folder workspace.
- * Null when Session History no longer lists it, it is not a native chat (a terminal CLI), or no bot owns that home.
+ * Null when neither Session History nor its records name a chat workspace (a terminal CLI), or no bot owns that home.
  */
 export function boardNodeBot(node: BoardNode, bots: readonly Bot[]): Bot | null {
-  const workspaceId = node.session?.structuredSession?.workspaceId ?? null
+  // After /clear Session History no longer ties the old conversation to its chat; the recorded workspace still does.
+  const workspaceId =
+    node.session?.structuredSession?.workspaceId ?? node.coordinatorChat?.workspaceId ?? null
   // The board lists this computer's sessions only, so only a bot on this host can own one.
   return resolveWorkspaceAgent(bots, workspaceId, LOCAL_EXECUTION_HOST_ID)?.agent ?? null
 }
@@ -237,6 +245,7 @@ export function buildOrchestrationBoard(
       agent: vault?.agent ?? end.agent
     }
   })
+  const coordinatorChats = boardCoordinatorChats(ordered, vaultBySessionId, sessions)
   const forest = buildRelationForest(treeSessions, treeSessions, ordered, {
     includeAncestors: false
   })
@@ -273,6 +282,7 @@ export function buildOrchestrationBoard(
       manualBlock: relation ? boardManualBlock(relation) : null,
       dispatches,
       latest: relation ?? null,
+      coordinatorChat: coordinatorChats.get(session.sessionId) ?? null,
       children: tree.children.map((child) => toNode(child, session.sessionId))
     }
   }

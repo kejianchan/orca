@@ -25,6 +25,8 @@ export type SessionRelationRecorderDeps = {
   findActiveDispatch: (paneKey: string) => RelationDispatch | undefined
   /** A chat's current provider conversation, by its Orca session id. */
   chatProviderSession: (orcaSessionId: string) => SessionRelationEnd | null
+  /** A chat's workspace, by its Orca session id; null when the chat is unknown. */
+  chatWorkspace?: (orcaSessionId: string) => string | null
   /** A terminal pane's latest provider conversation. */
   terminalProviderSession: (paneKey: string) => SessionRelationEnd | null
   record: (relation: SessionRelation) => Promise<boolean>
@@ -51,16 +53,24 @@ export function createSessionRelationRecorder(deps: SessionRelationRecorderDeps)
     return chatId ? deps.chatProviderSession(chatId) : null
   }
 
-  const parentOf = (dispatch: RelationDispatch): SessionRelationEnd | null => {
-    const chat = dispatch.creator_orca_session_id
-      ? deps.chatProviderSession(dispatch.creator_orca_session_id)
-      : null
-    if (chat) {
-      return chat
+  type Parent = Pick<SessionRelation, 'parent' | 'parentOrcaSessionId' | 'parentWorkspaceId'>
+
+  const parentOf = (dispatch: RelationDispatch): Parent | null => {
+    const chatId = dispatch.creator_orca_session_id
+    const chat = chatId ? deps.chatProviderSession(chatId) : null
+    if (chat && chatId) {
+      // The chat outlives its provider conversation (/clear starts a new one), so it is kept beside it.
+      const workspace = deps.chatWorkspace?.(chatId) ?? null
+      return {
+        parent: chat,
+        parentOrcaSessionId: chatId,
+        ...(workspace ? { parentWorkspaceId: workspace } : {})
+      }
     }
-    return dispatch.creator_pane_key
+    const terminal = dispatch.creator_pane_key
       ? deps.terminalProviderSession(dispatch.creator_pane_key)
       : null
+    return terminal ? { parent: terminal } : null
   }
 
   const observe = (event: RelationStatusEvent): void => {
@@ -87,12 +97,12 @@ export function createSessionRelationRecorder(deps: SessionRelationRecorderDeps)
       }
       const child = childOf(event)
       const parent = child ? parentOf(dispatch) : null
-      if (!child || !parent || parent.sessionId === child.sessionId) {
+      if (!child || !parent || parent.parent.sessionId === child.sessionId) {
         return
       }
       recordedDispatch.set(key, dispatch.id)
       void deps
-        .record({ parent, child, dispatchId: dispatch.id, recordedAt: now })
+        .record({ ...parent, child, dispatchId: dispatch.id, recordedAt: now })
         .catch((error: unknown) => {
           console.warn('[session-relations] could not record relation:', error)
         })

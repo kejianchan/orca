@@ -55,6 +55,13 @@ export type SessionRelation = {
   child: SessionRelationEnd
   dispatchId: string
   recordedAt: number
+  /**
+   * The Orca chat that sent the dispatch; its provider conversation (`parent`) changes on /clear while this does not.
+   * Absent for a terminal coordinator, and on records written before it was kept until a backfill fills it.
+   */
+  parentOrcaSessionId?: string
+  /** That chat's workspace when recorded, so a bot's chat keeps its bot after /clear moves the chat on. */
+  parentWorkspaceId?: string
   /** Absent on records written before final states were kept, and while the dispatch is unfinished. */
   finalState?: SessionRelationFinalState
   /** A person's override from the Orchestration Board; it changes only what the board shows, never the dispatch. */

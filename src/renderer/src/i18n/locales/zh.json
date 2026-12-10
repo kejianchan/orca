@@ -31589,7 +31589,9 @@
       "older": "更早 · 仅关系记录",
       "children": "{{count}} 个子会话",
       "attention": "{{count}} 个需要关注",
-      "allDone": "已全部完成（{{count}}）"
+      "allDone": "已全部完成（{{count}}）",
+      "cleared": "已清空",
+      "clearedHint": "此会话之后执行过清空，之后的对话单独列出"
     },
     "node": {
       "notInHistory": "不在会话历史中",

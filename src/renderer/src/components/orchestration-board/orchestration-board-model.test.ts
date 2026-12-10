@@ -399,6 +399,51 @@ describe('boardNodeBot and boardRootTitle', () => {
     expect(boardNodeBot(gone.node, [])).toBeNull()
   })
 
+  it('keeps the bot of a chat conversation left behind by /clear, and marks only that one cleared', () => {
+    // The chat moved from `old` to `new`: History lists `new` under the chat, `old` as a plain row.
+    const roots = buildOrchestrationBoard(
+      [
+        rel('old', 'w1', {
+          recordedAt: NOW - 2 * HOUR,
+          parentOrcaSessionId: 'orca-chat',
+          parentWorkspaceId: 'folder:f-start'
+        }),
+        rel('new', 'w2', { parentOrcaSessionId: 'orca-chat', parentWorkspaceId: 'folder:f-start' })
+      ],
+      [
+        session('old', 'Home'),
+        {
+          ...session('new', 'Home'),
+          structuredSession: { sessionId: 'orca-chat', workspaceId: 'folder:f-start' }
+        }
+      ],
+      NOW
+    )
+    const byId = new Map(roots.map((root) => [root.node.id, root.node]))
+    const before = byId.get('old')!
+    const after = byId.get('new')!
+    expect(boardRootTitle(before, boardNodeBot(before, bots))).toBe('Starting Bot · Home')
+    expect(boardRootTitle(after, boardNodeBot(after, bots))).toBe('Starting Bot · Home')
+    expect(before.coordinatorChat).toEqual({
+      orcaSessionId: 'orca-chat',
+      workspaceId: 'folder:f-start',
+      cleared: true
+    })
+    expect(after.coordinatorChat?.cleared).toBe(false)
+  })
+
+  it('marks nothing cleared when the chat is gone or the records predate the chat id', () => {
+    const [orphan] = buildOrchestrationBoard(
+      [rel('old', 'w', { parentOrcaSessionId: 'orca-gone', parentWorkspaceId: 'folder:f-start' })],
+      [session('old', 'Home')],
+      NOW
+    )
+    expect(orphan.node.coordinatorChat?.cleared).toBe(false)
+    expect(boardNodeBot(orphan.node, bots)?.name).toBe('Starting Bot')
+    const [legacy] = buildOrchestrationBoard([rel('m', 'w')], [session('m', 'CLI main')], NOW)
+    expect(legacy.node.coordinatorChat).toBeNull()
+  })
+
   it('ignores a bot on another host with the same home workspace', () => {
     const [root] = buildOrchestrationBoard([rel('m', 'w')], [chat('m', 'folder:f-x')], NOW)
     expect(boardNodeBot(root.node, [bot('b3', 'Remote', 'f-x', 'ssh:other')])).toBeNull()

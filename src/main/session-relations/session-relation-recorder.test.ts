@@ -13,7 +13,11 @@ const dispatch = (over: Partial<RelationDispatch> = {}): RelationDispatch => ({
 })
 
 function setup(
-  over: { dispatch?: RelationDispatch | undefined; chat?: Record<string, string> } = {}
+  over: {
+    dispatch?: RelationDispatch | undefined
+    chat?: Record<string, string>
+    workspace?: Record<string, string>
+  } = {}
 ) {
   const record = vi.fn().mockResolvedValue(true)
   const state = { dispatch: over.dispatch, now: 1000 }
@@ -22,6 +26,7 @@ function setup(
     findActiveDispatch: (paneKey) => (paneKey === 'tab2:leafB' ? state.dispatch : undefined),
     chatProviderSession: (id) =>
       over.chat?.[id] ? { agent: 'claude', sessionId: over.chat[id] } : null,
+    chatWorkspace: (id) => over.workspace?.[id] ?? null,
     terminalProviderSession: (pane) =>
       pane === 'tab1:leafA' ? { agent: 'claude', sessionId: 'parent-sess' } : null,
     record,
@@ -81,6 +86,31 @@ describe('session relation recorder', () => {
       agent: 'claude',
       sessionId: 'chat-provider-id'
     })
+    expect(record.mock.calls[0][0].parentOrcaSessionId).toBe('orca-chat')
+    expect(record.mock.calls[0][0]).not.toHaveProperty('parentWorkspaceId')
+  })
+
+  it('keeps the coordinator chat and its workspace, and none for a terminal coordinator', () => {
+    const chat = setup({
+      dispatch: dispatch({ creator_pane_key: null, creator_orca_session_id: 'orca-chat' }),
+      chat: { 'orca-chat': 'chat-provider-id' },
+      workspace: { 'orca-chat': 'folder:bot-home' }
+    })
+    chat.recorder.observe(workerEvent)
+    expect(chat.record.mock.calls[0][0]).toMatchObject({
+      parentOrcaSessionId: 'orca-chat',
+      parentWorkspaceId: 'folder:bot-home'
+    })
+    const terminal = setup({ dispatch: dispatch() })
+    terminal.recorder.observe(workerEvent)
+    expect(terminal.record.mock.calls[0][0]).not.toHaveProperty('parentOrcaSessionId')
+    // A chat that no longer resolves falls back to its pane, which names no chat.
+    const fallback = setup({
+      dispatch: dispatch({ creator_orca_session_id: 'orca-gone' }),
+      workspace: { 'orca-gone': 'folder:x' }
+    })
+    fallback.recorder.observe(workerEvent)
+    expect(fallback.record.mock.calls[0][0]).not.toHaveProperty('parentOrcaSessionId')
   })
 
   it('records nothing for replays, panes without a dispatch, or an unresolved parent', () => {

@@ -236,4 +236,54 @@ describe('SessionRelationStore', () => {
       previous: { status: 'archived' }
     })
   })
+
+  it('reads the coordinator chat when present and ignores a workspace without a chat', async () => {
+    await writeFile(
+      join(dir, SESSION_RELATIONS_FILE),
+      JSON.stringify({
+        version: 1,
+        relations: [
+          { ...relation('a'), parentOrcaSessionId: 'orca-1', parentWorkspaceId: 'folder:w' },
+          { ...relation('b'), parentWorkspaceId: 'folder:w' },
+          { ...relation('c'), parentOrcaSessionId: 42 }
+        ]
+      })
+    )
+    const list = await new SessionRelationStore(dir).list()
+    expect(list[0]).toMatchObject({ parentOrcaSessionId: 'orca-1', parentWorkspaceId: 'folder:w' })
+    expect(list[1]).not.toHaveProperty('parentWorkspaceId')
+    expect(list[2]).not.toHaveProperty('parentOrcaSessionId')
+  })
+
+  it('fills the coordinator chat once, adds a late workspace, and never replaces a recorded chat', async () => {
+    const store = new SessionRelationStore(dir)
+    await store.record(relation('a'))
+    await store.record(relation('b', { parentOrcaSessionId: 'orca-b' }))
+    await store.record(
+      relation('c', { parentOrcaSessionId: 'orca-c', parentWorkspaceId: 'folder:c' })
+    )
+    const filled = await store.setParentChats([
+      { dispatchId: 'd-a', parentOrcaSessionId: 'orca-a', parentWorkspaceId: null },
+      { dispatchId: 'd-b', parentOrcaSessionId: 'orca-b', parentWorkspaceId: 'folder:b' },
+      { dispatchId: 'd-c', parentOrcaSessionId: 'orca-other', parentWorkspaceId: 'folder:x' },
+      { dispatchId: 'd-missing', parentOrcaSessionId: 'orca-x' }
+    ])
+    expect(filled).toBe(2)
+    expect(await store.setParentChats([{ dispatchId: 'd-a', parentOrcaSessionId: 'orca-a' }])).toBe(
+      0
+    )
+    const byId = new Map(
+      (await new SessionRelationStore(dir).list()).map((entry) => [entry.dispatchId, entry])
+    )
+    expect(byId.get('d-a')?.parentOrcaSessionId).toBe('orca-a')
+    expect(byId.get('d-a')).not.toHaveProperty('parentWorkspaceId')
+    expect(byId.get('d-b')).toMatchObject({
+      parentOrcaSessionId: 'orca-b',
+      parentWorkspaceId: 'folder:b'
+    })
+    expect(byId.get('d-c')).toMatchObject({
+      parentOrcaSessionId: 'orca-c',
+      parentWorkspaceId: 'folder:c'
+    })
+  })
 })

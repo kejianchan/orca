@@ -50,6 +50,17 @@ function RootItem({
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={title}>
           {title}
         </span>
+        {root.node.coordinatorChat?.cleared ? (
+          <span
+            className="shrink-0 rounded bg-muted px-1.5 py-px text-3xs text-muted-foreground"
+            title={t(
+              'orchestrationBoard.roots.clearedHint',
+              'This chat was cleared later; its newer conversation is listed separately'
+            )}
+          >
+            {t('orchestrationBoard.roots.cleared', 'Cleared')}
+          </span>
+        ) : null}
         {root.attention > 0 ? (
           <span
             className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-agent-question-text"
