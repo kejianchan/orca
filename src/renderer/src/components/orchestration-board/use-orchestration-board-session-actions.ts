@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
+import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import {
@@ -14,14 +15,18 @@ import { useAiVaultPanelWorkspace } from '../right-sidebar/ai-vault/scope/use-ai
 import { useAiVaultPanelSessionResume } from '../right-sidebar/ai-vault/session-actions/use-ai-vault-panel-session-resume'
 import { useAiVaultSessionLaunchActions } from '../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions'
 import { revealAiVaultSessionPath } from '../right-sidebar/ai-vault/session-actions/ai-vault-session-path-actions'
+import type { BoardNode } from './orchestration-board-model'
+import { openBoardNode } from './orchestration-board-open'
 
 export type OrchestrationBoardSessionActions = {
-  openSession: (session: AiVaultSession) => void
+  openSession: (node: BoardNode) => void
   openDirectory: (session: AiVaultSession) => void
   copyResumeCommand: (session: AiVaultSession) => void
 }
 
-/** View-only session actions, backed by the same resume and reveal paths Agent Session History rows use. */
+const LOCAL_TARGET = { kind: 'local' } as const
+
+/** View-only session actions: workers open by their Dispatch, main sessions by the paths Agent Session History rows use. */
 export function useOrchestrationBoardSessionActions(
   sessions: readonly AiVaultSession[]
 ): OrchestrationBoardSessionActions {
@@ -55,22 +60,23 @@ export function useOrchestrationBoardSessionActions(
   const { handleResume, copyResumeCommand } = launch
 
   const openSession = useCallback(
-    (session: AiVaultSession): void => {
-      // A native chat opens by its own owner; a CLI session needs a workspace to resume in.
-      const state = session.structuredSession ? null : getSessionResumeState(session)
-      if (state && (state.blocked || !state.worktreeId)) {
-        toast.error(
-          translate(
-            'orchestrationBoard.openBlocked',
-            'No workspace is available to open this session in.'
+    (node: BoardNode): void =>
+      openBoardNode(node, {
+        openWorker: (worker) => openOrchestrationWorker(worker, LOCAL_TARGET),
+        openChat: (session) => handleResume(session),
+        cliResumeWorkspace: (session) => {
+          const state = getSessionResumeState(session)
+          return state.blocked ? null : (state.worktreeId ?? null)
+        },
+        resumeCli: (session, worktreeId) => handleResume(session, worktreeId),
+        blocked: () =>
+          toast.error(
+            translate(
+              'orchestrationBoard.openBlocked',
+              'No workspace is available to open this session in.'
+            )
           )
-        )
-        return
-      }
-      handleResume(session, state?.worktreeId ?? undefined)
-      // The launch reveals its workspace, but not when that workspace is already active; the board must not stay on top.
-      useAppStore.getState().setActiveView('terminal')
-    },
+      }),
     [getSessionResumeState, handleResume]
   )
 

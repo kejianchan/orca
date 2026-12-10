@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { BoardNode } from './orchestration-board-model'
+import { boardNodeOpenable } from './orchestration-board-open'
 import { boardNodeTakesReply, type BoardReplyKind } from './orchestration-board-reply'
 import { useOrchestrationBoardReply } from './use-orchestration-board-reply'
 
@@ -19,7 +19,7 @@ export function OrchestrationBoardReplyPanel({
 }: {
   node: BoardNode
   parent: BoardNode | null
-  onOpenSession: (session: AiVaultSession) => void
+  onOpenSession: (node: BoardNode) => void
 }): React.JSX.Element | null {
   if (!boardNodeTakesReply(node)) {
     return null
@@ -42,7 +42,7 @@ function ReplyPanelBody({
 }: {
   node: BoardNode
   parent: BoardNode | null
-  onOpenSession: (session: AiVaultSession) => void
+  onOpenSession: (node: BoardNode) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { target, sending, send } = useOrchestrationBoardReply(node, parent)
@@ -142,13 +142,13 @@ function ReplyPanelBody({
               'The main session is not open in a tab, so the board cannot send to it. Open it, then reply here.'
             )}
           </p>
-          {parent?.session ? (
+          {parent && boardNodeOpenable(parent) ? (
             <Button
               type="button"
               size="xs"
               variant="outline"
               className="mt-1.5"
-              onClick={() => parent.session && onOpenSession(parent.session)}
+              onClick={() => onOpenSession(parent)}
             >
               {t('orchestrationBoard.reply.openMain', 'Open main session')}
             </Button>
