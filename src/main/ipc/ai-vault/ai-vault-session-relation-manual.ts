@@ -1,9 +1,16 @@
 import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { SessionRelationManualStateResult } from '../../../shared/session-relations/session-relation-types'
+import type {
+  SessionRelationAcceptResult,
+  SessionRelationManualStateResult
+} from '../../../shared/session-relations/session-relation-types'
 import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import { getSessionRelationDispatchDb } from '../../session-relations/session-relation-dispatch-source'
 import { setSessionRelationManualCompleted } from '../../session-relations/session-relation-manual-state'
+import {
+  acceptSessionRelationDispatch,
+  parseAcceptArgs
+} from '../../session-relations/session-relation-accept'
 
 /** The Orchestration Board's "mark as completed" / undo; writes only the permanent relation record. */
 export function registerSessionRelationManualStateHandler(ipc: IpcHandleRegistrar = ipcMain): void {
@@ -15,5 +22,26 @@ export function registerSessionRelationManualStateHandler(ipc: IpcHandleRegistra
         getSessionRelationStore(app.getPath('userData')),
         args
       )
+  )
+}
+
+/**
+ * The Orchestration Board's Accept / undo for a finished dispatch that waited on review or a reply. The person at the
+ * board is the user, so no Run is checked; the dispatch's real state is re-read before anything is written.
+ */
+export function registerSessionRelationAcceptHandler(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle(
+    'aiVault:acceptSessionRelationDispatch',
+    async (_event, args: unknown): Promise<SessionRelationAcceptResult> => {
+      const parsed = parseAcceptArgs(args)
+      if (!parsed) {
+        return { ok: false, reason: 'unknown' }
+      }
+      return acceptSessionRelationDispatch(
+        getSessionRelationDispatchDb(),
+        getSessionRelationStore(app.getPath('userData')),
+        { ...parsed, by: 'board', source: 'board' }
+      )
+    }
   )
 }

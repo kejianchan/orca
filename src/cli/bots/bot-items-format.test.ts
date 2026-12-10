@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { formatBotItemShow } from './bot-items-format'
+import { formatBotItemShow, formatBotItemWrite } from './bot-items-format'
 
 const item: BotItem = {
   uid: 'i-1',
@@ -80,5 +80,24 @@ describe('formatBotItemShow', () => {
     expect(formatBotItemShow({ item: { ...item, links: links(52) }, events: [] }, 4_000)).toContain(
       '  2 earlier links; --json lists them all'
     )
+  })
+})
+
+describe('formatBotItemWrite', () => {
+  it('reminds a done item that its linked dispatches still wait on the user, without accepting them', () => {
+    const text = formatBotItemWrite({
+      item: { ...item, status: 'done' },
+      eventId: 'e4',
+      unacceptedDispatches: [
+        { dispatchId: 'ctx_a', awaiting: 'review' },
+        { dispatchId: 'ctx_b', awaiting: 'reply' }
+      ]
+    })
+    const lines = text.split('\n')
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toMatch(
+      /^Linked dispatch ctx_a still waits on the user's review; closing the item did not accept it\. Once the user has accepted it: \S+ orchestration accept --dispatch ctx_a$/
+    )
+    expect(lines[2]).toContain("waits on the user's reply")
   })
 })

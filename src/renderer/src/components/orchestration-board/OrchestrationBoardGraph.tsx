@@ -329,7 +329,7 @@ export function OrchestrationBoardGraph({
               manualBusy={node.dispatchId ? manualActions.busy.has(node.dispatchId) : false}
               onSelect={onSelect}
               onToggleCollapse={onToggleCollapse}
-              onSetManualCompleted={manualActions.setCompleted}
+              onManualAct={manualActions.act}
             />
           ) : null
         })}

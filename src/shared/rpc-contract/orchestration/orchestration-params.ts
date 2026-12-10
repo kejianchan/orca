@@ -106,6 +106,16 @@ export const ReplyParams = lazyZodSchema(() =>
   })
 )
 
+/** `orchestration accept`: records (or with `undo` removes) the user's acceptance of a finished Dispatch. */
+export const AcceptParams = lazyZodSchema(() =>
+  z.object({
+    dispatch: requiredString('Missing --dispatch'),
+    note: OptionalString,
+    undo: OptionalBoolean,
+    from: OptionalString
+  })
+)
+
 export const InboxParams = lazyZodSchema(() =>
   z.object({
     limit: OptionalFiniteNumber,

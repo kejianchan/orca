@@ -166,6 +166,20 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'To cancel a Task, stop or abandon its worker, then set --status failed --result cancelled; a later worker-start --retry-of reopens it.'
     ]
   },
+  {
+    path: ['orchestration', 'accept'],
+    summary: "Record the user's acceptance of a finished Dispatch that waits on review or a reply",
+    usage:
+      'orca orchestration accept --dispatch <dispatch_id> [--note <text>] [--undo] [--from <handle>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'note', 'undo', 'from'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Only a completed Dispatch whose worker_done carried --awaiting review or --awaiting reply qualifies; a reply-awaiting one is recorded as answered.',
+      'Records only; the worker is not told or woken. To give the worker more work, use send --to dispatch:<dispatch_id>.',
+      "Works after the Dispatch's 24-hour cleanup too. Accepting again keeps the first record; --undo removes it.",
+      "Any of the owner's agents or bots may accept, except the Dispatch's own worker; Dispatches on a paired server are not supported yet."
+    ]
+  },
   ...ORCHESTRATION_WORKER_COMMAND_SPECS,
   {
     path: ['orchestration', 'dispatch'],

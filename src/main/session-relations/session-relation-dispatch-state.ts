@@ -3,6 +3,7 @@ import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import {
   isSessionRelationAwaiting,
   type SessionRelation,
+  type SessionRelationAcceptance,
   type SessionRelationAwaiting,
   type SessionRelationLiveState,
   type SessionRelationLiveStatus,
@@ -15,11 +16,13 @@ import {
   type SessionRelationChatWorkspace
 } from './session-relation-parent-chat-backfill'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 
 type DbHandle = Pick<OrchestrationDb, 'db'>
 
-type DispatchStateRow = {
+export type DispatchStateRow = {
   id: string
+  run_id: string | null
   status: SessionRelationLiveStatus
   last_failure: string | null
   completed_at: string | null
@@ -53,7 +56,7 @@ function isSettled(status: SessionRelationLiveStatus): status is SessionRelation
 }
 
 /** What a completed dispatch's worker_done declared it still waits on; the Task result carries the report. */
-function awaitingOf(row: DispatchStateRow): SessionRelationAwaiting | undefined {
+export function awaitingOf(row: DispatchStateRow): SessionRelationAwaiting | undefined {
   if (row.status !== 'completed' || !row.task_result) {
     return undefined
   }
@@ -69,13 +72,16 @@ function awaitingOf(row: DispatchStateRow): SessionRelationAwaiting | undefined 
   }
 }
 
-function readDispatchRows(db: DbHandle, ids: readonly string[]): Map<string, DispatchStateRow> {
+export function readDispatchRows(
+  db: DbHandle,
+  ids: readonly string[]
+): Map<string, DispatchStateRow> {
   const rows = new Map<string, DispatchStateRow>()
   for (const chunk of chunks(ids)) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns DispatchStateRow names.
     const found = db.db
       .prepare(
-        `SELECT d.id AS id, d.status AS status, d.last_failure AS last_failure,
+        `SELECT d.id AS id, d.run_id AS run_id, d.status AS status, d.last_failure AS last_failure,
                 d.completed_at AS completed_at, t.result AS task_result,
                 d.assignee_orca_session_id AS assignee_orca_session_id,
                 d.creator_orca_session_id AS creator_orca_session_id,
@@ -175,6 +181,18 @@ export async function backfillSiblingDispatches(
   return added.length > 0 ? store.recordMany(added) : 0
 }
 
+/** Copies acceptances the database holds into relation records that lack them, ahead of the rows' retirement. */
+async function mirrorDispatchAcceptances(db: DbHandle, store: SessionRelationStore): Promise<void> {
+  const missing = (await store.list()).filter((relation) => !relation.acceptance)
+  const accepted = readDispatchAcceptances(
+    db,
+    missing.map((relation) => relation.dispatchId)
+  )
+  for (const [dispatchId, acceptance] of accepted) {
+    await store.setAcceptance(dispatchId, acceptance)
+  }
+}
+
 /** Copies the outcome of finished dispatches into the permanent relation records, ahead of the dispatch rows' retirement. */
 export async function archiveSettledDispatchOutcomes(
   db: DbHandle,
@@ -184,6 +202,11 @@ export async function archiveSettledDispatchOutcomes(
     await backfillSiblingDispatches(db, store)
   } catch (error) {
     console.warn('[session-relations] could not backfill follow-up dispatches:', error)
+  }
+  try {
+    await mirrorDispatchAcceptances(db, store)
+  } catch (error) {
+    console.warn('[session-relations] could not keep dispatch acceptances:', error)
   }
   const pending = (await store.list()).filter((relation) => !relation.finalState)
   if (pending.length === 0) {
@@ -242,6 +265,12 @@ export async function listSessionRelationsWithLiveState(
       const status = rows.get(id)?.status
       return status === 'pending' || status === 'dispatched'
     })
+    let acceptances = new Map<string, SessionRelationAcceptance>()
+    try {
+      acceptances = readDispatchAcceptances(db, ids)
+    } catch (error) {
+      console.warn('[session-relations] could not read dispatch acceptances:', error)
+    }
     let questions = new Map<string, PendingQuestion>()
     try {
       questions = readPendingQuestions(db, openIds)
@@ -250,9 +279,14 @@ export async function listSessionRelationsWithLiveState(
     }
     return {
       relations: relations.map((relation) => {
+        // The database holds the acceptance while the row lives; the record's own copy covers it after.
+        const accepted = acceptances.get(relation.dispatchId) ?? relation.acceptance
+        const withAcceptance: SessionRelation = accepted
+          ? { ...relation, acceptance: accepted }
+          : relation
         const row = rows.get(relation.dispatchId)
         if (!row) {
-          return relation
+          return withAcceptance
         }
         const endedAt = isSettled(row.status) ? parseTime(row.completed_at) : undefined
         const pendingQuestion = questions.get(relation.dispatchId)
@@ -274,7 +308,7 @@ export async function listSessionRelationsWithLiveState(
           ...(awaiting ? { awaiting } : {}),
           ...(coordinator ? { coordinator } : {})
         }
-        return { ...relation, live }
+        return { ...withAcceptance, live }
       })
     }
   } catch (error) {

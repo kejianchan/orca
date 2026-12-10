@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { boardManualActionsFrom } from './use-orchestration-board-manual-actions'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -34,7 +35,7 @@ function renderGraph(setCompleted: (dispatchId: string, completed: boolean) => v
         selectedId={null}
         collapsed={new Set()}
         fitVersion={0}
-        manualActions={{ setCompleted, busy: new Set() }}
+        manualActions={boardManualActionsFrom({ setCompleted })}
         onSelect={() => {}}
         onToggleCollapse={() => {}}
         onExpandAll={() => {}}

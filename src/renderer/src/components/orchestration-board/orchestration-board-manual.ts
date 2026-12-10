@@ -1,28 +1,45 @@
 import type { Translate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import type { SessionRelationAwaiting } from '../../../../shared/session-relations/session-relation-types'
 import {
   boardManualPreviousStatus,
   type BoardManualBlock,
   type BoardManualMark
 } from './orchestration-board-model'
+import type { BoardAcceptance } from './orchestration-board-derive'
 import { boardStatusLabel } from './orchestration-board-status'
 
-/** What the board offers for one dispatch: undo a mark, mark it, a disabled mark with its reason, or nothing. */
+/**
+ * What the board offers for one dispatch: undo an acceptance, undo a mark, accept (a dispatch waiting on review or a
+ * reply), mark (a failed or stopped one), a disabled mark with its reason, or nothing.
+ */
 export type BoardManualOffer =
+  | { kind: 'unaccept'; acceptance: BoardAcceptance }
   | { kind: 'unmark' }
+  | { kind: 'accept'; awaiting: SessionRelationAwaiting }
   | { kind: 'mark' }
   | { kind: 'blocked'; reason: string }
   | { kind: 'none' }
 
-export function boardManualOffer(
-  manual: BoardManualMark | null,
-  block: BoardManualBlock,
-  t: Translate
-): BoardManualOffer {
-  if (manual) {
+/** The facts the offer reads, which a board node and each dispatch in its history both carry. */
+export type BoardOfferFacts = {
+  manual: BoardManualMark | null
+  manualBlock: BoardManualBlock
+  acceptance: BoardAcceptance | null
+  acceptable: SessionRelationAwaiting | null
+}
+
+export function boardManualOffer(facts: BoardOfferFacts, t: Translate): BoardManualOffer {
+  if (facts.acceptance) {
+    return { kind: 'unaccept', acceptance: facts.acceptance }
+  }
+  if (facts.manual) {
     return { kind: 'unmark' }
   }
-  switch (block) {
+  if (facts.acceptable) {
+    return { kind: 'accept', awaiting: facts.acceptable }
+  }
+  switch (facts.manualBlock) {
     case null:
       return { kind: 'mark' }
     case 'pending':
@@ -50,9 +67,60 @@ export function boardManualOffer(
         )
       }
     case 'completed':
+    case 'awaiting':
     case 'unknown':
       return { kind: 'none' }
   }
+}
+
+/** The button label for an offer that has one. */
+export function boardOfferLabel(
+  offer: Exclude<BoardManualOffer, { kind: 'none' }>,
+  t: Translate
+): string {
+  switch (offer.kind) {
+    case 'unaccept':
+      return offer.acceptance.kind === 'accepted'
+        ? t('orchestrationBoard.accept.undo', 'Undo acceptance')
+        : t('orchestrationBoard.accept.undoAnswered', 'Undo answered')
+    case 'unmark':
+      return t('orchestrationBoard.manual.unmark', 'Undo manual mark')
+    case 'accept':
+      return offer.awaiting === 'review'
+        ? t('orchestrationBoard.accept.accept', 'Accept')
+        : t('orchestrationBoard.accept.answered', 'Mark as answered')
+    case 'mark':
+    case 'blocked':
+      return t('orchestrationBoard.manual.mark', 'Mark as completed')
+  }
+}
+
+/** The tag beside an accepted dispatch's status: "Accepted · <time>" or "Answered · <time>". */
+export function boardAcceptanceTagLabel(acceptance: BoardAcceptance, t: Translate): string {
+  const time = formatBoardMarkedAt(acceptance.at)
+  return acceptance.kind === 'accepted'
+    ? t('orchestrationBoard.accept.tag', 'Accepted · {{time}}', { time })
+    : t('orchestrationBoard.accept.tagAnswered', 'Answered · {{time}}', { time })
+}
+
+/** Who recorded the acceptance and what the dispatch showed before: for the tag's tooltip and the timeline. */
+export function boardAcceptanceText(acceptance: BoardAcceptance, t: Translate): string {
+  const previous = boardStatusLabel(acceptance.awaiting === 'review' ? 'review' : 'waiting', t)
+  const by =
+    acceptance.by === 'board' ? t('orchestrationBoard.accept.byBoard', 'this board') : acceptance.by
+  const base =
+    acceptance.kind === 'accepted'
+      ? t(
+          'orchestrationBoard.accept.acceptedText',
+          'Accepted by {{by}} on {{time}} (was: {{previous}})',
+          { by, time: formatBoardMarkedAt(acceptance.at), previous }
+        )
+      : t(
+          'orchestrationBoard.accept.answeredText',
+          'Answered by {{by}} on {{time}} (was: {{previous}})',
+          { by, time: formatBoardMarkedAt(acceptance.at), previous }
+        )
+  return acceptance.note ? `${base} · ${acceptance.note}` : base
 }
 
 export function formatBoardMarkedAt(markedAt: number): string {

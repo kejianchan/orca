@@ -1,7 +1,7 @@
 import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
 import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { MessageRow, QuestionRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -29,7 +29,11 @@ import {
   completionReportDispatchId,
   reportFollowUpAction
 } from '../../../../orchestration/workers/reports/report-follow-up-action'
-import { formatFinishedReportReplyRefusal } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import {
+  formatClosedQuestionReplyRefusal,
+  formatFinishedReportReplyRefusal
+} from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { unacceptedAwaiting } from '../../../../../session-relations/session-relation-accept'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
@@ -68,6 +72,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.getOrchestrationDb()
     const { original } = access
+    if (access.kind === 'helper' || access.kind === 'run') {
+      refuseClosedQuestion(db, access.question)
+    }
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.answerQuestion({
@@ -166,10 +173,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const reportDispatchId = completionReportDispatchId(db, original)
     const followUp = reportDispatchId ? reportFollowUpAction(db, reportDispatchId) : undefined
     if (reportDispatchId && followUp) {
+      const awaiting = unacceptedAwaiting(db, reportDispatchId)
       throw new OrchestrationError(
         'dispatch_inactive',
-        formatFinishedReportReplyRefusal(reportDispatchId, followUp),
-        { effectsApplied: false, followUp }
+        formatFinishedReportReplyRefusal(reportDispatchId, followUp, awaiting),
+        { effectsApplied: false, followUp, ...(awaiting ? { awaiting } : {}) }
       )
     }
     const recipient = resolveCheckedReplyRecipient(runtime, db, original, {
@@ -226,6 +234,29 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     )
   }
 })
+
+/**
+ * A question its worker asked before the Dispatch finished was closed with it, so an answer would reach nobody. Says
+ * what to do instead: give the worker more work, or record the user's acceptance when the report waits on it.
+ */
+function refuseClosedQuestion(db: OrchestrationDb, question: QuestionRow): void {
+  if (question.status !== 'closed') {
+    return
+  }
+  const dispatchId = question.dispatch_id
+  const followUp = reportFollowUpAction(db, dispatchId)
+  const awaiting = unacceptedAwaiting(db, dispatchId)
+  throw new OrchestrationError(
+    'dispatch_inactive',
+    formatClosedQuestionReplyRefusal(question.message_id, dispatchId, followUp, awaiting),
+    {
+      effectsApplied: false,
+      dispatchId,
+      ...(followUp ? { followUp } : {}),
+      ...(awaiting ? { awaiting } : {})
+    }
+  )
+}
 
 // The answer turn awaited: a bare sender may have taken another Orca's Task meanwhile, wherever it routed.
 function refuseNewlyLegacyAttachedSender(

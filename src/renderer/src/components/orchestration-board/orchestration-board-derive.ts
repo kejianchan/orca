@@ -1,11 +1,15 @@
 import type { SessionRelationItemRef } from '../../../../shared/session-relations/session-relation-board-facts'
 import type {
+  SessionRelationAcceptance,
   SessionRelationAwaiting,
   SessionRelationManualBlock,
   SessionRelationManualPrevious,
   SessionRelationView
 } from '../../../../shared/session-relations/session-relation-types'
-import { sessionRelationManualEligibility } from '../../../../shared/session-relations/session-relation-manual-state'
+import {
+  sessionRelationAcceptEligibility,
+  sessionRelationManualEligibility
+} from '../../../../shared/session-relations/session-relation-manual-state'
 import type { BoardStatus } from './orchestration-board-model'
 import { boardStopReason } from './orchestration-board-stop-reason'
 
@@ -37,8 +41,12 @@ export type BoardItemClosure = {
  * here too when it exists.
  */
 export type BoardDispatchHandled =
+  | { kind: 'accepted'; acceptance: BoardAcceptance }
   | { kind: 'manual'; mark: BoardManualMark }
   | { kind: 'item'; closure: BoardItemClosure }
+
+/** The user's formal acceptance (or answer) of a dispatch that waited on them; see `orchestration accept`. */
+export type BoardAcceptance = SessionRelationAcceptance
 
 /** How one dispatch reads on the board. */
 export type DerivedStatus = {
@@ -50,6 +58,8 @@ export type DerivedStatus = {
   manual: BoardManualMark | null
   /** Set when closed linked items, not a manual mark, made the dispatch read completed. */
   itemClosure: BoardItemClosure | null
+  /** Set when the user formally accepted the dispatch; it then reads completed whatever else applies. */
+  acceptance: BoardAcceptance | null
 }
 
 function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardStatus {
@@ -57,11 +67,14 @@ function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardSt
 }
 
 /**
- * Whether something already handled the dispatch for the person, in priority order: a manual mark from the board (any
- * settled state), then closed linked items (only a dispatch that finished waiting on review or a reply). Null when the
+ * Whether something already handled the dispatch for the person, in priority order: the user's formal acceptance, a
+ * manual mark from the board (any settled state), then closed linked items (only a dispatch that finished waiting on review or a reply). Null when the
  * dispatch reads as its real state.
  */
 export function boardDispatchHandled(relation: SessionRelationView): BoardDispatchHandled | null {
+  if (relation.acceptance) {
+    return { kind: 'accepted', acceptance: relation.acceptance }
+  }
   const mark = relation.manualState
   if (mark) {
     return { kind: 'manual', mark: { markedAt: mark.markedAt, previous: mark.previous } }
@@ -123,7 +136,8 @@ export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus 
     status: 'completed',
     pendingQuestion: null,
     manual: handled.kind === 'manual' ? handled.mark : null,
-    itemClosure: handled.kind === 'item' ? handled.closure : null
+    itemClosure: handled.kind === 'item' ? handled.closure : null,
+    acceptance: handled.kind === 'accepted' ? handled.acceptance : null
   }
 }
 
@@ -142,8 +156,38 @@ export function boardManualPreviousStatus(previous: SessionRelationManualPreviou
 }
 
 /**
+ * What the dispatch waits on when the board may offer Accept for it: a completed dispatch whose report waits on review
+ * or a reply and that nobody accepted yet. Offered even when closed items already show it completed, since only an
+ * acceptance records the user's decision.
+ */
+export function boardAcceptable(relation: SessionRelationView): SessionRelationAwaiting | null {
+  if (relation.acceptance) {
+    return null
+  }
+  const eligibility = sessionRelationAcceptEligibility(relation)
+  return eligibility.ok ? eligibility.awaiting : null
+}
+
+/** A dispatch's acceptance and whether Accept is offered for it, as a board node and each history row carry them. */
+export type BoardAcceptFacts = {
+  acceptance: BoardAcceptance | null
+  /** What the dispatch waits on when Accept is offered for it; null when it is not, and for a root. */
+  acceptable: SessionRelationAwaiting | null
+}
+
+export function boardAcceptFacts(
+  relation: SessionRelationView | undefined,
+  derived: Pick<DerivedStatus, 'acceptance'> | null
+): BoardAcceptFacts {
+  return {
+    acceptance: derived?.acceptance ?? null,
+    acceptable: relation ? boardAcceptable(relation) : null
+  }
+}
+
+/**
  * Whether "mark as completed" applies to the dispatch, judged by its real state; a dispatch closed items already show
- * as completed has nothing left to mark.
+ * as completed has nothing left to mark, and one waiting on the user (`awaiting`) is closed by Accept instead.
  */
 export function boardManualBlock(relation: SessionRelationView): BoardManualBlock {
   const handled = boardDispatchHandled(relation)
@@ -207,6 +251,7 @@ function base(status: BoardStatus, pendingQuestion: string | null): DerivedStatu
     pendingQuestion,
     endedAt: null,
     manual: null,
-    itemClosure: null
+    itemClosure: null,
+    acceptance: null
   }
 }

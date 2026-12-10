@@ -140,15 +140,16 @@ describe('deriveBoardStatus', () => {
 })
 
 describe('boardManualBlock', () => {
-  it('allows only dispatches that can no longer change, and hides it for a plain completion', () => {
+  it('allows only failed, stopped or archived dispatches, and hides it for a plain completion', () => {
     expect(boardManualBlock(rel('a', 'b', { live: { status: 'failed' } }))).toBeNull()
     expect(boardManualBlock(rel('a', 'b', { live: { status: 'circuit_broken' } }))).toBeNull()
+    // A report waiting on the user is closed by Accept, not by a manual mark.
     expect(
       boardManualBlock(rel('a', 'b', { live: { status: 'completed', awaiting: 'review' } }))
-    ).toBeNull()
+    ).toBe('awaiting')
     expect(
       boardManualBlock(rel('a', 'b', { live: { status: 'completed', awaiting: 'reply' } }))
-    ).toBeNull()
+    ).toBe('awaiting')
     expect(boardManualBlock(rel('a', 'b'))).toBeNull()
     expect(boardManualBlock(rel('a', 'b', { live: { status: 'pending' } }))).toBe('pending')
     expect(boardManualBlock(rel('a', 'b', { live: { status: 'dispatched' } }))).toBe('running')

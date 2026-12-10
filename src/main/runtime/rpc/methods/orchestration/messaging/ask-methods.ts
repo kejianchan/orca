@@ -199,7 +199,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         runtime,
         questionId,
         readQuestion: () => db.getQuestion(questionId),
-        closedMessage: `Question ${questionId} closed because its Dispatch is inactive.`,
+        closedMessage: `Question ${questionId} was closed because Dispatch ${question.dispatch_id} settled before anyone answered it; the coordinator can no longer reply to it. If you still need the answer, say so in your worker_done body and add --awaiting reply.`,
         timeoutMs,
         signal,
         recordMutationReceipt,

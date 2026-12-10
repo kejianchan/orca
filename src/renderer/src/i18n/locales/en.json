@@ -33615,8 +33615,29 @@
         "unmarked": "Manual mark removed",
         "notSettled": "This dispatch is still open, so it cannot be marked as completed.",
         "alreadyCompleted": "This dispatch has already completed.",
+        "awaiting": "This dispatch waits on review or a reply; accept it instead of marking it.",
         "unknown": "This dispatch record could not be found.",
         "failed": "Could not save the change."
+      }
+    },
+    "accept": {
+      "accept": "Accept",
+      "answered": "Mark as answered",
+      "undo": "Undo acceptance",
+      "undoAnswered": "Undo answered",
+      "tag": "Accepted · {{time}}",
+      "tagAnswered": "Answered · {{time}}",
+      "byBoard": "this board",
+      "acceptedText": "Accepted by {{by}} on {{time}} (was: {{previous}})",
+      "answeredText": "Answered by {{by}} on {{time}} (was: {{previous}})",
+      "note": "Records the user's decision on this dispatch. The worker is not notified or woken; to give it more work, have the main session send it a follow-up.",
+      "toast": {
+        "accepted": "Accepted",
+        "answered": "Marked as answered",
+        "undone": "Acceptance removed",
+        "notSettled": "This dispatch is still open, so there is nothing to accept yet.",
+        "notAwaiting": "This dispatch does not wait on review or a reply, so it cannot be accepted.",
+        "remote": "This dispatch runs on a paired server; accepting it is not supported yet."
       }
     },
     "itemClosure": {

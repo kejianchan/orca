@@ -31679,8 +31679,29 @@
         "unmarked": "已撤销手动标记",
         "notSettled": "该派发仍未结束，不能标记为已完成。",
         "alreadyCompleted": "该派发已经完成。",
+        "awaiting": "该派发在等待验收或回复，请使用「验收」而不是手动标记。",
         "unknown": "找不到该派发记录。",
         "failed": "保存失败。"
+      }
+    },
+    "accept": {
+      "accept": "验收",
+      "answered": "标记为已答复",
+      "undo": "撤销验收",
+      "undoAnswered": "撤销已答复",
+      "tag": "已验收 · {{time}}",
+      "tagAnswered": "已答复 · {{time}}",
+      "byBoard": "看板",
+      "acceptedText": "由 {{by}} 于 {{time}} 验收（原状态：{{previous}}）",
+      "answeredText": "由 {{by}} 于 {{time}} 记为已答复（原状态：{{previous}}）",
+      "note": "记录用户对此派发的决定。不会通知或唤醒 worker；如需让它继续工作，请让主会话发送 follow-up。",
+      "toast": {
+        "accepted": "已验收",
+        "answered": "已标记为已答复",
+        "undone": "已撤销验收",
+        "notSettled": "该派发仍未结束，暂无可验收的内容。",
+        "notAwaiting": "该派发没有在等待验收或回复，无法验收。",
+        "remote": "该派发运行在配对的服务器上，暂不支持验收。"
       }
     },
     "itemClosure": {

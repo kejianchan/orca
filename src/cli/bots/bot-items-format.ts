@@ -6,6 +6,7 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
+import { orchestrationCliName } from '../orchestration/agent-view'
 import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
@@ -23,6 +24,8 @@ export type BotItemWriteView = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  unacceptedDispatches?: { dispatchId: string; awaiting: 'review' | 'reply' }[]
+  next?: string
 }
 
 export type BotItemListView = {
@@ -76,6 +79,11 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   ]
   if (view.advice) {
     lines.push(view.advice.tip)
+  }
+  for (const entry of view.unacceptedDispatches ?? []) {
+    lines.push(
+      `Linked dispatch ${entry.dispatchId} still waits on the user's ${entry.awaiting}; closing the item did not accept it. Once the user has accepted it: ${orchestrationCliName()} orchestration accept --dispatch ${entry.dispatchId}`
+    )
   }
   return lines.join('\n')
 }

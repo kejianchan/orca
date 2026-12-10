@@ -46,6 +46,30 @@ export type SessionRelationManualState = {
   previous: SessionRelationManualPrevious
 }
 
+/** `accepted` closes a dispatch that waited on review, `answered` one that waited on a reply. */
+export type SessionRelationAcceptanceKind = 'accepted' | 'answered'
+
+export function acceptanceKindFor(
+  awaiting: SessionRelationAwaiting
+): SessionRelationAcceptanceKind {
+  return awaiting === 'review' ? 'accepted' : 'answered'
+}
+
+/**
+ * The user's formal acceptance of a finished dispatch that waited on them, recorded with `orchestration accept` or the
+ * board's Accept button. The orchestration database holds it while the dispatch row exists; this copy outlives the row.
+ */
+export type SessionRelationAcceptance = {
+  kind: SessionRelationAcceptanceKind
+  /** What the dispatch waited on when it was accepted. */
+  awaiting: SessionRelationAwaiting
+  at: number
+  /** Who recorded it: `board`, `bot:<name>`, or the calling agent's address. */
+  by: string
+  note?: string
+  source: 'cli' | 'board'
+}
+
 /**
  * One dispatch from a coordinator conversation to a worker conversation; kept for good, unlike the dispatch row.
  * The same pair has one record per dispatch, so follow-ups to the same worker are each kept.
@@ -66,6 +90,8 @@ export type SessionRelation = {
   finalState?: SessionRelationFinalState
   /** A person's override from the Orchestration Board; it changes only what the board shows, never the dispatch. */
   manualState?: SessionRelationManualState
+  /** The user's formal acceptance of a dispatch that waited on review or a reply. */
+  acceptance?: SessionRelationAcceptance
 }
 
 export type SessionRelationLiveStatus = 'pending' | 'dispatched' | SessionRelationSettledStatus
@@ -93,14 +119,44 @@ export type SessionRelationsResult = { relations: SessionRelationView[] }
 
 export type SessionRelationManualStateArgs = { dispatchId: string; completed: boolean }
 
-/** Why a dispatch cannot be marked completed: it can still change, or it is completed already. */
+/**
+ * Why a dispatch cannot be marked completed: it can still change, it is completed already, or (`awaiting`) it finished
+ * waiting on the user, which only a formal acceptance closes.
+ */
 export type SessionRelationManualBlock =
   | 'pending'
   | 'running'
   | 'question'
   | 'completed'
+  | 'awaiting'
   | 'unknown'
 
 export type SessionRelationManualStateResult =
   | { ok: true }
   | { ok: false; reason: SessionRelationManualBlock }
+
+export type SessionRelationAcceptArgs = { dispatchId: string; accepted: boolean; note?: string }
+
+/**
+ * Why a dispatch cannot be accepted: it is still open, it ended without waiting on the user (`not_awaiting`), it
+ * failed or stopped, it runs on a paired server (`remote`), or no record of it exists.
+ */
+export type SessionRelationAcceptBlock =
+  | 'pending'
+  | 'running'
+  | 'question'
+  | 'not_awaiting'
+  | 'failed'
+  | 'remote'
+  | 'unknown'
+
+export type SessionRelationAcceptResult =
+  | {
+      ok: true
+      dispatchId: string
+      /** Present after an accept; absent after an undo. */
+      acceptance?: SessionRelationAcceptance
+      /** True when nothing changed: accepted already, or nothing to undo. */
+      duplicate: boolean
+    }
+  | { ok: false; reason: SessionRelationAcceptBlock }

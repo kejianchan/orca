@@ -16,8 +16,10 @@ import {
   type BoardCoordinatorChat
 } from './orchestration-board-coordinator-chat'
 import {
+  boardAcceptFacts,
   boardManualBlock,
   deriveBoardStatus,
+  type BoardAcceptFacts,
   type BoardItemClosure,
   type BoardManualBlock,
   type BoardManualMark
@@ -85,7 +87,7 @@ export type BoardDispatch = {
   manual: BoardManualMark | null
   itemClosure: BoardItemClosure | null
   manualBlock: BoardManualBlock
-}
+} & BoardAcceptFacts
 
 export type BoardNode = {
   /** The provider's session id, the key relation records use. */
@@ -117,7 +119,7 @@ export type BoardNode = {
   /** The Orca chat this conversation dispatched from, when it was a chat; null for a terminal CLI or a worker-only node. */
   coordinatorChat: BoardCoordinatorChat | null
   children: BoardNode[]
-}
+} & BoardAcceptFacts
 
 export type BoardRootGroup = 'recent' | 'older'
 
@@ -272,7 +274,8 @@ export function buildOrchestrationBoard(
         endedAt: state.endedAt,
         manual: state.manual,
         itemClosure: state.itemClosure,
-        manualBlock: boardManualBlock(entry)
+        manualBlock: boardManualBlock(entry),
+        ...boardAcceptFacts(entry, state)
       }
     })
     return {
@@ -290,6 +293,7 @@ export function buildOrchestrationBoard(
       manual: derived?.manual ?? null,
       itemClosure: derived?.itemClosure ?? null,
       manualBlock: relation ? boardManualBlock(relation) : null,
+      ...boardAcceptFacts(relation, derived),
       dispatches,
       latest: relation ?? null,
       coordinatorChat: coordinatorChats.get(session.sessionId) ?? null,

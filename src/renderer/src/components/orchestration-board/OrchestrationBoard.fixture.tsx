@@ -1,3 +1,4 @@
+import { boardManualActionsFrom } from './use-orchestration-board-manual-actions'
 import React, { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -93,7 +94,7 @@ const RELATIONS: SessionRelationView[] = [
 ]
 
 const ACTIONS = { openSession: () => {}, openDirectory: () => {}, copyResumeCommand: () => {} }
-const MANUAL_ACTIONS = { setCompleted: () => {}, busy: new Set<string>() }
+const MANUAL_ACTIONS = boardManualActionsFrom({})
 
 function BoardFrame({
   initialRoot,

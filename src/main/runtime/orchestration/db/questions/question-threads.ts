@@ -120,7 +120,7 @@ export function answerQuestion(
     if (question.status === 'closed') {
       throw new OrchestrationError(
         'dispatch_inactive',
-        `Question ${params.messageId} is closed because its Dispatch is inactive.`
+        `Question ${params.messageId} was closed when Dispatch ${question.dispatch_id} finished, so a reply would never reach its worker; nothing was sent. To give the worker more work: orca orchestration send --to dispatch:${question.dispatch_id} --subject '...' --body '...'. If its report waits on the user, record their acceptance with: orca orchestration accept --dispatch ${question.dispatch_id}.`
       )
     }
     this.markAsRead([question.message_id], { kind: 'reply' })
