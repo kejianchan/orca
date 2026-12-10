@@ -135,7 +135,9 @@ export function sanitizeWorkspaceCleanupDismissals(
 
 export function sanitizeHydratedActiveView(
   value: PersistedUIState['activeView'],
-  webClient = isWebClientLocation()
+  webClient = isWebClientLocation(),
+  // False only when settings are loaded and the experiment is off; unknown settings are judged later by the shell.
+  orchestrationBoardEnabled = true
 ): TopLevelView {
   // Why: older data (pre-activeView) or a view a different build doesn't have falls back to terminal rather than rendering nothing.
   if (!isTopLevelView(value)) {
@@ -143,6 +145,10 @@ export function sanitizeHydratedActiveView(
   }
   // Why: a paired web client reads the desktop's last view, but plugins run only in the desktop app.
   if (value === 'plugins' && webClient) {
+    return 'terminal'
+  }
+  // Why: the board is an experiment; a profile that turned it off must not restore onto it.
+  if (value === 'orchestrationBoard' && !orchestrationBoardEnabled) {
     return 'terminal'
   }
   return value

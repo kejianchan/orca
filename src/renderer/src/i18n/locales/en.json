@@ -33465,30 +33465,108 @@
   },
   "sessionManager": {
     "settings": {
-      "title": "Orchestration View Enhancements",
-      "description": "Show a session relationship tree in Agent Session History",
-      "body": "Adds a List / Relation tree switch to the Agent Session History sidebar. The tree groups each coordinator session with the worker sessions it dispatched through Orca orchestration. Only dispatches made after this is on are recorded.",
+      "title": "Orchestration Board",
+      "description": "Open a full-screen board of orchestrated sessions",
+      "body": "Adds an Orchestration Board page, opened from the sidebar, the app rail or Agent Session History. It shows each coordinator session with the worker sessions it dispatched through Orca orchestration as a relationship graph. Only dispatches made after this is on are recorded.",
       "keywords": {
         "experimental": "experimental",
         "session": "session",
         "sessions": "sessions",
-        "manager": "manager",
-        "tree": "tree",
+        "board": "board",
+        "orchestration": "orchestration",
+        "graph": "graph",
         "relationship": "relationship",
         "history": "history"
       }
     }
   },
-  "relationTree": {
-    "list": "List",
-    "tree": "Relation tree",
-    "viewAriaLabel": "Session History view",
-    "childOf": "Child of {{name}}",
-    "collapse": "Collapse child sessions",
-    "expand": "Expand child sessions",
+  "orchestrationBoard": {
+    "title": "Orchestration Board",
+    "open": "Open Orchestration Board",
+    "refresh": "Refresh",
+    "close": "Close Orchestration Board",
+    "closeTooltip": "Close · Esc",
+    "rootLabel": "Main session",
+    "openBlocked": "No workspace is available to open this session in.",
+    "loading": "Loading orchestration records…",
+    "search": {
+      "placeholder": "Search title, branch or directory…",
+      "label": "Search orchestrated sessions",
+      "clear": "Clear search"
+    },
+    "filter": {
+      "label": "Filter by status"
+    },
+    "status": {
+      "pending": "Pending",
+      "running": "In progress",
+      "waiting": "Waiting for reply",
+      "completed": "Completed",
+      "failed": "Failed",
+      "archived": "Archived"
+    },
+    "roots": {
+      "heading": "Orchestrations",
+      "recent": "Last 24 hours",
+      "older": "Earlier · records only",
+      "children": "{{count}} sub-sessions",
+      "attention": "{{count}} need attention"
+    },
+    "node": {
+      "notInHistory": "Not in Session History",
+      "tokensShort": "tok",
+      "collapse": "Collapse sub-sessions",
+      "expand": "Expand {{count}} sub-sessions"
+    },
+    "summary": {
+      "children": "Sub-sessions",
+      "active": "In progress",
+      "waiting": "Waiting",
+      "failed": "Failed",
+      "tokens": "Total tokens"
+    },
+    "tools": {
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit to canvas",
+      "expandAll": "Expand all"
+    },
+    "notice": {
+      "older": "Live dispatch data for this orchestration has been cleaned up. Showing the permanent relation records and session history only."
+    },
     "empty": {
-      "noRecords": "No orchestration records yet: sessions dispatched through Orca orchestration appear here",
-      "noMatch": "No matching orchestrated sessions"
+      "title": "No orchestration records yet",
+      "body": "Sessions that a main session dispatches through Orca orchestration appear here. Only dispatches made after this experiment was turned on are recorded."
+    },
+    "drawer": {
+      "close": "Close details",
+      "question": "Question waiting for a reply",
+      "failure": "Failure reason",
+      "circuitBroken": "The circuit breaker tripped after repeated failures.",
+      "noReason": "No failure reason was recorded.",
+      "workspace": "Workspace",
+      "branch": "Branch",
+      "directory": "Directory",
+      "dispatchId": "Dispatch ID",
+      "parent": "Parent session",
+      "usage": "Usage and time",
+      "messages": "Messages",
+      "tokens": "Tokens",
+      "started": "Started",
+      "lastActivity": "Last activity",
+      "duration": "Duration",
+      "timeline": {
+        "heading": "Timeline",
+        "dispatched": "Dispatched by {{parent}}",
+        "question": "Worker asked a question",
+        "completed": "Finished",
+        "failed": "Failed"
+      },
+      "children": "Sub-sessions ({{count}})",
+      "openSession": "Open session",
+      "openDirectory": "Open branch directory",
+      "copyResume": "Copy resume command",
+      "unavailable": "This session is no longer in Session History, so session actions are unavailable."
     }
   }
 }

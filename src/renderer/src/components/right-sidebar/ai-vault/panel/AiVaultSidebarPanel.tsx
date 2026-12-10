@@ -20,6 +20,8 @@ export default function AiVaultSidebarPanel({
       onFocusSearchHandled()
     }
   }, [focusSearch, onFocusSearchHandled])
-  const relationTreeAvailable = useAppStore((s) => s.settings?.experimentalSessionManager === true)
-  return <AiVaultPanel ref={panelRef} relationTreeAvailable={relationTreeAvailable} />
+  const openBoard = useAppStore((s) =>
+    s.settings?.experimentalSessionManager === true ? s.openOrchestrationBoardPage : undefined
+  )
+  return <AiVaultPanel ref={panelRef} onOpenOrchestrationBoard={openBoard} />
 }

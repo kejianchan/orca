@@ -163,10 +163,10 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ]
       },
       sessionManager: {
-        title: translate('sessionManager.settings.title', 'Orchestration View Enhancements'),
+        title: translate('sessionManager.settings.title', 'Orchestration Board'),
         description: translate(
           'sessionManager.settings.description',
-          'Show a session relationship tree in Agent Session History'
+          'Open a full-screen board of orchestrated sessions'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -175,8 +175,12 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ),
           ...translateSearchKeyword('sessionManager.settings.keywords.session', 'session'),
           ...translateSearchKeyword('sessionManager.settings.keywords.sessions', 'sessions'),
-          ...translateSearchKeyword('sessionManager.settings.keywords.manager', 'manager'),
-          ...translateSearchKeyword('sessionManager.settings.keywords.tree', 'tree'),
+          ...translateSearchKeyword('sessionManager.settings.keywords.board', 'board'),
+          ...translateSearchKeyword(
+            'sessionManager.settings.keywords.orchestration',
+            'orchestration'
+          ),
+          ...translateSearchKeyword('sessionManager.settings.keywords.graph', 'graph'),
           ...translateSearchKeyword(
             'sessionManager.settings.keywords.relationship',
             'relationship'

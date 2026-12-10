@@ -112,7 +112,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting & {
-    /** Experimental: Orchestration View Enhancements — Agent Session History in the right sidebar offers a relation tree of coordinator→worker sessions from permanent dispatch records; off shows no switch and reads no records. */
+    /** Experimental: Orchestration Board — a full-screen graph of coordinator→worker sessions from permanent dispatch records, opened from the sidebar, app rail and Agent Session History; off shows no entry point and reads no records. */
     experimentalSessionManager?: boolean
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean

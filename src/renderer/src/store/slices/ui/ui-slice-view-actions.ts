@@ -100,6 +100,18 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         activeView: state.previousViewBeforeSkills,
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'skills')
       })),
+    openOrchestrationBoardPage: () =>
+      set((state) => ({
+        activeView: 'orchestrationBoard',
+        previousViewBeforeOrchestrationBoard:
+          state.activeView === 'orchestrationBoard'
+            ? state.previousViewBeforeOrchestrationBoard
+            : state.activeView
+      })),
+    closeOrchestrationBoardPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeOrchestrationBoard
+      })),
     botTemplateSelected: null,
     selectBotTemplate: (templateId) => set({ botTemplateSelected: templateId }),
     openSkillShare: (shareId) => {

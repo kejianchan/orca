@@ -26,6 +26,10 @@ import {
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
+import {
+  OrchestrationBoardRailButton,
+  selectOrchestrationBoardRail
+} from './OrchestrationBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
@@ -36,6 +40,7 @@ import {
   isAppRailItemId,
   type AppRailItemId
 } from './AppRailButton'
+import { railActiveItem } from './app-rail-active-item'
 import { AppRailMoreMenu, useAppRailSlotCapacity } from './AppRailMoreMenu'
 import { AppRailCustomizeMenu, type AppRailCustomizeRow } from './AppRailCustomizeMenu'
 import { AppRailAccountMenu } from './AppRailAccountMenu'
@@ -67,6 +72,8 @@ export function AppRail({
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
+  const boardRail = useAppStore(selectOrchestrationBoardRail)
+  const orchestrationBoardShown = boardRail !== 'hidden'
   const workspaceBoardAvailable = useAppStore((s) => isWorkspaceBoardAvailable(s.settings))
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
@@ -129,8 +136,12 @@ export function AppRail({
   const revealCurrentShown = workspacesActive && listVisible
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
-  const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+  const fixedExtraSlots = [
+    activityInbox,
+    orchestrationBoardShown,
+    revealCurrentShown,
+    workspaceBoardShown
+  ].filter(Boolean).length
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -142,6 +153,7 @@ export function AppRail({
   const renderedItems: AppRailItemId[] = [
     'workspaces',
     ...(activityInbox ? (['activity'] as const) : []),
+    ...(orchestrationBoardShown ? (['orchestrationBoard'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
@@ -150,17 +162,14 @@ export function AppRail({
   ]
   const shownCurrentDestination =
     currentDestination && shownDestinations.includes(currentDestination) ? currentDestination : null
-  const activeItem: AppRailItemId | null = workspacesActive
-    ? 'workspaces'
-    : activityActive
-      ? 'activity'
-      : shownCurrentDestination
-        ? railDestinations.includes(shownCurrentDestination)
-          ? shownCurrentDestination
-          : 'more'
-        : settingsActive
-          ? 'account'
-          : null
+  const activeItem = railActiveItem({
+    workspacesActive,
+    activityActive,
+    orchestrationBoardActive: boardRail === 'active',
+    settingsActive,
+    currentDestination: shownCurrentDestination,
+    railDestinations
+  })
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
     lastFocusedItem && renderedItems.includes(lastFocusedItem)
@@ -375,6 +384,9 @@ export function AppRail({
               tabStop={tabStopItem === 'activity'}
               onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
             />
+          ) : null}
+          {orchestrationBoardShown ? (
+            <OrchestrationBoardRailButton tabStop={tabStopItem === 'orchestrationBoard'} />
           ) : null}
           {railDestinations.map((id) => (
             <RailItem key={id} tooltip={destinationLabel(id)}>
