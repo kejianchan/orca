@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionRelation } from '../../../../../../shared/session-relations/session-relation-types'
-import {
-  buildRelationForest,
-  flattenRelationForest,
-  countRelationForest,
-  relationTreeEmptyState,
-  type RelationTreeNode
-} from './session-relation-tree'
+import type { SessionRelation } from '../../../../shared/session-relations/session-relation-types'
+import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'
 
 type S = { id: string; sessionId: string; title: string }
 const s = (id: string): S => ({ id: `row-${id}`, sessionId: id, title: `T${id}` })
@@ -40,7 +34,6 @@ describe('buildRelationForest', () => {
     })
     expect(shape(forest)).toEqual(['c'])
     expect(forest[0].missingParent).toEqual({ end: rel('p', 'c').parent, title: null })
-    expect(flattenRelationForest(forest, new Set(), false).info.get('row-c')?.parentLabel).toBe('p')
   })
 
   it('keeps a parent whose children were all filtered out', () => {
@@ -68,43 +61,5 @@ describe('buildRelationForest', () => {
     expect(shape(buildRelationForest(match, all, relations, { includeAncestors: false }))).toEqual([
       'c'
     ])
-  })
-})
-
-describe('relationTreeEmptyState', () => {
-  it('tells no records from no match, and stays quiet with rows or no history', () => {
-    const state = (relationCount: number, rowCount: number, historyCount: number) =>
-      relationTreeEmptyState({ relationCount, rowCount, historyCount })
-    expect(state(0, 0, 5)).toBe('no-records')
-    expect(state(2, 0, 5)).toBe('no-match')
-    expect(state(2, 1, 5)).toBeNull()
-    expect(state(0, 0, 0)).toBeNull()
-  })
-})
-
-describe('flattenRelationForest', () => {
-  it('hides a collapsed subtree unless everything is expanded', () => {
-    const rows = ['a', 'b'].map(s)
-    const forest = buildRelationForest(rows, rows, [rel('a', 'b')], { includeAncestors: false })
-    expect(flattenRelationForest(forest, new Set(['row-a']), false).sessions).toHaveLength(1)
-    expect(flattenRelationForest(forest, new Set(['row-a']), true).sessions).toHaveLength(2)
-  })
-})
-
-describe('countRelationForest', () => {
-  it('counts every session in the tree, ancestors pulled in by a match included, collapsed or not', () => {
-    const all = ['a', 'b', 'c', 'x'].map(s)
-    const relations = [rel('a', 'b'), rel('b', 'c')]
-    expect(
-      countRelationForest(buildRelationForest(all, all, relations, { includeAncestors: false }))
-    ).toBe(3)
-    expect(
-      countRelationForest(buildRelationForest([s('c')], all, relations, { includeAncestors: true }))
-    ).toBe(3)
-    expect(
-      countRelationForest(
-        buildRelationForest([s('c')], all, relations, { includeAncestors: false })
-      )
-    ).toBe(1)
   })
 })

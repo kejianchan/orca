@@ -1,6 +1,6 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { KeyboardEvent, ReactNode, Ref } from 'react'
-import { LoaderCircle, RefreshCw, Search, X } from 'lucide-react'
+import { LoaderCircle, Network, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -30,8 +30,8 @@ type AiVaultPanelHeaderProps = {
   adjustmentCount: number
   searchInputRef?: Ref<HTMLInputElement>
   headerAction?: ReactNode
-  /** The List / Relation tree switch; absent where the view is list only. */
-  viewToggle?: ReactNode
+  /** Opens the Orchestration Board; absent where the experiment is off or the host is a dialog. */
+  onOpenOrchestrationBoard?: () => void
   /** Sees search keys first; a handled key is default-prevented. */
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   onQueryChange: (query: string) => void
@@ -64,7 +64,7 @@ export function AiVaultPanelHeader({
   adjustmentCount,
   searchInputRef,
   headerAction,
-  viewToggle,
+  onOpenOrchestrationBoard,
   onSearchKeyDown,
   onQueryChange,
   onScopeChange,
@@ -155,7 +155,18 @@ export function AiVaultPanelHeader({
         />
       </div>
 
-      {viewToggle ? <div className="mt-2">{viewToggle}</div> : null}
+      {onOpenOrchestrationBoard ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="mt-2 w-full justify-start"
+          onClick={onOpenOrchestrationBoard}
+        >
+          <Network className="size-3" />
+          {t('orchestrationBoard.open', 'Open Orchestration Board')}
+        </Button>
+      ) : null}
 
       <div className="mt-2 flex h-8 items-center gap-1.5 rounded-md border border-sidebar-border bg-input/50 px-2 focus-within:border-sidebar-ring focus-within:ring-[2px] focus-within:ring-sidebar-ring/30">
         <Search className="size-3.5 shrink-0 text-muted-foreground" />

@@ -1,4 +1,4 @@
-import { memo, Suspense, useCallback, useRef } from 'react'
+import { memo, Suspense, useCallback, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -39,6 +39,9 @@ const AutomationsPage = lazy(() => import('../components/automations/Automations
 const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
 const Settings = lazy(() => import('../components/settings/Settings'))
 const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
+const OrchestrationBoardPage = lazy(
+  () => import('../components/orchestration-board/OrchestrationBoardPage')
+)
 const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage'))
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
@@ -139,6 +142,19 @@ function HandToBotMount(): React.JSX.Element | null {
   ) : null
 }
 
+// The board is an experiment: with it off (or turned off while it is open), the app returns to the terminal.
+function OrchestrationBoardGate(): React.JSX.Element | null {
+  const settingsLoaded = useAppStore((s) => s.settings !== null)
+  const enabled = useAppStore((s) => s.settings?.experimentalSessionManager === true)
+  const setActiveView = useAppStore((s) => s.setActiveView)
+  useEffect(() => {
+    if (settingsLoaded && !enabled) {
+      setActiveView('terminal')
+    }
+  }, [enabled, setActiveView, settingsLoaded])
+  return enabled ? <OrchestrationBoardPage /> : null
+}
+
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
   return (
@@ -150,6 +166,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'automations' ? <AutomationsPage /> : null}
       {activeView === 'activity' ? <ActivityPrototypePage /> : null}
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
+      {activeView === 'orchestrationBoard' ? <OrchestrationBoardGate /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotShareReceiveMount />

@@ -1,8 +1,8 @@
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   SessionRelation,
   SessionRelationEnd
-} from '../../../../../../shared/session-relations/session-relation-types'
+} from '../../../../shared/session-relations/session-relation-types'
 
 type TreeSession = Pick<AiVaultSession, 'id' | 'sessionId' | 'title'>
 
@@ -11,13 +11,6 @@ export type RelationTreeNode<S extends TreeSession> = {
   children: RelationTreeNode<S>[]
   /** The recorded parent when it is not in the tree, so the row can say whose child it is. */
   missingParent: { end: SessionRelationEnd; title: string | null } | null
-}
-
-export type RelationRowInfo = {
-  depth: number
-  childCount: number
-  expanded: boolean
-  parentLabel: string | null
 }
 
 /** Earliest record wins when a child somehow has several parents. */
@@ -122,59 +115,4 @@ export function buildRelationForest<S extends TreeSession>(
     node.children.sort(byRank)
   }
   return roots.sort(byRank)
-}
-
-/** Visible rows in tree order; a collapsed node hides its subtree unless `expandAll`. */
-export function flattenRelationForest<S extends TreeSession>(
-  forest: readonly RelationTreeNode<S>[],
-  collapsed: ReadonlySet<string>,
-  expandAll: boolean
-): { sessions: S[]; info: Map<string, RelationRowInfo> } {
-  const sessions: S[] = []
-  const info = new Map<string, RelationRowInfo>()
-  const visit = (node: RelationTreeNode<S>, depth: number): void => {
-    const expanded = expandAll || !collapsed.has(node.session.id)
-    const missing = node.missingParent
-    info.set(node.session.id, {
-      depth,
-      childCount: node.children.length,
-      expanded,
-      parentLabel: missing ? (missing.title ?? missing.end.sessionId) : null
-    })
-    sessions.push(node.session)
-    if (expanded) {
-      for (const child of node.children) {
-        visit(child, depth + 1)
-      }
-    }
-  }
-  for (const root of forest) {
-    visit(root, 0)
-  }
-  return { sessions, info }
-}
-
-export type RelationTreeEmptyState = 'no-records' | 'no-match'
-
-/** Why the tree has no rows; null while there is something to show or no history to judge by. */
-export function relationTreeEmptyState({
-  relationCount,
-  rowCount,
-  historyCount
-}: {
-  relationCount: number
-  rowCount: number
-  historyCount: number
-}): RelationTreeEmptyState | null {
-  if (rowCount > 0 || historyCount === 0) {
-    return null
-  }
-  return relationCount === 0 ? 'no-records' : 'no-match'
-}
-
-/** Every session the tree holds, collapsed or not. */
-export function countRelationForest<S extends TreeSession>(
-  forest: readonly RelationTreeNode<S>[]
-): number {
-  return forest.reduce((sum, node) => sum + 1 + countRelationForest(node.children), 0)
 }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
+import { BookOpen, CalendarClock, EyeOff, Files, Network, Search, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
@@ -48,6 +48,12 @@ export function shouldShowAgentDashboardButton(
   return settings?.experimentalAgentDashboardPopout === true
 }
 
+export function shouldShowOrchestrationBoardButton(
+  settings: Partial<Pick<GlobalSettings, 'experimentalSessionManager'>> | null | undefined
+): boolean {
+  return settings?.experimentalSessionManager === true
+}
+
 const AgentDashboardSidebarEntry = lazyWithRetry(
   () => import('../../dashboard/sidebar/AgentDashboardSidebarEntry')
 )
@@ -69,6 +75,7 @@ const SidebarNav = React.memo(function SidebarNav() {
   const openMobilePage = useAppStore((s) => s.openMobilePage)
   const openArtifactsPage = useAppStore((s) => s.openArtifactsPage)
   const openSkillsPage = useAppStore((s) => s.openSkillsPage)
+  const openOrchestrationBoardPage = useAppStore((s) => s.openOrchestrationBoardPage)
   const openModal = useAppStore((s) => s.openModal)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const activeView = useAppStore((s) => s.activeView)
@@ -77,6 +84,11 @@ const SidebarNav = React.memo(function SidebarNav() {
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
   const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
+  // Like the Agent Dashboard, the entry stays in the list whether or not the app rail is on.
+  const showOrchestrationBoardButton = useAppStore((s) =>
+    shouldShowOrchestrationBoardButton(s.settings)
+  )
+  const orchestrationBoardActive = activeView === 'orchestrationBoard'
   const automationsActive = activeView === 'automations'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
@@ -233,6 +245,28 @@ const SidebarNav = React.memo(function SidebarNav() {
         <React.Suspense fallback={null}>
           <AgentDashboardSidebarEntry />
         </React.Suspense>
+      ) : null}
+      {showOrchestrationBoardButton ? (
+        <button
+          type="button"
+          onClick={openOrchestrationBoardPage}
+          aria-current={orchestrationBoardActive ? 'page' : undefined}
+          className={cn(
+            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
+            orchestrationBoardActive
+              ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
+              : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8'
+          )}
+        >
+          <Network
+            className={cn(
+              'size-4 shrink-0',
+              !orchestrationBoardActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME
+            )}
+            strokeWidth={orchestrationBoardActive ? 2.25 : 1.75}
+          />
+          <span className="flex-1">{t('orchestrationBoard.title', 'Orchestration Board')}</span>
+        </button>
       ) : null}
       {showMobileButton && !appRailVisible ? (
         <ContextMenu>

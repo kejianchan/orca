@@ -107,10 +107,10 @@ export function ExperimentalPane({
 
         {showSessionManager ? (
           <SearchableSetting
-            title={t('sessionManager.settings.title', 'Orchestration View Enhancements')}
+            title={t('sessionManager.settings.title', 'Orchestration Board')}
             description={t(
               'sessionManager.settings.description',
-              'Show a session relationship tree in Agent Session History'
+              'Open a full-screen board of orchestrated sessions'
             )}
             keywords={getExperimentalSearchEntry().sessionManager.keywords}
             className="space-y-3 py-3"
@@ -118,18 +118,16 @@ export function ExperimentalPane({
           >
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 shrink space-y-1.5">
-                <Label>
-                  {t('sessionManager.settings.title', 'Orchestration View Enhancements')}
-                </Label>
+                <Label>{t('sessionManager.settings.title', 'Orchestration Board')}</Label>
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'sessionManager.settings.body',
-                    'Adds a List / Relation tree switch to the Agent Session History sidebar. The tree groups each coordinator session with the worker sessions it dispatched through Orca orchestration. Only dispatches made after this is on are recorded.'
+                    'Adds an Orchestration Board page, opened from the sidebar, the app rail or Agent Session History. It shows each coordinator session with the worker sessions it dispatched through Orca orchestration as a relationship graph. Only dispatches made after this is on are recorded.'
                   )}
                 </p>
               </div>
               <Switch
-                aria-label={t('sessionManager.settings.title', 'Orchestration View Enhancements')}
+                aria-label={t('sessionManager.settings.title', 'Orchestration Board')}
                 checked={settings.experimentalSessionManager === true}
                 onCheckedChange={(checked) => {
                   updateSettings({ experimentalSessionManager: checked })

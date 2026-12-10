@@ -31529,30 +31529,108 @@
   },
   "sessionManager": {
     "settings": {
-      "title": "编排视图增强",
-      "description": "在 Agent 会话历史中显示会话关系树",
-      "body": "在 Agent 会话历史侧栏加入“列表 / 关系树”切换。关系树把每个主会话与它通过 Orca 编排派出的子会话归在一起。仅记录开启后新产生的派发。",
+      "title": "编排看板",
+      "description": "打开全屏的编排会话看板",
+      "body": "新增“编排看板”页面，可从侧栏、应用栏或 Agent 会话历史打开。它以关系图的形式展示每个主会话及其通过 Orca 编排派出的子会话。仅记录开启后新产生的派发。",
       "keywords": {
         "experimental": "实验",
         "session": "会话",
         "sessions": "会话",
-        "manager": "管理",
-        "tree": "树",
+        "board": "看板",
+        "orchestration": "编排",
+        "graph": "关系图",
         "relationship": "关系",
         "history": "历史"
       }
     }
   },
-  "relationTree": {
-    "list": "列表",
-    "tree": "关系树",
-    "viewAriaLabel": "会话历史视图",
-    "childOf": "属于 {{name}}",
-    "collapse": "折叠子会话",
-    "expand": "展开子会话",
+  "orchestrationBoard": {
+    "title": "编排看板",
+    "open": "打开编排看板",
+    "refresh": "刷新",
+    "close": "关闭编排看板",
+    "closeTooltip": "关闭 · Esc",
+    "rootLabel": "主会话",
+    "openBlocked": "没有可用于打开此会话的工作区。",
+    "loading": "正在加载编排记录…",
+    "search": {
+      "placeholder": "搜索会话标题 / 分支 / 目录…",
+      "label": "搜索编排会话",
+      "clear": "清除搜索"
+    },
+    "filter": {
+      "label": "按状态筛选"
+    },
+    "status": {
+      "pending": "待派发",
+      "running": "进行中",
+      "waiting": "等待回复",
+      "completed": "已完成",
+      "failed": "失败",
+      "archived": "已归档"
+    },
+    "roots": {
+      "heading": "编排主会话",
+      "recent": "24 小时内",
+      "older": "更早 · 仅关系记录",
+      "children": "{{count}} 个子会话",
+      "attention": "{{count}} 个需要关注"
+    },
+    "node": {
+      "notInHistory": "不在会话历史中",
+      "tokensShort": "tok",
+      "collapse": "折叠子会话",
+      "expand": "展开 {{count}} 个子会话"
+    },
+    "summary": {
+      "children": "子会话",
+      "active": "进行中",
+      "waiting": "等待回复",
+      "failed": "失败",
+      "tokens": "总 tokens"
+    },
+    "tools": {
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "fit": "适应画布",
+      "expandAll": "全部展开"
+    },
+    "notice": {
+      "older": "该编排已超过 24 小时，实时派发数据已清理；此处仅展示永久的父子关系记录与会话历史。"
+    },
     "empty": {
-      "noRecords": "暂无编排记录：通过 Orca 编排派发的会话会显示在这里",
-      "noMatch": "没有匹配的编排会话"
+      "title": "暂无编排记录",
+      "body": "主会话通过 Orca 编排派发的会话会显示在这里。仅记录开启该实验功能后产生的派发。"
+    },
+    "drawer": {
+      "close": "关闭详情",
+      "question": "待回复的问题",
+      "failure": "失败原因",
+      "circuitBroken": "连续失败后触发了熔断。",
+      "noReason": "没有记录失败原因。",
+      "workspace": "工作区",
+      "branch": "分支",
+      "directory": "目录",
+      "dispatchId": "派发 ID",
+      "parent": "父会话",
+      "usage": "用量与时间",
+      "messages": "消息",
+      "tokens": "Tokens",
+      "started": "开始",
+      "lastActivity": "最后活动",
+      "duration": "持续",
+      "timeline": {
+        "heading": "时间线",
+        "dispatched": "由「{{parent}}」派发",
+        "question": "Worker 发起提问",
+        "completed": "已结束",
+        "failed": "失败"
+      },
+      "children": "子会话（{{count}}）",
+      "openSession": "打开会话",
+      "openDirectory": "在分支目录打开",
+      "copyResume": "复制 resume 命令",
+      "unavailable": "该会话已不在会话历史中，无法执行会话操作。"
     }
   }
 }

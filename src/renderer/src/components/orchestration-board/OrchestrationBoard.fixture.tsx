@@ -1,0 +1,204 @@
+import React, { useState } from 'react'
+import { defineFixture } from '../../component-fixtures/component-fixture'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import { RailPage, RailPageBody } from '@/components/rail-page/RailPage'
+import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
+import { OrchestrationBoardDrawer } from './OrchestrationBoardDrawer'
+import { OrchestrationBoardGraph } from './OrchestrationBoardGraph'
+import { OrchestrationBoardRootList } from './OrchestrationBoardRootList'
+import { buildOrchestrationBoard, walkBoardNode, type BoardNode } from './orchestration-board-model'
+
+const NOW = Date.UTC(2026, 11, 8, 12)
+const HOUR = 3_600_000
+const MIN = 60_000
+
+// Clearly invented sessions: the board's shape only, no product data.
+function session(sessionId: string, title: string, over: Partial<AiVaultSession>): AiVaultSession {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture data fills only the fields the board reads.
+  return {
+    id: `row-${sessionId}`,
+    sessionId,
+    title,
+    agent: 'claude',
+    model: 'example-model',
+    branch: 'feat/example',
+    cwd: '/example/work',
+    messageCount: 40,
+    totalTokens: 250_000,
+    createdAt: new Date(NOW - 3 * HOUR).toISOString(),
+    updatedAt: new Date(NOW - 5 * MIN).toISOString(),
+    modifiedAt: new Date(NOW - 5 * MIN).toISOString(),
+    ...over
+  } as AiVaultSession
+}
+
+const rel = (
+  parent: string,
+  child: string,
+  agent: string,
+  at: number,
+  over: Partial<SessionRelationView> = {}
+): SessionRelationView => ({
+  parent: { agent: 'claude', sessionId: parent },
+  child: { agent, sessionId: child },
+  dispatchId: `dsp_${child}`,
+  recordedAt: NOW - at,
+  ...over
+})
+
+const SESSIONS = [
+  session('main', 'Example coordinator', { messageCount: 214, totalTokens: 1_820_000 }),
+  session('c1', 'Backend task', { branch: 'feat/backend' }),
+  session('g1', 'Review migration', { agent: 'codex', model: 'example-codex', messageCount: 18 }),
+  session('g2', 'Frontend page', { branch: 'feat/frontend' }),
+  session('c2', 'Export feature', { agent: 'codex', model: 'example-codex' }),
+  session('c3', 'Fix callback', { branch: 'fix/callback' }),
+  session('c4', 'Audit changes', { agent: 'codex', messageCount: 1, totalTokens: 4_000 }),
+  session('old', 'Earlier coordinator', { updatedAt: new Date(NOW - 50 * HOUR).toISOString() })
+]
+
+const RELATIONS: SessionRelationView[] = [
+  rel('main', 'c1', 'claude', 4 * HOUR, { live: { status: 'dispatched' } }),
+  rel('c1', 'g1', 'codex', 3 * HOUR, { live: { status: 'completed', endedAt: NOW - 2 * HOUR } }),
+  rel('c1', 'g2', 'claude', 90 * MIN, {
+    live: { status: 'dispatched', pendingQuestion: 'Should points expire per calendar year?' }
+  }),
+  rel('main', 'c2', 'codex', 4 * HOUR, {
+    finalState: { status: 'completed', endedAt: NOW - 2 * HOUR }
+  }),
+  rel('main', 'c3', 'claude', 3 * HOUR, {
+    live: { status: 'circuit_broken', failureReason: 'Tests failed three times in a row' }
+  }),
+  rel('main', 'c4', 'codex', 8 * MIN, { live: { status: 'pending' } }),
+  rel('old', 'o1', 'claude', 49 * HOUR),
+  rel('old', 'o2', 'codex', 49 * HOUR, {
+    finalState: { status: 'failed', failureReason: 'Worker exited early', endedAt: NOW - 47 * HOUR }
+  })
+]
+
+const ACTIONS = { openSession: () => {}, openDirectory: () => {}, copyResumeCommand: () => {} }
+
+function BoardFrame({
+  initialRoot,
+  initialSelected,
+  initialCollapsed
+}: {
+  initialRoot?: string
+  initialSelected?: string
+  initialCollapsed?: string[]
+}): React.JSX.Element {
+  const roots = buildOrchestrationBoard(RELATIONS, SESSIONS, NOW)
+  const [rootId, setRootId] = useState(initialRoot ?? roots[0].node.id)
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelected ?? null)
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set(initialCollapsed ?? []))
+  const root = roots.find((candidate) => candidate.node.id === rootId) ?? roots[0]
+  const nodes = new Map<string, BoardNode>()
+  walkBoardNode(root.node, (node) => nodes.set(node.id, node))
+  const selected = selectedId ? (nodes.get(selectedId) ?? null) : null
+  return (
+    <div className="flex h-[640px] bg-worktree-sidebar">
+      <RailPage>
+        <RailPageHeader title="Orchestration Board" count={roots.length} />
+        <RailPageBody>
+          <div className="grid min-h-0 flex-1 grid-cols-[16.5rem_minmax(0,1fr)]">
+            <OrchestrationBoardRootList
+              roots={roots}
+              selectedId={root.node.id}
+              now={NOW}
+              onSelect={(id) => {
+                setRootId(id)
+                setSelectedId(null)
+                setCollapsed(new Set())
+              }}
+            />
+            <div className="flex min-h-0 min-w-0">
+              <OrchestrationBoardGraph
+                root={root}
+                now={NOW}
+                filter={{ query: '', statuses: new Set() }}
+                selectedId={selected?.id ?? null}
+                collapsed={collapsed}
+                fitVersion={0}
+                onSelect={setSelectedId}
+                onToggleCollapse={(id) =>
+                  setCollapsed((current) => {
+                    const next = new Set(current)
+                    if (!next.delete(id)) {
+                      next.add(id)
+                    }
+                    return next
+                  })
+                }
+                onExpandAll={() => setCollapsed(new Set())}
+              />
+              {selected ? (
+                <OrchestrationBoardDrawer
+                  node={selected}
+                  parent={selected.parentId ? (nodes.get(selected.parentId) ?? null) : null}
+                  now={NOW}
+                  actions={ACTIONS}
+                  onSelect={setSelectedId}
+                  onClose={() => setSelectedId(null)}
+                />
+              ) : null}
+            </div>
+          </div>
+        </RailPageBody>
+      </RailPage>
+    </div>
+  )
+}
+
+export const graph = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame />
+})
+
+export const waitingDrawer = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialSelected="g2" />
+})
+
+export const failedDrawer = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialSelected="c3" />
+})
+
+export const foldedSubtree = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialCollapsed={['c1']} />
+})
+
+export const olderRecordsOnly = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialRoot="old" />
+})
+
+// Wheel-zooms the graph, then opens a node, as a person would.
+export const zoomedAndOpened = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame />,
+  interact: async (frame) => {
+    const graph = frame.querySelector('[data-testid="orchestration-board-graph"]')
+    if (graph) {
+      const rect = graph.getBoundingClientRect()
+      for (let step = 0; step < 3; step++) {
+        graph.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: -120,
+            clientX: rect.left + rect.width / 2,
+            clientY: rect.top + 160,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const node = frame.querySelector('button[aria-label="Frontend page"]')
+    if (node instanceof HTMLButtonElement) {
+      node.click()
+    }
+  }
+})

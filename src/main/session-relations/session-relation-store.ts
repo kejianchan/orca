@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import type {
   SessionRelation,
-  SessionRelationEnd
+  SessionRelationEnd,
+  SessionRelationFinalState
 } from '../../shared/session-relations/session-relation-types'
 
 const FILE_VERSION = 1
@@ -18,6 +19,25 @@ function isEnd(value: unknown): value is SessionRelationEnd {
     'sessionId' in value &&
     typeof value.sessionId === 'string'
   )
+}
+
+function parseFinalState(value: unknown): SessionRelationFinalState | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const status = 'status' in value ? value.status : undefined
+  const endedAt = 'endedAt' in value ? value.endedAt : undefined
+  if (
+    (status !== 'completed' && status !== 'failed' && status !== 'circuit_broken') ||
+    typeof endedAt !== 'number'
+  ) {
+    return undefined
+  }
+  const failureReason =
+    'failureReason' in value && typeof value.failureReason === 'string'
+      ? value.failureReason
+      : undefined
+  return { status, endedAt, ...(failureReason ? { failureReason } : {}) }
 }
 
 function parseRelations(text: string): SessionRelation[] | null {
@@ -49,11 +69,14 @@ function parseRelations(text: string): SessionRelation[] | null {
       'recordedAt' in entry &&
       typeof entry.recordedAt === 'number'
     ) {
+      // Files written before final states existed have no such field; they read as they always did.
+      const finalState = 'finalState' in entry ? parseFinalState(entry.finalState) : undefined
       relations.push({
         parent: entry.parent,
         child: entry.child,
         dispatchId: entry.dispatchId,
-        recordedAt: entry.recordedAt
+        recordedAt: entry.recordedAt,
+        ...(finalState ? { finalState } : {})
       })
     }
   }
@@ -104,14 +127,7 @@ export class SessionRelationStore {
     return [...(await this.load()).values()]
   }
 
-  /** True when the pair was new; a pair already recorded is left as first written. */
-  async record(relation: SessionRelation): Promise<boolean> {
-    const map = await this.load()
-    const key = sessionRelationKey(relation)
-    if (map.has(key)) {
-      return false
-    }
-    map.set(key, relation)
+  private persist(map: Map<string, SessionRelation>): Promise<void> {
     const file = JSON.stringify({ version: FILE_VERSION, relations: [...map.values()] })
     this.writes = this.writes
       .then(async () => {
@@ -121,8 +137,44 @@ export class SessionRelationStore {
       .catch((error: unknown) => {
         console.warn('[session-relations] could not persist relations:', error)
       })
-    await this.writes
+    return this.writes
+  }
+
+  /** True when the pair was new; a pair already recorded is left as first written. */
+  async record(relation: SessionRelation): Promise<boolean> {
+    const map = await this.load()
+    const key = sessionRelationKey(relation)
+    if (map.has(key)) {
+      return false
+    }
+    map.set(key, relation)
+    await this.persist(map)
     return true
+  }
+
+  /** Adds the final state to recorded pairs that have none yet; nothing else on a record changes. Returns how many were filled. */
+  async setFinalStates(
+    entries: readonly {
+      parent: SessionRelationEnd
+      child: SessionRelationEnd
+      finalState: SessionRelationFinalState
+    }[]
+  ): Promise<number> {
+    const map = await this.load()
+    let filled = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      if (!existing || existing.finalState) {
+        continue
+      }
+      map.set(key, { ...existing, finalState: entry.finalState })
+      filled++
+    }
+    if (filled > 0) {
+      await this.persist(map)
+    }
+    return filled
   }
 }
 

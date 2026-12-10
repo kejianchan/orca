@@ -56,7 +56,9 @@ export class OrchestrationDbMaintenance {
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
     private readonly filename?: string,
-    sharedCheckpoints?: OrchestrationCheckpointThread
+    sharedCheckpoints?: OrchestrationCheckpointThread,
+    /** Runs before settled Runs are retired, so what retirement removes can be kept elsewhere first. */
+    private readonly beforeRetire?: () => Promise<unknown>
   ) {
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
@@ -164,6 +166,12 @@ export class OrchestrationDbMaintenance {
         return false
       }
       after = page.next
+    }
+    try {
+      await this.beforeRetire?.()
+    } catch (error) {
+      // Keeping outcomes is best-effort; it must neither block nor be blocked by retention.
+      console.warn('[orchestration] keeping dispatch outcomes before retention failed', error)
     }
     try {
       if (!(await this.retireSettledRuns())) {
