@@ -37,13 +37,6 @@ const chenProject = {
       kind: 'git' as const,
       sourcePath: `${CHEN}/orca`,
       sourceHostId: 'local' as const
-    },
-    {
-      id: 'm-h5',
-      displayName: 'pro_customer_h5',
-      kind: 'git' as const,
-      sourcePath: `${CHEN}/demo/starthing/pro_customer_h5`,
-      sourceHostId: 'local' as const
     }
   ]
 }
@@ -55,8 +48,7 @@ describe('buildBotProjectExplorerLayout', () => {
     expect(layout.roots[0]).toMatchObject({ label: 'Chen', isGit: false })
     expect(layout.members.filter((member) => member.isGit).map((member) => member.path)).toEqual([
       `${CHEN}/my-studio-one`,
-      `${CHEN}/orca`,
-      `${CHEN}/demo/starthing/pro_customer_h5`
+      `${CHEN}/orca`
     ])
     expect(layout.hasRemoteMembers).toBe(false)
   })
@@ -92,14 +84,9 @@ describe('buildBotProjectExplorerLayout', () => {
 describe('Project explorer paths', () => {
   it('finds the root holding a folder and every folder down to it', () => {
     const { roots } = buildBotProjectExplorerLayout(chenProject, repos)
-    const target = `${CHEN}/demo/starthing/pro_customer_h5`
+    const target = `${CHEN}/orca/src`
     expect(findBotProjectExplorerRoot(roots, target)?.path).toBe(CHEN)
-    expect(botProjectExplorerPathChain(CHEN, target)).toEqual([
-      CHEN,
-      `${CHEN}/demo`,
-      `${CHEN}/demo/starthing`,
-      target
-    ])
+    expect(botProjectExplorerPathChain(CHEN, target)).toEqual([CHEN, `${CHEN}/orca`, target])
     expect(botProjectExplorerPathChain(CHEN, CHEN)).toEqual([CHEN])
     expect(botProjectExplorerPathChain(CHEN, '/elsewhere')).toEqual([])
     expect(findBotProjectExplorerRoot(roots, '/elsewhere')).toBeNull()

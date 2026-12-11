@@ -9,10 +9,8 @@ import { BOT_PROJECT_EXPLORER_TAB, openBotProjectExplorerAt } from './bot-projec
 const ROOT = '/w/chen'
 const tree: Record<string, string[]> = {
   [ROOT]: ['demo', 'orca', 'CLAUDE.md'],
-  [`${ROOT}/demo`]: ['starthing'],
-  [`${ROOT}/demo/starthing`]: ['pro_customer_h5'],
-  [`${ROOT}/demo/starthing/pro_customer_h5`]: ['package.json'],
-  [`${ROOT}/orca`]: ['src', 'README.md']
+  [`${ROOT}/orca`]: ['src', 'README.md'],
+  [`${ROOT}/orca/src`]: ['index.ts']
 }
 
 const reads = vi.hoisted((): { paths: string[] } => ({ paths: [] }))
@@ -45,13 +43,7 @@ beforeEach(() => {
         updatedAt: 0,
         members: [
           { id: 'm0', displayName: 'Chen', kind: 'folder', repoId: 'chen-repo' },
-          { id: 'm1', displayName: 'orca', kind: 'git', sourcePath: `${ROOT}/orca` },
-          {
-            id: 'm2',
-            displayName: 'pro_customer_h5',
-            kind: 'git',
-            sourcePath: `${ROOT}/demo/starthing/pro_customer_h5`
-          }
+          { id: 'm1', displayName: 'orca', kind: 'git', sourcePath: `${ROOT}/orca` }
         ]
       }
     ],
@@ -152,17 +144,15 @@ describe('BotProjectExplorer', () => {
   })
 
   it('switches to the tab and opens down to a folder asked for from the Project section', async () => {
-    const target = `${ROOT}/demo/starthing/pro_customer_h5`
+    const target = `${ROOT}/orca/src`
     openBotProjectExplorerAt('bot-1', target)
     expect(setRightSidebarTab).toHaveBeenCalledWith(BOT_PROJECT_EXPLORER_TAB)
     await mount()
-    expect(reads.paths).toEqual(
-      expect.arrayContaining([ROOT, `${ROOT}/demo`, `${ROOT}/demo/starthing`, target])
-    )
-    const revealed = row('pro_customer_h5')
+    expect(reads.paths).toEqual(expect.arrayContaining([ROOT, `${ROOT}/orca`, target]))
+    const revealed = row('src')
     expect(revealed.getAttribute('aria-selected')).toBe('true')
     expect(revealed.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('package.json')).toBeTruthy()
+    expect(screen.getByText('index.ts')).toBeTruthy()
     expect(useBotProjectExplorerStore.getState().revealByBot['bot-1']).toBeNull()
   })
 })
