@@ -3,6 +3,7 @@ import { useAiVaultSessionRefresh } from '../right-sidebar/ai-vault/scanning/ai-
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import type { BoardWorkspaceStatusMap } from '../../../../shared/session-relations/board-workspace-status'
 import { buildOrchestrationBoard, type BoardRoot } from './orchestration-board-model'
 
 // Live dispatch state (a question asked, a worker settling) has no push signal here, so the board re-reads on a timer.
@@ -15,14 +16,22 @@ const CLOCK_TICK_MS = 60_000
 
 type RelationsState = {
   relations: readonly SessionRelationView[]
+  workspaceStatuses: BoardWorkspaceStatusMap
   loaded: boolean
 }
 
-const NO_RELATIONS: RelationsState = { relations: [], loaded: false }
+const NO_WORKSPACE_STATUSES: BoardWorkspaceStatusMap = {}
+const NO_RELATIONS: RelationsState = {
+  relations: [],
+  workspaceStatuses: NO_WORKSPACE_STATUSES,
+  loaded: false
+}
 
 export function useOrchestrationBoardData(): {
   roots: BoardRoot[]
   sessions: readonly AiVaultSession[]
+  /** The board's own workspace statuses, keyed by relation-record workspace id. */
+  workspaceStatuses: BoardWorkspaceStatusMap
   now: number
   loading: boolean
   error: string | null
@@ -46,13 +55,24 @@ export function useOrchestrationBoardData(): {
         return
       }
       const signature = JSON.stringify(result.relations)
+      const workspaceStatuses = result.workspaceStatuses ?? NO_WORKSPACE_STATUSES
+      const statusSignature = JSON.stringify(workspaceStatuses)
       if (signature === signatureRef.current) {
         // Same records: keep the identity so the graph does not re-layout, but let a first empty read settle.
-        setState((current) => (current.loaded ? current : { ...current, loaded: true }))
+        setState((current) => {
+          const statusesSame = JSON.stringify(current.workspaceStatuses) === statusSignature
+          return current.loaded && statusesSame
+            ? current
+            : {
+                ...current,
+                workspaceStatuses: statusesSame ? current.workspaceStatuses : workspaceStatuses,
+                loaded: true
+              }
+        })
         return
       }
       signatureRef.current = signature
-      setState({ relations: result.relations, loaded: true })
+      setState({ relations: result.relations, workspaceStatuses, loaded: true })
     } catch (readError) {
       console.warn('[orchestration-board] could not read session relations:', readError)
       if (mountedRef.current) {
@@ -88,6 +108,7 @@ export function useOrchestrationBoardData(): {
   return {
     roots,
     sessions,
+    workspaceStatuses: state.workspaceStatuses,
     now,
     loading: !state.loaded || (sessionsLoading && sessions.length === 0),
     error,

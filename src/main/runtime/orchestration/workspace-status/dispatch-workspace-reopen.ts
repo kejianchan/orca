@@ -21,8 +21,10 @@ export type DispatchWorkspaceRow = {
 export type DispatchWorkspaceReopenDeps = {
   readDispatch: (dispatchId: string) => DispatchWorkspaceRow | null
   /** The workspace's current board status; undefined when this host does not know the workspace. */
-  readStatus: (worktreeId: string) => string | null | undefined
+  readStatus: (worktreeId: string) => string | null | undefined | Promise<string | null | undefined>
   writeStatus: (worktreeId: string, status: string) => Promise<unknown>
+  /** Which status a placed workspace moves to; defaults to Orca's workspace status rule. */
+  statusAfterDispatch?: (current: string | null | undefined) => string | null
   /** Runs a check after the write that announced it, outside its transaction. */
   defer?: (run: () => void) => void
 }
@@ -40,6 +42,17 @@ export function createDispatchWorkspaceReopen(deps: DispatchWorkspaceReopenDeps)
   const pending = new Set<string>()
   const scheduled = new Set<string>()
   const defer = deps.defer ?? ((run: () => void) => void setTimeout(run, 0))
+  const statusAfter = deps.statusAfterDispatch ?? workspaceStatusAfterDispatch
+
+  const reopenWorkspace = (worktreeId: string, current: string | null | undefined): void => {
+    const next = statusAfter(current)
+    if (!next) {
+      return
+    }
+    void deps.writeStatus(worktreeId, next).catch((error: unknown) => {
+      console.warn('[orchestration] could not reopen the dispatched workspace status:', error)
+    })
+  }
 
   const check = (dispatchId: string): void => {
     scheduled.delete(dispatchId)
@@ -56,13 +69,17 @@ export function createDispatchWorkspaceReopen(deps: DispatchWorkspaceReopenDeps)
       return
     }
     pending.delete(dispatchId)
-    const next = workspaceStatusAfterDispatch(deps.readStatus(row.worktreeId))
-    if (!next) {
+    const worktreeId = row.worktreeId
+    const current = deps.readStatus(worktreeId)
+    if (current instanceof Promise) {
+      void current
+        .then((value) => reopenWorkspace(worktreeId, value))
+        .catch((error: unknown) => {
+          console.warn('[orchestration] could not read the dispatched workspace status:', error)
+        })
       return
     }
-    void deps.writeStatus(row.worktreeId, next).catch((error: unknown) => {
-      console.warn('[orchestration] could not reopen the dispatched workspace status:', error)
-    })
+    reopenWorkspace(worktreeId, current)
   }
 
   const dispatchChanged = (dispatchId: string | null, change: DispatchRowChange): void => {

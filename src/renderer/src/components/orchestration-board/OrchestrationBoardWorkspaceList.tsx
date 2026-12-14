@@ -48,7 +48,7 @@ function GroupItem({
         <span className={cn('min-w-0 flex-1 truncate text-[13px] font-medium', !info && 'italic')}>
           {name}
         </span>
-        {info ? <BoardWorkspaceStatusBadge statusId={info.statusId} /> : null}
+        {info ? <BoardWorkspaceStatusBadge workspaceKey={info.key} /> : null}
         {group.attention > 0 ? (
           <span
             className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-agent-question-text"

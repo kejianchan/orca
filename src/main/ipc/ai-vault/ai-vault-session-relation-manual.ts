@@ -7,21 +7,34 @@ import type {
 import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import { getSessionRelationDispatchDb } from '../../session-relations/session-relation-dispatch-source'
 import { setSessionRelationManualCompleted } from '../../session-relations/session-relation-manual-state'
+import { getBoardWorkspaceStatusStore } from '../../session-relations/board-workspace-status-store'
+import {
+  isBoardWorkspaceStatusArgs,
+  setBoardWorkspaceStatusFromBoard
+} from '../../session-relations/board-workspace-status-set'
 import {
   acceptSessionRelationDispatch,
   parseAcceptArgs
 } from '../../session-relations/session-relation-accept'
 
-/** The Orchestration Board's "mark as completed" / undo; writes only the permanent relation record. */
+/**
+ * The Orchestration Board's manual writes: "mark as completed" / undo, which writes only the permanent relation record,
+ * and picking a workspace's board status, which writes only the board's own status file.
+ */
 export function registerSessionRelationManualStateHandler(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(
     'aiVault:setSessionRelationManualState',
     (_event, args: unknown): Promise<SessionRelationManualStateResult> =>
-      setSessionRelationManualCompleted(
-        getSessionRelationDispatchDb(),
-        getSessionRelationStore(app.getPath('userData')),
-        args
-      )
+      isBoardWorkspaceStatusArgs(args)
+        ? setBoardWorkspaceStatusFromBoard(
+            getBoardWorkspaceStatusStore(app.getPath('userData')),
+            args
+          )
+        : setSessionRelationManualCompleted(
+            getSessionRelationDispatchDb(),
+            getSessionRelationStore(app.getPath('userData')),
+            args
+          )
   )
 }
 

@@ -179,7 +179,7 @@ export function OrchestrationBoardWorkspaceView({
             ) : null}
             {name}
           </h2>
-          {info ? <BoardWorkspaceStatusBadge statusId={info.statusId} /> : null}
+          {info ? <BoardWorkspaceStatusBadge workspaceKey={info.key} /> : null}
           {info?.archived ? (
             <span className="shrink-0 rounded bg-muted px-1.5 py-px text-3xs text-muted-foreground">
               {t('orchestrationBoard.workspace.archived', 'Archived')}

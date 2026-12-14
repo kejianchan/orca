@@ -4,6 +4,11 @@ import {
   workspaceStatusAfterDispatch,
   type DispatchWorkspaceRow
 } from './dispatch-workspace-reopen'
+import {
+  boardWorkspaceStatusAfterDispatch,
+  isBoardWorkspaceStatusId,
+  type BoardWorkspaceStatusId
+} from '../../../../shared/session-relations/board-workspace-status'
 
 describe('workspaceStatusAfterDispatch', () => {
   it('reopens completed and todo only', () => {
@@ -130,5 +135,59 @@ describe('createDispatchWorkspaceReopen', () => {
     await Promise.resolve()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
+  })
+})
+
+describe('createDispatchWorkspaceReopen with the board status rule', () => {
+  function boardSetup(statuses: Record<string, BoardWorkspaceStatusId | undefined>) {
+    const rows = new Map<string, DispatchWorkspaceRow>()
+    const queued: (() => void)[] = []
+    const writeStatus = vi.fn().mockResolvedValue(true)
+    const reopen = createDispatchWorkspaceReopen({
+      readDispatch: (id) => rows.get(id) ?? null,
+      // The board's store reads asynchronously.
+      readStatus: async (worktreeId) => statuses[worktreeId] ?? null,
+      writeStatus,
+      statusAfterDispatch: (current) =>
+        boardWorkspaceStatusAfterDispatch(isBoardWorkspaceStatusId(current) ? current : null),
+      defer: (run) => queued.push(run)
+    })
+    const flush = async (): Promise<void> => {
+      for (const run of queued.splice(0)) {
+        run()
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    return { rows, reopen, writeStatus, flush }
+  }
+
+  it.each(['awaiting-acceptance', 'released'] as const)(
+    'moves %s back to in progress',
+    async (current) => {
+      const { rows, reopen, writeStatus, flush } = boardSetup({ 'r1::/ws/a': current })
+      rows.set('d1', { active: true, worktreeId: 'r1::/ws/a' })
+      reopen.dispatchChanged('d1', 'inserted')
+      await flush()
+      expect(writeStatus).toHaveBeenCalledWith('r1::/ws/a', 'in-progress')
+    }
+  )
+
+  it.each(['pending-release', 'in-progress', undefined] as const)(
+    'leaves %s alone',
+    async (current) => {
+      const { rows, reopen, writeStatus, flush } = boardSetup({ 'r1::/ws/a': current })
+      rows.set('d1', { active: true, worktreeId: 'r1::/ws/a' })
+      reopen.dispatchChanged('d1', 'inserted')
+      await flush()
+      expect(writeStatus).not.toHaveBeenCalled()
+    }
+  )
+
+  it('never touches a workspace whose dispatch existed before (no insert seen)', async () => {
+    const { rows, reopen, writeStatus, flush } = boardSetup({ 'r1::/ws/a': 'released' })
+    rows.set('d1', { active: true, worktreeId: 'r1::/ws/a' })
+    reopen.dispatchChanged('d1', 'written')
+    await flush()
+    expect(writeStatus).not.toHaveBeenCalled()
   })
 })

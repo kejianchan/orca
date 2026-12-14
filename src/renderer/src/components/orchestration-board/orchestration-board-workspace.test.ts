@@ -150,14 +150,15 @@ describe('resolveBoardWorkspaces', () => {
       info: {
         name: 'orca',
         projectName: 'orca',
-        statusId: 'in-review',
         comment: 'ship friday'
       }
     })
+    // Orca's own workspace status is not part of the board's workspace info.
+    expect(placed.get('in-orca')?.info).not.toHaveProperty('statusId')
     // The branch folder registered as its own workspace wins over the folder holding it.
     expect(placed.get('in-branch')).toMatchObject({
       key: 'folder:star-login',
-      info: { name: 'feat-login', projectName: 'Starthing', statusId: 'todo' }
+      info: { name: 'feat-login', projectName: 'Starthing' }
     })
     expect(placed.get('chat-worker')?.key).toBe('worktree:repo-orca::/w/orca')
   })

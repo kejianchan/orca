@@ -26,8 +26,6 @@ export type BoardWorkspaceInfo = {
   /** The repo or project group it belongs to. */
   projectName: string | null
   path: string | null
-  /** Its workspace board status id; absent means the default status. */
-  statusId: string | null
   comment: string
   archived: boolean
 }
@@ -86,7 +84,6 @@ export function buildBoardWorkspaceCatalog(args: {
       name: worktree.displayName.trim() || lastPathPart(worktree.path),
       projectName: repoNames.get(worktree.repoId) ?? null,
       path: worktree.path,
-      statusId: worktree.workspaceStatus ?? null,
       comment: worktree.comment,
       archived: worktree.isArchived
     })
@@ -101,7 +98,6 @@ export function buildBoardWorkspaceCatalog(args: {
       name: folder.name.trim() || lastPathPart(folder.folderPath),
       projectName: groupNames.get(folder.projectGroupId) ?? null,
       path: folder.folderPath,
-      statusId: folder.workspaceStatus ?? null,
       comment: folder.comment,
       archived: folder.isArchived
     })
