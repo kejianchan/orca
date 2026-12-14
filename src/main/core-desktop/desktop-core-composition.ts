@@ -22,6 +22,7 @@ import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-liste
 import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installSessionRelationSubscription } from '../session-relations/session-relation-subscription'
+import { installDispatchWorkspaceReopen } from '../runtime/orchestration/workspace-status/install-dispatch-workspace-reopen'
 import { setSessionRelationDispatchSource } from '../session-relations/session-relation-dispatch-source'
 import { setSessionRelationBoardSource } from '../session-relations/session-relation-board-facts'
 import { runtimeSessionRelationBoardSource } from '../session-relations/session-relation-board-runtime-source'
@@ -261,6 +262,7 @@ export async function composeDesktopCore(
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installSessionRelationSubscription(runtime, paths.userData)
+  installDispatchWorkspaceReopen(runtime, store)
   setSessionRelationDispatchSource(() => runtime.getExistingOrchestrationDb())
   setSessionRelationBoardSource(runtimeSessionRelationBoardSource(runtime))
   installAgentTurnWorktreeActivity()

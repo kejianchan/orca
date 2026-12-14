@@ -7,6 +7,9 @@ import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-co
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapshot-revision'
 import { retireStrandedWorkerMailMonitor } from '../../orchestration/workers/reports/unread-worker-mail-bounce'
+import type { DispatchRowChange } from '../../orchestration/db/worker-status-notice'
+
+type DispatchRowListener = (dispatchId: string | null, change: DispatchRowChange) => void
 
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
@@ -35,9 +38,24 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     return this.agentOrchestrationSnapshot.since(sinceRevision)
   }
 
+  private readonly dispatchRowListeners = new Set<DispatchRowListener>()
+
+  /** Hears every Dispatch row notice, inside the write that fired it; a listener must not write the database. */
+  onDispatchRowChanged(listener: DispatchRowListener): () => void {
+    this.dispatchRowListeners.add(listener)
+    return () => this.dispatchRowListeners.delete(listener)
+  }
+
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
     db.workerStatusListener = (dispatchId, change) => {
+      for (const listener of this.dispatchRowListeners) {
+        try {
+          listener(dispatchId, change)
+        } catch (error) {
+          console.warn('[orchestration] dispatch row listener failed', error)
+        }
+      }
       if (change === 'progress' && dispatchId !== null) {
         // Progress notes only touch active dispatches (never cached in the settled worker cache)
         // and never alter lineage or usage-limit facts.
