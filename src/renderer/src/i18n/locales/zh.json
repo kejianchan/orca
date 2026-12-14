@@ -31774,6 +31774,34 @@
         "question": "【看板回复】worker「{{title}}」（dispatch {{dispatchId}}，问题 {{questionId}}）：\n{{body}}\n\n请用 `orca orchestration reply --id {{questionId}}` 把这条回复转给该 worker。",
         "reply": "【看板回复】worker「{{title}}」（dispatch {{dispatchId}}，已结束本轮、等待回复）：\n{{body}}\n\n请据此继续处理该 worker。"
       }
+    },
+    "view": {
+      "label": "会话分组方式",
+      "dispatch": "按派发",
+      "workspace": "按工作区"
+    },
+    "dispatcher": {
+      "label": "派发者",
+      "all": "全部",
+      "terminal": "终端主会话"
+    },
+    "workspace": {
+      "heading": "工作区",
+      "sessions": "{{count}} 个会话",
+      "removedNamed": "{{name}}（已移除）",
+      "removed": "已移除的工作区",
+      "unresolved": "不在任何工作区",
+      "unresolvedHint": "该目录不属于任何 Orca 工作区",
+      "statusHint": "工作区状态：{{status}}",
+      "unresolvedGroup": "未定位",
+      "unresolvedSection": "未定位",
+      "history": "仅历史（{{count}}）",
+      "origin": "来自 {{name}}",
+      "originHint": "在派发树中查看",
+      "archived": "已归档",
+      "unresolvedBody": "这些会话运行在不属于任何 Orca 工作区的目录里，或会话历史已不再列出它们。",
+      "removedBody": "该工作区已不在工作区列表中。",
+      "empty": "没有匹配的会话"
     }
   }
 }

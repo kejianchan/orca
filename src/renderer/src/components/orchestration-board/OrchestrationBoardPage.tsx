@@ -11,6 +11,8 @@ import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/Ra
 import { OrchestrationBoardDrawer } from './OrchestrationBoardDrawer'
 import { OrchestrationBoardGraph } from './OrchestrationBoardGraph'
 import { OrchestrationBoardRootList } from './OrchestrationBoardRootList'
+import { OrchestrationBoardWorkspacePane } from './OrchestrationBoardWorkspacePane'
+import { BoardViewToggle } from './OrchestrationBoardViewControls'
 import {
   BOARD_FILTER_STATUSES,
   boardNodeMatches,
@@ -22,7 +24,12 @@ import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-stat
 import { useOrchestrationBoardData } from './use-orchestration-board-data'
 import { useOrchestrationBoardSessionActions } from './use-orchestration-board-session-actions'
 import { useOrchestrationBoardManualActions } from './use-orchestration-board-manual-actions'
-import { useOrchestrationBoardFoldPrefs } from './use-orchestration-board-fold-prefs'
+import {
+  useOrchestrationBoardFoldPrefs,
+  useOrchestrationBoardViewPref,
+  type OrchestrationBoardView
+} from './use-orchestration-board-fold-prefs'
+import { useOrchestrationBoardWorkspaces } from './use-orchestration-board-workspaces'
 import {
   boardFoldStacks,
   isBoardFoldActive,
@@ -52,6 +59,8 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
     useOrchestrationBoardFoldPrefs()
   // Parents whose folded settled workers the person opened; forgotten with the orchestration.
   const [expandedStacks, setExpandedStacks] = useState<ReadonlySet<string>>(NO_IDS)
+  const [view, setView] = useOrchestrationBoardViewPref()
+  const workspaces = useOrchestrationBoardWorkspaces(roots)
 
   // With completed work hidden, the board opens on an orchestration that still needs something.
   const root =
@@ -82,13 +91,14 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
 
   const { selectedNode, selectedParent } = useMemo(() => {
     const nodes = new Map<string, BoardNode>()
-    if (root) {
-      walkBoardNode(root.node, (node) => nodes.set(node.id, node))
+    // The workspace view lists workers from every orchestration, so any of them can be selected.
+    for (const candidate of view === 'workspace' ? roots : root ? [root] : []) {
+      walkBoardNode(candidate.node, (node) => nodes.set(node.id, node))
     }
     const node = selectedId ? (nodes.get(selectedId) ?? null) : null
     const parent = node?.parentId ? (nodes.get(node.parentId) ?? null) : null
     return { selectedNode: node, selectedParent: parent }
-  }, [root, selectedId])
+  }, [root, roots, selectedId, view])
 
   const selectRoot = useCallback((id: string): void => {
     setRootId(id)
@@ -96,6 +106,19 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
     setCollapsed(new Set())
     setExpandedStacks(NO_IDS)
   }, [])
+  const changeView = (next: OrchestrationBoardView): void => {
+    setView(next)
+    setSelectedId(null)
+  }
+  // From a workspace card back to the worker's place in its dispatch tree.
+  const openInDispatch = useCallback(
+    (rootKey: string, nodeId: string): void => {
+      setView('dispatch')
+      selectRoot(rootKey)
+      setSelectedId(nodeId)
+    },
+    [selectRoot, setView]
+  )
   const expandStack = useCallback((parentId: string): void => {
     setExpandedStacks((current) => new Set(current).add(parentId))
   }, [])
@@ -170,6 +193,18 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
     </div>
   )
 
+  const drawer = selectedNode ? (
+    <OrchestrationBoardDrawer
+      node={selectedNode}
+      parent={selectedParent}
+      now={now}
+      actions={actions}
+      manualActions={manualActions}
+      onSelect={setSelectedId}
+      onClose={() => setSelectedId(null)}
+    />
+  ) : null
+
   return (
     <RailPage as="main" aria-label={t('orchestrationBoard.title', 'Orchestration Board')}>
       <RailPageHeader
@@ -195,6 +230,7 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
             RAIL_PAGE_GUTTER_X
           )}
         >
+          <BoardViewToggle view={view} onChange={changeView} />
           <div className="flex h-7 w-64 items-center gap-1.5 rounded-md border border-border bg-input/50 px-2 focus-within:ring-2 focus-within:ring-ring/40">
             <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             <ImeInput
@@ -280,48 +316,55 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
             {error}
           </p>
         ) : null}
-        <div className="grid min-h-0 flex-1 grid-cols-[16.5rem_minmax(0,1fr)]">
-          <OrchestrationBoardRootList
+        {view === 'workspace' ? (
+          <OrchestrationBoardWorkspacePane
             roots={roots}
-            selectedId={root?.node.id ?? null}
+            workspaces={workspaces}
             now={now}
-            foldDone={hideCompleted}
-            doneOpen={doneRootsOpen}
-            onDoneOpenChange={setDoneRootsOpen}
-            onSelect={selectRoot}
+            query={query}
+            statuses={statuses}
+            fold={foldActive}
+            selectedId={selectedNode?.id ?? null}
+            drawer={drawer}
+            emptyBody={emptyBody}
+            onSelect={setSelectedId}
+            onOpenInDispatch={openInDispatch}
           />
-          {root ? (
-            <div className="flex min-h-0 min-w-0">
-              <OrchestrationBoardGraph
-                root={root}
-                now={now}
-                filter={filter}
-                selectedId={selectedNode?.id ?? null}
-                collapsed={collapsed}
-                fitVersion={fitVersion}
-                manualActions={manualActions}
-                foldStacks={foldStacks}
-                onSelect={setSelectedId}
-                onToggleCollapse={toggleCollapse}
-                onExpandAll={expandAll}
-                onExpandStack={expandStack}
-              />
-              {selectedNode ? (
-                <OrchestrationBoardDrawer
-                  node={selectedNode}
-                  parent={selectedParent}
+        ) : (
+          <div className="grid min-h-0 flex-1 grid-cols-[16.5rem_minmax(0,1fr)]">
+            <OrchestrationBoardRootList
+              roots={roots}
+              selectedId={root?.node.id ?? null}
+              now={now}
+              foldDone={hideCompleted}
+              doneOpen={doneRootsOpen}
+              onDoneOpenChange={setDoneRootsOpen}
+              onSelect={selectRoot}
+            />
+            {root ? (
+              <div className="flex min-h-0 min-w-0">
+                <OrchestrationBoardGraph
+                  root={root}
                   now={now}
-                  actions={actions}
+                  filter={filter}
+                  selectedId={selectedNode?.id ?? null}
+                  collapsed={collapsed}
+                  fitVersion={fitVersion}
                   manualActions={manualActions}
+                  foldStacks={foldStacks}
+                  workspaces={workspaces}
                   onSelect={setSelectedId}
-                  onClose={() => setSelectedId(null)}
+                  onToggleCollapse={toggleCollapse}
+                  onExpandAll={expandAll}
+                  onExpandStack={expandStack}
                 />
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex items-center justify-center">{emptyBody}</div>
-          )}
-        </div>
+                {drawer}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center">{emptyBody}</div>
+            )}
+          </div>
+        )}
       </RailPageBody>
     </RailPage>
   )

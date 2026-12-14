@@ -2,7 +2,10 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { useOrchestrationBoardFoldPrefs } from './use-orchestration-board-fold-prefs'
+import {
+  useOrchestrationBoardFoldPrefs,
+  useOrchestrationBoardViewPref
+} from './use-orchestration-board-fold-prefs'
 
 afterEach(() => {
   window.localStorage.clear()
@@ -25,4 +28,20 @@ it('remembers both choices across mounts', () => {
   const second = renderHook(() => useOrchestrationBoardFoldPrefs())
   expect(second.result.current.hideCompleted).toBe(false)
   expect(second.result.current.doneRootsOpen).toBe(true)
+})
+
+it('opens on dispatch trees and remembers the workspace view', () => {
+  const first = renderHook(() => useOrchestrationBoardViewPref())
+  expect(first.result.current[0]).toBe('dispatch')
+  act(() => first.result.current[1]('workspace'))
+  expect(first.result.current[0]).toBe('workspace')
+  first.unmount()
+  const second = renderHook(() => useOrchestrationBoardViewPref())
+  expect(second.result.current[0]).toBe('workspace')
+})
+
+it('reads an unknown stored view as dispatch trees', () => {
+  window.localStorage.setItem('orca.orchestrationBoard.view', 'kanban')
+  const { result } = renderHook(() => useOrchestrationBoardViewPref())
+  expect(result.current[0]).toBe('dispatch')
 })

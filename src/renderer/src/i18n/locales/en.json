@@ -33710,6 +33710,34 @@
         "question": "[Board reply] Worker \"{{title}}\" (dispatch {{dispatchId}}, question {{questionId}}):\n{{body}}\n\nPass this answer to the worker with `orca orchestration reply --id {{questionId}}`.",
         "reply": "[Board reply] Worker \"{{title}}\" (dispatch {{dispatchId}}, finished its turn and waits for a reply):\n{{body}}\n\nContinue with this worker accordingly."
       }
+    },
+    "view": {
+      "label": "Group sessions",
+      "dispatch": "By dispatch",
+      "workspace": "By workspace"
+    },
+    "dispatcher": {
+      "label": "Dispatched by",
+      "all": "All",
+      "terminal": "Terminal main sessions"
+    },
+    "workspace": {
+      "heading": "Workspaces",
+      "sessions": "{{count}} sessions",
+      "removedNamed": "{{name}} (removed)",
+      "removed": "Removed workspace",
+      "unresolved": "Not in a workspace",
+      "unresolvedHint": "This directory is in no Orca workspace",
+      "statusHint": "Workspace status: {{status}}",
+      "unresolvedGroup": "Not in a workspace",
+      "unresolvedSection": "Not placed",
+      "history": "History only ({{count}})",
+      "origin": "From {{name}}",
+      "originHint": "Show in its dispatch tree",
+      "archived": "Archived",
+      "unresolvedBody": "These sessions ran in a directory outside every Orca workspace, or Session History no longer lists them.",
+      "removedBody": "This workspace is no longer in the workspace list.",
+      "empty": "No sessions match"
     }
   }
 }

@@ -2,6 +2,18 @@ import { useCallback, useState } from 'react'
 
 const HIDE_COMPLETED_KEY = 'orca.orchestrationBoard.hideCompleted'
 const DONE_ROOTS_OPEN_KEY = 'orca.orchestrationBoard.doneRootsOpen'
+const VIEW_KEY = 'orca.orchestrationBoard.view'
+
+/** How the board lists sessions: dispatch trees per main session, or workers grouped by the workspace they run in. */
+export type OrchestrationBoardView = 'dispatch' | 'workspace'
+
+function readView(): OrchestrationBoardView {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'workspace' ? 'workspace' : 'dispatch'
+  } catch {
+    return 'dispatch'
+  }
+}
 
 function readFlag(key: string, fallback: boolean): boolean {
   try {
@@ -28,6 +40,21 @@ function useStoredFlag(key: string, fallback: boolean): [boolean, (value: boolea
     [key]
   )
   return [value, set]
+}
+
+/** The board's remembered view, dispatch trees by default. */
+export function useOrchestrationBoardViewPref(): [
+  OrchestrationBoardView,
+  (view: OrchestrationBoardView) => void
+] {
+  const [view, setView] = useState(readView)
+  const set = useCallback((next: OrchestrationBoardView): void => {
+    try {
+      window.localStorage.setItem(VIEW_KEY, next)
+    } catch {}
+    setView(next)
+  }, [])
+  return [view, set]
 }
 
 /** The board's remembered folding choices: hide settled workers (on by default), and the all-settled roots group (closed by default). */

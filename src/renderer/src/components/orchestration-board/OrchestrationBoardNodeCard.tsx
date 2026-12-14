@@ -23,6 +23,8 @@ import { BoardManualTag } from './OrchestrationBoardManualTag'
 import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
 import { BoardNodeItemChip, BoardNodeWorkerHint } from './OrchestrationBoardNodeFacts'
 import { boardWorkerHint } from './orchestration-board-worker-hint'
+import type { BoardNodeWorkspace } from './orchestration-board-workspace'
+import { BoardWorkspaceTag } from './OrchestrationBoardWorkspaceTag'
 
 type Props = {
   node: BoardNode
@@ -32,6 +34,8 @@ type Props = {
   selected: boolean
   dimmed: boolean
   collapsed: boolean
+  /** Where the session runs; absent when neither its chat nor its directory places it. */
+  workspace?: BoardNodeWorkspace | null
   /** True while this node's manual mark is being saved. */
   manualBusy: boolean
   onSelect: (id: string) => void
@@ -48,6 +52,7 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
   selected,
   dimmed,
   collapsed,
+  workspace = null,
   manualBusy,
   onSelect,
   onToggleCollapse,
@@ -123,12 +128,18 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
               {session.branch ?? '—'}
             </span>
           </span>
-          <span className="mt-1 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
-            <Folder className="size-3 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate font-mono" title={session.cwd ?? undefined}>
-              {session.cwd ?? '—'}
+          {workspace ? (
+            <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
+              <BoardWorkspaceTag workspace={workspace} />
             </span>
-          </span>
+          ) : (
+            <span className="mt-1 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
+              <Folder className="size-3 shrink-0" aria-hidden />
+              <span className="min-w-0 truncate font-mono" title={session.cwd ?? undefined}>
+                {session.cwd ?? '—'}
+              </span>
+            </span>
+          )}
           <span className="mt-auto flex w-full items-center justify-between gap-2 border-t border-border pt-1.5 text-2xs text-muted-foreground">
             <span className="inline-flex min-w-0 items-center gap-1 truncate">
               <MessageSquare className="size-3 shrink-0" aria-hidden />
@@ -141,9 +152,16 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
           </span>
         </>
       ) : (
-        <span className="mt-1.5 text-2xs text-muted-foreground">
-          {t('orchestrationBoard.node.notInHistory', 'Not in Session History')}
-        </span>
+        <>
+          <span className="mt-1.5 text-2xs text-muted-foreground">
+            {t('orchestrationBoard.node.notInHistory', 'Not in Session History')}
+          </span>
+          {workspace ? (
+            <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
+              <BoardWorkspaceTag workspace={workspace} />
+            </span>
+          ) : null}
+        </>
       )}
     </button>
   )

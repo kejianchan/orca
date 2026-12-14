@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { OrchestrationBoardNodeCard } from './OrchestrationBoardNodeCard'
 import { BoardFoldStackCards, BoardFoldStackEdges } from './OrchestrationBoardFoldStack'
 import type { BoardFoldStack } from './orchestration-board-fold'
+import type { BoardNodeWorkspace } from './orchestration-board-workspace'
 import type { OrchestrationBoardManualActions } from './use-orchestration-board-manual-actions'
 import {
   BOARD_STATUSES,
@@ -27,6 +28,7 @@ import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-stat
 import { formatBoardAgo, formatBoardTokens } from './orchestration-board-format'
 
 const NO_STACKS: ReadonlyMap<string, BoardFoldStack> = new Map()
+const NO_WORKSPACES: ReadonlyMap<string, BoardNodeWorkspace> = new Map()
 const NO_EXPAND = (): void => {}
 
 const MIN_ZOOM = 0.3
@@ -79,6 +81,7 @@ export function OrchestrationBoardGraph({
   fitVersion,
   manualActions,
   foldStacks = NO_STACKS,
+  workspaces = NO_WORKSPACES,
   onSelect,
   onToggleCollapse,
   onExpandAll,
@@ -94,6 +97,8 @@ export function OrchestrationBoardGraph({
   manualActions: OrchestrationBoardManualActions
   /** Settled workers folded into one card per parent, by parent id; empty while folding is off. */
   foldStacks?: ReadonlyMap<string, BoardFoldStack>
+  /** Per node id, the workspace the session runs in. */
+  workspaces?: ReadonlyMap<string, BoardNodeWorkspace>
   onSelect: (id: string) => void
   onToggleCollapse: (id: string) => void
   onExpandAll: () => void
@@ -332,6 +337,7 @@ export function OrchestrationBoardGraph({
               selected={selectedId === node.id}
               dimmed={filtering && !boardNodeMatches(node, filter)}
               collapsed={collapsed.has(node.id)}
+              workspace={workspaces.get(node.id) ?? null}
               manualBusy={node.dispatchId ? manualActions.busy.has(node.dispatchId) : false}
               onSelect={onSelect}
               onToggleCollapse={onToggleCollapse}
