@@ -69,7 +69,7 @@ function lastPathPart(path: string): string {
 
 export function buildBoardWorkspaceCatalog(args: {
   worktrees: readonly Worktree[]
-  folderWorkspaces: readonly FolderWorkspace[]
+  folders: readonly FolderWorkspace[]
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
 }): BoardWorkspaceCatalog {
@@ -91,7 +91,7 @@ export function buildBoardWorkspaceCatalog(args: {
       archived: worktree.isArchived
     })
   }
-  for (const folder of args.folderWorkspaces) {
+  for (const folder of args.folders) {
     const key = boardWorkspaceKey(`folder:${folder.id}`)
     if (!key || byKey.has(key)) {
       continue
@@ -108,7 +108,7 @@ export function buildBoardWorkspaceCatalog(args: {
   }
   return {
     byKey,
-    owners: aiVaultSessionOwnerWorkspaces(args.worktrees, args.folderWorkspaces),
+    owners: aiVaultSessionOwnerWorkspaces(args.worktrees, args.folders),
     repos: args.repos
   }
 }
@@ -133,12 +133,21 @@ function workspaceByKey(key: string, catalog: BoardWorkspaceCatalog): BoardNodeW
 }
 
 /** The workspace a conversation names itself: its chat's, or the chat it dispatched from (which survives /clear). */
+/**
+ * The workspace a conversation is named in: where its dispatch record says the worker ran (kept for good, so it
+ * survives /clear and Session History forgetting it), else its chat's, else the chat it dispatched from.
+ */
 function namedWorkspace(node: BoardNode): string | null {
-  return node.session?.structuredSession?.workspaceId ?? node.coordinatorChat?.workspaceId ?? null
+  return (
+    node.latest?.childWorkspaceId ??
+    node.session?.structuredSession?.workspaceId ??
+    node.coordinatorChat?.workspaceId ??
+    null
+  )
 }
 
 /**
- * Per board node id, where it runs: the workspace its chat names, else the workspace whose folder holds its
+ * Per board node id, where it runs: the workspace its record or chat names, else the workspace whose folder holds its
  * working directory (the longest match, so a branch folder registered as its own workspace wins over its parent).
  * A node with neither is absent.
  */

@@ -6,6 +6,7 @@ import { listStructuredProviderSessionOwnership } from '../native-chat/agent-ses
 import { getSessionRelationStore } from './session-relation-store'
 import { sessionRelationChatWorkspace } from './session-relation-chat-workspace'
 import { createSessionRelationRecorder, type RelationDispatch } from './session-relation-recorder'
+import { readWorkerPlaces, workerPlaceWorkspace } from './session-relation-child-workspace-backfill'
 
 /** Subscribes to worker status and records which conversation dispatched which; read-only toward status and orchestration. */
 export function installSessionRelationSubscription(
@@ -37,6 +38,22 @@ export function installSessionRelationSubscription(
       return head ? { agent: head.provider, sessionId: head.providerSessionId } : null
     },
     chatWorkspace: sessionRelationChatWorkspace,
+    // A chat worker sits in its chat's workspace; a terminal worker where its hook reported it, else where
+    // worker-start placed it.
+    childWorkspace: (event, dispatch) => {
+      const chatId = chatPaneKeySessionId(event.paneKey)
+      const chat = chatId ? sessionRelationChatWorkspace(chatId) : null
+      if (chat) {
+        return chat
+      }
+      if (event.worktreeId) {
+        return event.worktreeId
+      }
+      const db = runtime.getExistingOrchestrationDb()
+      return db
+        ? workerPlaceWorkspace(readWorkerPlaces(db, [dispatch.id]).get(dispatch.id), undefined)
+        : null
+    },
     terminalProviderSession: (paneKey) => {
       let row: ReturnType<typeof agentHookServer.getStatusSnapshotForPane>[number] | undefined
       for (const entry of agentHookServer.getStatusSnapshotForPane(paneKey)) {

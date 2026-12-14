@@ -8,6 +8,7 @@ import {
   type SessionRelationManualPrevious,
   type SessionRelationManualState
 } from '../../shared/session-relations/session-relation-types'
+import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
 
 function isEnd(value: unknown): value is SessionRelationEnd {
   return (
@@ -164,6 +165,15 @@ export function parseRelations(text: string): SessionRelation[] | null {
         typeof entry.parentWorkspaceId === 'string'
           ? entry.parentWorkspaceId
           : undefined
+      // Files written before the worker's workspace was kept have no such field; the board places it by directory.
+      const childWorkspaceId =
+        'childWorkspaceId' in entry && typeof entry.childWorkspaceId === 'string'
+          ? normalizeSessionRelationWorkspaceId(entry.childWorkspaceId)
+          : null
+      const childHostId =
+        'childHostId' in entry && typeof entry.childHostId === 'string' && entry.childHostId
+          ? entry.childHostId
+          : undefined
       relations.push({
         parent: entry.parent,
         child: entry.child,
@@ -171,6 +181,8 @@ export function parseRelations(text: string): SessionRelation[] | null {
         recordedAt: entry.recordedAt,
         ...(parentOrcaSessionId ? { parentOrcaSessionId } : {}),
         ...(parentWorkspaceId ? { parentWorkspaceId } : {}),
+        ...(childWorkspaceId ? { childWorkspaceId } : {}),
+        ...(childHostId ? { childHostId } : {}),
         ...(finalState ? { finalState } : {}),
         ...(manualState ? { manualState } : {}),
         ...(acceptance ? { acceptance } : {}),

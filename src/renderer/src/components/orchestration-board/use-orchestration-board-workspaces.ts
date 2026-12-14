@@ -15,18 +15,18 @@ export function useOrchestrationBoardWorkspaces(
   roots: readonly BoardRoot[]
 ): ReadonlyMap<string, BoardNodeWorkspace> {
   const worktrees = useAllWorktrees()
-  const folderWorkspaces = useAppStore(selectFolderWorkspaces)
+  const folders = useAppStore(selectFolderWorkspaces)
   const projectGroups = useAppStore((state) => state.projectGroups)
   const repos = useRepos()
   const catalog = useMemo(
     () =>
       buildBoardWorkspaceCatalog({
         worktrees,
-        folderWorkspaces,
+        folders,
         repos,
         projectGroups
       }),
-    [folderWorkspaces, projectGroups, repos, worktrees]
+    [folders, projectGroups, repos, worktrees]
   )
   return useMemo(() => resolveBoardWorkspaces(roots, catalog), [catalog, roots])
 }

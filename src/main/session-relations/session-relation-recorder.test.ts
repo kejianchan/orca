@@ -17,6 +17,7 @@ function setup(
     dispatch?: RelationDispatch | undefined
     chat?: Record<string, string>
     workspace?: Record<string, string>
+    childWorkspace?: () => string | null
   } = {}
 ) {
   const record = vi.fn().mockResolvedValue(true)
@@ -27,6 +28,7 @@ function setup(
     chatProviderSession: (id) =>
       over.chat?.[id] ? { agent: 'claude', sessionId: over.chat[id] } : null,
     chatWorkspace: (id) => over.workspace?.[id] ?? null,
+    ...(over.childWorkspace ? { childWorkspace: over.childWorkspace } : {}),
     terminalProviderSession: (pane) =>
       pane === 'tab1:leafA' ? { agent: 'claude', sessionId: 'parent-sess' } : null,
     record,
@@ -121,6 +123,39 @@ describe('session relation recorder', () => {
     const unresolved = setup({ dispatch: dispatch({ creator_pane_key: 'x:y' }) })
     unresolved.recorder.observe(workerEvent)
     expect([replay, none, unresolved].map((s) => s.record.mock.calls.length)).toEqual([0, 0, 0])
+  })
+})
+
+describe('worker workspace on a recorded dispatch', () => {
+  it('keeps the workspace the worker ran in, in its bare form', () => {
+    const { recorder, record } = setup({
+      dispatch: dispatch(),
+      childWorkspace: () => 'worktree:repo::/w/orca'
+    })
+    recorder.observe(workerEvent)
+    expect(record.mock.calls[0][0]).toMatchObject({ childWorkspaceId: 'repo::/w/orca' })
+  })
+
+  it('keeps a folder workspace as it is, and records without one when nothing places the worker', () => {
+    const folder = setup({ dispatch: dispatch(), childWorkspace: () => 'folder:star-login' })
+    folder.recorder.observe(workerEvent)
+    expect(folder.record.mock.calls[0][0].childWorkspaceId).toBe('folder:star-login')
+    const nowhere = setup({ dispatch: dispatch(), childWorkspace: () => null })
+    nowhere.recorder.observe(workerEvent)
+    expect(nowhere.record.mock.calls[0][0]).not.toHaveProperty('childWorkspaceId')
+  })
+
+  it('still records the dispatch when the workspace lookup fails', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { recorder, record } = setup({
+      dispatch: dispatch(),
+      childWorkspace: () => {
+        throw new Error('no catalog')
+      }
+    })
+    recorder.observe(workerEvent)
+    expect(record).toHaveBeenCalledTimes(1)
+    expect(record.mock.calls[0][0]).not.toHaveProperty('childWorkspaceId')
   })
 })
 

@@ -9,6 +9,7 @@ import {
   backfillParentChats,
   type SessionRelationChatWorkspace
 } from './session-relation-parent-chat-backfill'
+import { backfillChildWorkspaces } from './session-relation-child-workspace-backfill'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import {
@@ -180,6 +181,11 @@ export async function listSessionRelationsWithLiveState(
     await backfillParentChats(db, store, chatWorkspace)
   } catch (error) {
     console.warn('[session-relations] could not backfill coordinator chats:', error)
+  }
+  try {
+    await backfillChildWorkspaces(db, store, chatWorkspace)
+  } catch (error) {
+    console.warn('[session-relations] could not backfill worker workspaces:', error)
   }
   const relations: SessionRelation[] = await store.list()
   if (!db || relations.length === 0) {

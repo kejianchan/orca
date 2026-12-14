@@ -108,7 +108,7 @@ describe('resolveBoardWorkspaces', () => {
         comment: 'ship friday'
       })
     ],
-    folderWorkspaces: [
+    folders: [
       folder('home', '/bots/orca-bot', { name: 'Orca bot home' }),
       folder('star', '/w/star', { name: 'star' }),
       folder('star-login', '/w/star/feat-login', {
@@ -211,6 +211,29 @@ describe('resolveBoardWorkspaces', () => {
       label: 'old-branch',
       path: '/w/old-branch',
       info: null
+    })
+  })
+  it('places a worker by the workspace its dispatch record kept before its chat or directory', () => {
+    const roots = buildOrchestrationBoard(
+      [
+        rel('main', 'recorded', { childWorkspaceId: 'folder:star-login' }),
+        rel('main', 'forgotten', { childWorkspaceId: 'repo-orca::/w/orca' })
+      ],
+      [
+        session('main'),
+        session('recorded', {
+          cwd: '/w/orca',
+          structuredSession: { sessionId: 'c', workspaceId: 'folder:home' }
+        })
+      ],
+      NOW
+    )
+    const placed = resolveBoardWorkspaces(roots, catalog)
+    expect(placed.get('recorded')?.key).toBe('folder:star-login')
+    // Session History no longer lists it, yet the record still places it.
+    expect(placed.get('forgotten')).toMatchObject({
+      key: 'worktree:repo-orca::/w/orca',
+      info: { name: 'orca' }
     })
   })
 })

@@ -324,4 +324,44 @@ describe('SessionRelationStore', () => {
       parentWorkspaceId: 'folder:c'
     })
   })
+  it('reads the worker workspace in its bare form and the reserved host, and drops malformed ones', async () => {
+    await writeFile(
+      join(dir, SESSION_RELATIONS_FILE),
+      JSON.stringify({
+        version: 1,
+        relations: [
+          { ...relation('a'), childWorkspaceId: 'worktree:repo::/w/a', childHostId: 'ssh:box' },
+          { ...relation('b'), childWorkspaceId: 'folder:b' },
+          { ...relation('c'), childWorkspaceId: 7, childHostId: '' },
+          relation('d')
+        ]
+      })
+    )
+    const list = await new SessionRelationStore(dir).list()
+    expect(list[0]).toMatchObject({ childWorkspaceId: 'repo::/w/a', childHostId: 'ssh:box' })
+    expect(list[1]?.childWorkspaceId).toBe('folder:b')
+    expect(list[2]).not.toHaveProperty('childWorkspaceId')
+    expect(list[2]).not.toHaveProperty('childHostId')
+    expect(list[3]).toEqual(relation('d'))
+  })
+
+  it('fills a missing worker workspace once and never replaces a recorded one', async () => {
+    const store = new SessionRelationStore(dir)
+    await store.record(relation('a'))
+    await store.record(relation('b', { childWorkspaceId: 'folder:kept' }))
+    const filled = await store.setChildWorkspaces([
+      { dispatchId: 'd-a', childWorkspaceId: 'worktree:repo::/w/a' },
+      { dispatchId: 'd-b', childWorkspaceId: 'folder:other' },
+      { dispatchId: 'd-missing', childWorkspaceId: 'folder:x' }
+    ])
+    expect(filled).toBe(1)
+    expect(
+      await store.setChildWorkspaces([{ dispatchId: 'd-a', childWorkspaceId: 'folder:y' }])
+    ).toBe(0)
+    const byId = new Map(
+      (await new SessionRelationStore(dir).list()).map((entry) => [entry.dispatchId, entry])
+    )
+    expect(byId.get('d-a')?.childWorkspaceId).toBe('repo::/w/a')
+    expect(byId.get('d-b')?.childWorkspaceId).toBe('folder:kept')
+  })
 })

@@ -7,6 +7,7 @@ import type {
   SessionRelationFinalState,
   SessionRelationManualState
 } from '../../shared/session-relations/session-relation-types'
+import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
 import { parseRelations } from './session-relation-record-parse'
 
 const FILE_VERSION = 1
@@ -149,6 +150,31 @@ export class SessionRelationStore {
         parentOrcaSessionId: entry.parentOrcaSessionId,
         ...(workspace ? { parentWorkspaceId: workspace } : {})
       })
+      filled++
+    }
+    if (filled > 0) {
+      await this.persist(map)
+    }
+    return filled
+  }
+
+  /**
+   * Fills the workspace a recorded dispatch's worker ran in, where a record lacks it; a recorded workspace is never
+   * replaced. Returns how many changed.
+   */
+  async setChildWorkspaces(
+    entries: readonly { dispatchId: string; childWorkspaceId: string }[]
+  ): Promise<number> {
+    const map = await this.load()
+    let filled = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      const workspace = normalizeSessionRelationWorkspaceId(entry.childWorkspaceId)
+      if (!existing || existing.childWorkspaceId || !workspace) {
+        continue
+      }
+      map.set(key, { ...existing, childWorkspaceId: workspace })
       filled++
     }
     if (filled > 0) {

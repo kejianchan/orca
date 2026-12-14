@@ -86,6 +86,14 @@ export type SessionRelation = {
   parentOrcaSessionId?: string
   /** That chat's workspace when recorded, so a bot's chat keeps its bot after /clear moves the chat on. */
   parentWorkspaceId?: string
+  /**
+   * The workspace the worker ran in when recorded, as a bare workspace id (`repoId::path` for a git worktree,
+   * `folder:<id>` for a folder workspace). Absent on records written before it was kept, until a backfill fills it,
+   * and when nothing placed the worker.
+   */
+  childWorkspaceId?: string
+  /** Reserved for the execution host that ran the worker; not written yet, so the worker's host is this one. */
+  childHostId?: string
   /** Absent on records written before final states were kept, and while the dispatch is unfinished. */
   finalState?: SessionRelationFinalState
   /** A person's override from the Orchestration Board; it changes only what the board shows, never the dispatch. */
