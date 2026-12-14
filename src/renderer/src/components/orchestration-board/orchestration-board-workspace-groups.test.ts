@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BoardWorkspaceStatusId } from '../../../../shared/session-relations/board-workspace-status'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { buildOrchestrationBoard } from './orchestration-board-model'
@@ -141,6 +142,62 @@ describe('buildBoardWorkspaceGroups', () => {
     const fromWorker = entries.find((entry) => entry.node.id === 'nested')!
     expect(boardEntryOrigin(fromMain, [orcaBot])).toBe('Orca · main')
     expect(boardEntryOrigin(fromWorker, [orcaBot])).toBe('a')
+  })
+})
+
+describe('released workspaces', () => {
+  const placed = (key: string, label: string): BoardNodeWorkspace => ({
+    key,
+    label,
+    path: null,
+    info: { key, name: label, projectName: null, path: `/w/${label}`, comment: '', archived: false }
+  })
+  const roots = buildOrchestrationBoard(
+    [
+      rel('main', 'shipped', { live: { status: 'completed' } }),
+      rel('main', 'still', { live: { status: 'dispatched' } }),
+      rel('main', 'idle', { live: { status: 'completed' } }),
+      rel('main', 'old', {
+        recordedAt: NOW - 3 * DAY,
+        finalState: { status: 'completed', endedAt: NOW - 3 * DAY }
+      })
+    ],
+    [],
+    NOW
+  )
+  const workspaces = new Map([
+    ['shipped', placed('folder:shipped', 'shipped')],
+    ['still', placed('folder:still', 'still')],
+    ['idle', placed('folder:idle', 'idle')],
+    ['old', placed('folder:old', 'old')]
+  ])
+  const released = new Set(['folder:shipped', 'folder:still', 'folder:old'])
+  const statusOf = (key: string): BoardWorkspaceStatusId =>
+    released.has(key) ? 'released' : 'in-progress'
+
+  it('folds a released workspace once none of its workers is open, ahead of history', () => {
+    const groups = buildBoardWorkspaceGroups(roots, workspaces, { now: NOW, statusOf })
+    expect(groups.map((group) => [group.key, group.section])).toEqual([
+      ['folder:still', 'active'],
+      ['folder:idle', 'active'],
+      ['folder:shipped', 'released'],
+      ['folder:old', 'released']
+    ])
+  })
+
+  it('keeps the old sections when no status is known', () => {
+    const groups = buildBoardWorkspaceGroups(roots, workspaces, { now: NOW })
+    expect(groups.find((group) => group.key === 'folder:shipped')?.section).toBe('active')
+    expect(groups.find((group) => group.key === 'folder:old')?.section).toBe('history')
+  })
+
+  it('does not fold a workspace the board cannot name', () => {
+    const groups = buildBoardWorkspaceGroups(
+      roots,
+      new Map([['shipped', place('folder:shipped', 'shipped')]]),
+      { now: NOW, statusOf }
+    )
+    expect(groups.find((group) => group.key === 'folder:shipped')?.section).toBe('active')
   })
 })
 

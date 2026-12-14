@@ -1,6 +1,8 @@
 import { ChevronDown, ChevronRight, FolderX, TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { boardWorkspaceStatusLabel } from '../../../../shared/session-relations/board-workspace-status'
 import { BOARD_STATUSES } from './orchestration-board-model'
 import { BOARD_STATUS_STYLE } from './orchestration-board-status'
 import { formatBoardAgo } from './orchestration-board-format'
@@ -152,13 +154,18 @@ function Section({
   )
 }
 
-/** Workspaces with dispatched work, newest first; then sessions no workspace holds; then quiet, all-settled ones. */
+/**
+ * Workspaces with dispatched work, newest first; then sessions no workspace holds; then, folded, released workspaces
+ * and quiet, all-settled ones.
+ */
 export function OrchestrationBoardWorkspaceList({
   groups,
   selectedKey,
   now,
   historyOpen,
   onHistoryOpenChange,
+  releasedOpen,
+  onReleasedOpenChange,
   onSelect
 }: {
   groups: readonly BoardWorkspaceGroup[]
@@ -166,10 +173,18 @@ export function OrchestrationBoardWorkspaceList({
   now: number
   historyOpen: boolean
   onHistoryOpenChange: (open: boolean) => void
+  releasedOpen: boolean
+  onReleasedOpenChange: (open: boolean) => void
   onSelect: (key: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const history = groups.filter((group) => group.section === 'history')
+  const released = groups.filter((group) => group.section === 'released')
+  // The heading reuses the board's own status label table, as the badges do.
+  const releasedLabel = boardWorkspaceStatusLabel(
+    'released',
+    i18n.resolvedLanguage ?? i18n.language
+  )
   return (
     <nav
       aria-label={t('orchestrationBoard.workspace.heading', 'Workspaces')}
@@ -188,6 +203,14 @@ export function OrchestrationBoardWorkspaceList({
         selectedKey={selectedKey}
         now={now}
         onSelect={onSelect}
+      />
+      <Section
+        heading={`${releasedLabel} (${released.length})`}
+        groups={released}
+        selectedKey={selectedKey}
+        now={now}
+        onSelect={onSelect}
+        fold={{ open: releasedOpen, onOpenChange: onReleasedOpenChange }}
       />
       <Section
         heading={t('orchestrationBoard.workspace.history', 'History only ({{count}})', {

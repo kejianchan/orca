@@ -11,6 +11,7 @@ import {
   type BoardRoot,
   type BoardStatus
 } from './orchestration-board-model'
+import type { BoardWorkspaceStatusId } from '../../../../shared/session-relations/board-workspace-status'
 import { isBoardSettledStatus } from './orchestration-board-fold'
 import { parseBoardTime } from './orchestration-board-format'
 import type { BoardNodeWorkspace } from './orchestration-board-workspace'
@@ -67,8 +68,11 @@ export type BoardWorkspaceEntry = {
   recent: boolean
 }
 
-/** `active` groups list first; `history` holds groups that are all settled and quiet for a day; `unresolved` last. */
-export type BoardWorkspaceSection = 'active' | 'history' | 'unresolved'
+/**
+ * `active` groups list first; `released` holds workspaces the board marks released once none of their workers is
+ * still open; `history` holds groups that are all settled and quiet for a day; `unresolved` last.
+ */
+export type BoardWorkspaceSection = 'active' | 'released' | 'history' | 'unresolved'
 
 export type BoardWorkspaceGroup = {
   /** The workspace key, or {@link BOARD_UNRESOLVED_WORKSPACE}. */
@@ -102,7 +106,12 @@ function isQuietStatus(status: BoardStatus | null): boolean {
 export function buildBoardWorkspaceGroups(
   roots: readonly BoardRoot[],
   workspaces: ReadonlyMap<string, BoardNodeWorkspace>,
-  options: { now: number; include?: (entry: BoardWorkspaceEntry) => boolean }
+  options: {
+    now: number
+    include?: (entry: BoardWorkspaceEntry) => boolean
+    /** The board's own status of a workspace, by its key; without it no group counts as released. */
+    statusOf?: (workspaceKey: string) => BoardWorkspaceStatusId
+  }
 ): BoardWorkspaceGroup[] {
   const recentSince = options.now - ORCHESTRATION_RECENT_WINDOW_MS
   const groups = new Map<string, BoardWorkspaceGroup>()
@@ -151,17 +160,23 @@ export function buildBoardWorkspaceGroups(
   const out = [...groups.values()]
   for (const group of out) {
     group.entries.sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-    if (
-      group.section === 'active' &&
-      group.entries.every((entry) => !entry.recent && isQuietStatus(entry.node.status))
-    ) {
+    if (group.section !== 'active') {
+      continue
+    }
+    const allQuiet = group.entries.every((entry) => isQuietStatus(entry.node.status))
+    // Why only once quiet: a released workspace whose worker still runs or waits keeps that work in sight.
+    const statusKey = group.workspace?.info?.key
+    if (allQuiet && statusKey && options.statusOf?.(statusKey) === 'released') {
+      group.section = 'released'
+    } else if (allQuiet && group.entries.every((entry) => !entry.recent)) {
       group.section = 'history'
     }
   }
   const order: Record<BoardWorkspaceSection, number> = {
     active: 0,
-    history: 1,
-    unresolved: 2
+    released: 1,
+    history: 2,
+    unresolved: 3
   }
   return out.sort(
     (a, b) => order[a.section] - order[b.section] || b.lastActivityAt - a.lastActivityAt

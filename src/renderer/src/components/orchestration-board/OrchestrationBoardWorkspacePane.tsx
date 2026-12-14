@@ -12,6 +12,7 @@ import {
 import { OrchestrationBoardWorkspaceList } from './OrchestrationBoardWorkspaceList'
 import { OrchestrationBoardWorkspaceView } from './OrchestrationBoardWorkspaceView'
 import { BoardDispatcherFilter } from './OrchestrationBoardViewControls'
+import { useBoardWorkspaceStatus } from './orchestration-board-workspace-status'
 
 const NO_STATUSES: ReadonlySet<BoardStatus> = new Set()
 
@@ -53,6 +54,8 @@ export function OrchestrationBoardWorkspacePane({
   const [groupKey, setGroupKey] = useState<string | null>(null)
   const [dispatcher, setDispatcher] = useState<BoardDispatcherKey | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [releasedOpen, setReleasedOpen] = useState(false)
+  const statusOf = useBoardWorkspaceStatus()?.statusOf
 
   const dispatchers = useMemo(() => boardDispatchers(roots, bots), [bots, roots])
   // A dispatcher that no longer has orchestrations stops filtering.
@@ -62,6 +65,7 @@ export function OrchestrationBoardWorkspacePane({
     const needle = query.trim().toLowerCase()
     return buildBoardWorkspaceGroups(roots, workspaces, {
       now,
+      statusOf,
       include: (entry) => {
         if (activeDispatcher && boardDispatcherKey(entry.root, bots) !== activeDispatcher) {
           return false
@@ -77,7 +81,7 @@ export function OrchestrationBoardWorkspacePane({
         )
       }
     })
-  }, [activeDispatcher, bots, now, query, roots, statuses, workspaces])
+  }, [activeDispatcher, bots, now, query, roots, statusOf, statuses, workspaces])
   const group = groups.find((candidate) => candidate.key === groupKey) ?? groups[0] ?? null
 
   const selectGroup = useCallback(
@@ -108,6 +112,8 @@ export function OrchestrationBoardWorkspacePane({
           now={now}
           historyOpen={historyOpen}
           onHistoryOpenChange={setHistoryOpen}
+          releasedOpen={releasedOpen}
+          onReleasedOpenChange={setReleasedOpen}
           onSelect={selectGroup}
         />
         {group ? (
