@@ -23,11 +23,21 @@ const SENTENCE_OUTCOMES: [RegExp, AgentSessionHookOutcome][] = [
   [/^Operation stopped by hook:?\s*/, 'stopped']
 ]
 
+/** Only the notice's kind and task id are kept, never the prompt copy. */
+function blockClueOf(text: string) {
+  const copy = /\n+Original prompt:\s*<task-notification>([\s\S]*)/.exec(text)
+  if (!copy) {
+    return undefined
+  }
+  const taskId = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(copy[1] ?? '')?.[1]
+  return { taskNotification: taskId ? { taskId } : {} }
+}
+
 function hookOutcomeOf(message: Record<string, unknown>, text: string) {
   const structured = claudeRecord(message.prompt_submit_outcome)
   const outcome = STRUCTURED_OUTCOMES.get(structured?.kind)
   if (outcome) {
-    return hookOutcomeRowBody(outcome, [claudeText(structured?.reason) ?? ''])
+    return hookOutcomeRowBody(outcome, [claudeText(structured?.reason) ?? ''], blockClueOf(text))
   }
   const sentence = SENTENCE_OUTCOMES.find(([prefix]) => prefix.test(text))
   if (!sentence) {
@@ -36,7 +46,7 @@ function hookOutcomeOf(message: Record<string, unknown>, text: string) {
   // Remove the prompt copy before extracting a possibly empty reason.
   const [sentenceText = ''] = text.split(/\n+Original prompt:/)
   const reason = sentenceText.replace(sentence[0], '').replace(/^\[[^\]\n]+\]: /, '')
-  return hookOutcomeRowBody(sentence[1], [reason])
+  return hookOutcomeRowBody(sentence[1], [reason], blockClueOf(text))
 }
 
 export function claudeInformationalRowBody(

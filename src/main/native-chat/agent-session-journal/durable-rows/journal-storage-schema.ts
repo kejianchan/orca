@@ -146,6 +146,12 @@ const block = lazyZodSchema(() =>
       failure: storedFailureFact.optional(),
       liveRetryShown: z.literal(true).optional(),
       ciResultAt: z.number().optional(),
+      hookBlock: z
+        .object({
+          reason: z.string(),
+          taskNotification: z.object({ taskId: z.string().optional() }).optional()
+        })
+        .optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,

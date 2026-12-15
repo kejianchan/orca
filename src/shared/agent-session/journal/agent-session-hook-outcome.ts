@@ -2,6 +2,9 @@
 
 import type { AgentJournalPlainStatusItem } from './agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from './agent-session-turn-notice'
+import type { AgentJournalHookBlock } from './agent-session-hook-block'
+
+const HOOK_BLOCK_REASON_LIMIT = 2000
 
 /** A Stop hook sent the agent back to work, so the reply before this row was an answer. */
 export const AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION = 'hook-sent-back'
@@ -20,7 +23,8 @@ const HOOK_OUTCOME_ROWS: Record<AgentSessionHookOutcome, { header: string; prese
 
 export function hookOutcomeRowBody(
   outcome: AgentSessionHookOutcome,
-  details: readonly string[]
+  details: readonly string[],
+  blockClue?: Omit<AgentJournalHookBlock, 'reason'>
 ): AgentJournalPlainStatusItem {
   const { header, presentation } = HOOK_OUTCOME_ROWS[outcome]
   const lines = details.map((detail) => detail.trim()).filter((detail) => detail.length > 0)
@@ -33,6 +37,9 @@ export function hookOutcomeRowBody(
         ? `${header}.`
         : lines.length === 1
           ? `${header}: ${lines[0]}`
-          : [header, ...lines].join('\n')
+          : [header, ...lines].join('\n'),
+    ...(outcome === 'blocked'
+      ? { hookBlock: { reason: lines.join('\n').slice(0, HOOK_BLOCK_REASON_LIMIT), ...blockClue } }
+      : {})
   }
 }

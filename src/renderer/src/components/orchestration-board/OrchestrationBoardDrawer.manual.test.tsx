@@ -30,6 +30,7 @@ function renderDrawer(
       manualActions={boardManualActionsFrom({ setCompleted })}
       onSelect={() => {}}
       onClose={() => {}}
+      onHookBlockCleared={() => {}}
     />
   )
 }

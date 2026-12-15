@@ -33602,6 +33602,28 @@
       "progressNote": "Latest progress",
       "items": "Linked items"
     },
+    "hookBlock": {
+      "tag": "Input blocked",
+      "title": "Input blocked",
+      "type": "Type",
+      "dispatchId": "Dispatch",
+      "messageIds": "Messages",
+      "from": "From",
+      "taskId": "Task",
+      "notice": "Notice",
+      "time": "Time",
+      "count": "Times",
+      "dismiss": "Mark as handled",
+      "notified": "Notified {{to}}",
+      "noticeBlocked": "The notice itself was blocked; nobody was notified again",
+      "noDispatcher": "There was no dispatcher to notify",
+      "kind": {
+        "task": "Dispatched task brief",
+        "mail": "Orchestration message",
+        "taskNotification": "Background task or subagent completion notice",
+        "unknown": "Could not tell"
+      }
+    },
     "manual": {
       "tag": "Manual",
       "tagTitle": "Marked as completed by hand on {{time}} (was: {{previous}})",

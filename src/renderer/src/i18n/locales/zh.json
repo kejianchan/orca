@@ -31666,6 +31666,28 @@
       "progressNote": "最近进展",
       "items": "关联 Item"
     },
+    "hookBlock": {
+      "tag": "输入被拦截",
+      "title": "输入被拦截",
+      "type": "类型",
+      "dispatchId": "派发",
+      "messageIds": "消息",
+      "from": "发件人",
+      "taskId": "任务",
+      "notice": "通知情况",
+      "time": "时间",
+      "count": "次数",
+      "dismiss": "已处理",
+      "notified": "已通知 {{to}}",
+      "noticeBlocked": "通知本身被拦，未再通知",
+      "noDispatcher": "没有可通知的派发者",
+      "kind": {
+        "task": "派发任务说明",
+        "mail": "编排消息",
+        "taskNotification": "后台任务或子代理完成通知",
+        "unknown": "无法判断"
+      }
+    },
     "manual": {
       "tag": "手动",
       "tagTitle": "于 {{time}} 手动标记为已完成（原状态：{{previous}}）",

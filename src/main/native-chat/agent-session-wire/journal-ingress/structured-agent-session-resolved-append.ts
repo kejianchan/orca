@@ -8,6 +8,7 @@ import type {
 import { structuredAgentSessionJournalAppendOptions } from './structured-agent-session-journal-append-options'
 import type { StructuredAgentSessionSinkQueue } from './structured-agent-session-event-sink-queue'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
+import { withHookBlockedInputReport } from './hook-blocked-input-observer'
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
 
 /** The writer resolves each item at its queue position, seeing prior writes and no later ones. */
@@ -96,9 +97,11 @@ function committedRow(items: readonly AgentJournalRenderItem[], itemId: string) 
 
 /** One provider item; `onCommitted` receives the row as written. */
 export function createStructuredAgentSessionItemAppend(
-  queue: StructuredAgentSessionSinkQueue
+  queue: StructuredAgentSessionSinkQueue,
+  sessionId: string
 ): NonNullable<StructuredAgentSessionEventSink['tryAppendItem']> {
-  return (identity, body, options, onCommitted) => {
+  return (identity, body, options, committed) => {
+    const onCommitted = withHookBlockedInputReport(sessionId, body, queue.journalHistory, committed)
     const reservedBytes = estimateStructuredAgentSessionItemBytes(identity, body)
     const itemId = onCommitted && agentJournalItemKey(identity)
     return queue.submit({

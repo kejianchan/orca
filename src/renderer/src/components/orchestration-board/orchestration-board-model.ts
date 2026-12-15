@@ -7,6 +7,7 @@ import type {
   SessionRelationEnd,
   SessionRelationView
 } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
 import type { Bot } from '../../../../shared/bot-types'
 import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -94,6 +95,8 @@ export type BoardNode = {
   itemClosure: BoardItemClosure | null
   /** Whether the latest dispatch can be marked completed; null for a root too, which has no dispatch. */
   manualBlock: BoardManualBlock
+  /** A hook blocked an input of this session and nobody has dismissed it; roots and coordinators can carry one too. */
+  hookBlock: SessionHookBlock | null
   /** Every dispatch from the parent, oldest first; empty for a root. */
   dispatches: BoardDispatch[]
   /** The latest dispatch's record as read, with its worker status, linked items and main session; null for a root. */
@@ -192,11 +195,14 @@ export function walkBoardNode(node: BoardNode, visit: (node: BoardNode) => void)
   }
 }
 
+const NO_HOOK_BLOCKS: ReadonlyMap<string, SessionHookBlock> = new Map()
+
 /** Main→worker trees for every conversation the relation records name; a recorded id Session History lacks still gets a node. */
 export function buildOrchestrationBoard(
   relations: readonly SessionRelationView[],
   sessions: readonly AiVaultSession[],
-  now: number
+  now: number,
+  hookBlocks: ReadonlyMap<string, SessionHookBlock> = NO_HOOK_BLOCKS
 ): BoardRoot[] {
   if (relations.length === 0) {
     return []
@@ -277,6 +283,7 @@ export function buildOrchestrationBoard(
       itemClosure: derived?.itemClosure ?? null,
       manualBlock: relation ? boardManualBlock(relation) : null,
       ...boardAcceptFacts(relation, derived),
+      hookBlock: hookBlocks.get(session.sessionId) ?? relation?.hookBlock ?? null,
       dispatches,
       latest: relation ?? null,
       coordinatorChat: coordinatorChats.get(session.sessionId) ?? null,

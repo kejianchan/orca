@@ -1,6 +1,7 @@
 import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { installHookBlockEscalation } from '../runtime/orchestration/workers/hook-blocks/install-hook-block-escalation'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { listStructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { getSessionRelationStore } from './session-relation-store'
@@ -10,7 +11,7 @@ import { readWorkerPlaces, workerPlaceWorkspace } from './session-relation-child
 
 /** Subscribes to worker status and records which conversation dispatched which; read-only toward status and orchestration. */
 export function installSessionRelationSubscription(
-  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>,
+  runtime: OrcaRuntimeService,
   userDataPath: string
 ): () => void {
   const store = getSessionRelationStore(userDataPath)
@@ -72,7 +73,12 @@ export function installSessionRelationSubscription(
     record: (relation) => store.record(relation),
     now: () => Date.now()
   })
-  return agentHookServer.subscribeEnrichedStatus((event) => recorder.observe(event))
+  const stopRecording = agentHookServer.subscribeEnrichedStatus((event) => recorder.observe(event))
+  const stopHookBlocks = installHookBlockEscalation(runtime, userDataPath)
+  return () => {
+    stopRecording()
+    stopHookBlocks()
+  }
 }
 
 function findByAssigneeSession(

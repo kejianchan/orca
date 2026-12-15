@@ -1,3 +1,4 @@
+import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
 import type {
   SessionRelationAcceptArgs,
   SessionRelationAcceptResult,
@@ -77,6 +78,10 @@ export type AiVaultApi = {
   acceptSessionRelationDispatch: (
     args: SessionRelationAcceptArgs
   ) => Promise<SessionRelationAcceptResult>
+  /** Dismisses a session's hook block on the Orchestration Board (board store only); a new block shows again. */
+  clearSessionHookBlock: (sessionId: string) => Promise<SessionHookBlockClearResult>
+  /** Fires when a session's hook block appears, merges or is dismissed; re-read the relations. */
+  onSessionHookBlocksChanged: (callback: () => void) => () => void
   /** Reviewer bots' checklists with the Orchestration Board's own records about their entries; read only. */
   listReviewChecklists: () => Promise<ReviewChecklistsResult>
   /** Sends checklist entries to a bot or a new agent and records where they went (board store only). */

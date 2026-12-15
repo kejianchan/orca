@@ -3,6 +3,7 @@ import type { AgentSessionProviderContextBoundary } from '../conversation-contex
 import type { AgentSessionCompactionTokens } from '../conversation-context/agent-session-compaction'
 import type { AgentSessionHarnessSwitchRow } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentJournalTurnLifecycle } from './agent-journal-turn-lifecycle'
+import type { AgentJournalHookBlock } from './agent-session-hook-block'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalThreadGoalState
@@ -38,6 +39,8 @@ export type AgentJournalStatusItemFields = {
   compaction?: AgentSessionCompactionTokens
   /** Set on a root `providerRetrying` row when the host also published live retry activity; clients hide it. */
   liveRetryShown?: true
+  /** On a "Blocked by hook" row: a prompt hook refused the input Orca or the provider sent. */
+  hookBlock?: AgentJournalHookBlock
   /** On a CI result line: when Orca recorded the result, earlier than the row when the line waited for a turn to end. */
   ciResultAt?: number
 }

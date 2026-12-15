@@ -7,6 +7,7 @@ import { app, ipcMain } from 'electron'
 import { registerSessionRelationListHandler } from './ai-vault-session-relation-list'
 import { registerReviewChecklistHandlers } from './ai-vault-review-checklist'
 import {
+  registerSessionHookBlockClearHandler,
   registerSessionRelationAcceptHandler,
   registerSessionRelationManualStateHandler
 } from './ai-vault-session-relation-manual'
@@ -271,6 +272,7 @@ export function registerAiVaultHandlers(
   registerSessionRelationListHandler(ipc)
   registerSessionRelationManualStateHandler(ipc)
   registerSessionRelationAcceptHandler(ipc)
+  registerSessionHookBlockClearHandler(ipc)
   registerReviewChecklistHandlers(ipc)
   ipc.handle(
     'aiVault:cancelListSessions',
