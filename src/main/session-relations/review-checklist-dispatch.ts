@@ -1,9 +1,10 @@
 // The board's writes about review checklist entries: sending entries to a bot or a new agent and recording where
-// they went, and the owner's "won't fix". The checklist file itself is never written.
+// they went, and the owner's "won't fix". A revision's own entries are never written here.
 import type {
   ReviewDispatchArgs,
   ReviewDispatchMessage,
   ReviewDispatchOutcome,
+  ReviewDispatchSegment,
   ReviewDispatchTarget,
   ReviewEntryRef,
   ReviewMarkArgs,
@@ -11,8 +12,7 @@ import type {
 } from '../../shared/session-relations/review-checklist-board'
 import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
 import type { ReviewChecklistRuntime } from './review-checklist-runtime'
-import type { ReviewChecklistStore } from './review-checklist-store'
-import { tildePath } from './review-checklist-scan'
+import type { ReviewChecklistDb } from './review-checklist-db'
 
 const MAX_MESSAGES = 200
 const MAX_SUBJECT = 500
@@ -23,33 +23,48 @@ function isText(value: unknown, max: number = MAX_TEXT): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 function parseRefs(raw: unknown): ReviewEntryRef[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 1000) {
     return null
   }
   const refs: ReviewEntryRef[] = []
   for (const entry of raw) {
-    if (
-      typeof entry !== 'object' ||
-      entry === null ||
-      !isText((entry as ReviewEntryRef).key) ||
-      !isText((entry as ReviewEntryRef).fingerprint)
-    ) {
+    if (!isRecord(entry) || !isText(entry.key) || !isText(entry.fingerprint)) {
       return null
     }
-    refs.push({
-      key: (entry as ReviewEntryRef).key,
-      fingerprint: (entry as ReviewEntryRef).fingerprint
-    })
+    refs.push({ key: entry.key, fingerprint: entry.fingerprint })
   }
   return refs
 }
 
-function parseTarget(raw: unknown): ReviewDispatchTarget | null {
-  if (typeof raw !== 'object' || raw === null) {
+function parseSegments(raw: unknown): ReviewDispatchSegment[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_MESSAGES) {
     return null
   }
-  const value = raw as Record<string, unknown>
+  const segments: ReviewDispatchSegment[] = []
+  for (const item of raw) {
+    const value = isRecord(item) ? item : {}
+    const workspaceId = isText(value.workspaceId)
+      ? normalizeSessionRelationWorkspaceId(value.workspaceId)
+      : null
+    const entries = parseRefs(value.entries)
+    if (!workspaceId || !isText(value.checklistId) || !entries) {
+      return null
+    }
+    segments.push({ workspaceId, checklistId: value.checklistId, entries })
+  }
+  return segments
+}
+
+function parseTarget(raw: unknown): ReviewDispatchTarget | null {
+  if (!isRecord(raw)) {
+    return null
+  }
+  const value = raw
   if (value.kind === 'bot' && isText(value.botId) && isText(value.botName)) {
     return {
       kind: 'bot',
@@ -68,15 +83,15 @@ function parseTarget(raw: unknown): ReviewDispatchTarget | null {
 }
 
 export function parseReviewDispatchArgs(raw: unknown): ReviewDispatchArgs | null {
-  if (typeof raw !== 'object' || raw === null) {
+  if (!isRecord(raw)) {
     return null
   }
-  const value = raw as Record<string, unknown>
+  const value = raw
   const workspaceId = isText(value.workspaceId)
     ? normalizeSessionRelationWorkspaceId(value.workspaceId)
     : null
   const target = parseTarget(value.target)
-  if (!workspaceId || !target || !isText(value.checklistPath) || !Array.isArray(value.messages)) {
+  if (!workspaceId || !target || !isText(value.checklistId) || !Array.isArray(value.messages)) {
     return null
   }
   if (value.messages.length === 0 || value.messages.length > MAX_MESSAGES) {
@@ -84,21 +99,39 @@ export function parseReviewDispatchArgs(raw: unknown): ReviewDispatchArgs | null
   }
   const messages: ReviewDispatchMessage[] = []
   for (const message of value.messages) {
-    const entry = message as Record<string, unknown>
-    const entries = parseRefs(entry?.entries)
-    if (!entries || !isText(entry.subject, MAX_SUBJECT) || !isText(entry.body, MAX_BODY)) {
+    const entry: Record<string, unknown> = isRecord(message) ? message : {}
+    const targets = entry.targets === undefined ? undefined : parseSegments(entry.targets)
+    const entries = targets ? targets.flatMap((t) => t.entries) : parseRefs(entry.entries)
+    if (
+      targets === null ||
+      !entries ||
+      !isText(entry.subject, MAX_SUBJECT) ||
+      !isText(entry.body, MAX_BODY)
+    ) {
       return null
     }
-    messages.push({ subject: entry.subject, body: entry.body, entries })
+    messages.push({
+      subject: entry.subject,
+      body: entry.body,
+      entries,
+      ...(targets ? { targets } : {})
+    })
   }
-  return { workspaceId, checklistPath: value.checklistPath, target, messages }
+  // A worker starts in one workspace, so a message merging others' entries cannot go to it.
+  if (
+    target.kind === 'worker' &&
+    messages.some((m) => m.targets?.some((t) => t.workspaceId !== target.workspaceId))
+  ) {
+    return null
+  }
+  return { workspaceId, checklistId: value.checklistId, target, messages }
 }
 
 export function parseReviewMarkArgs(raw: unknown): ReviewMarkArgs | null {
-  if (typeof raw !== 'object' || raw === null) {
+  if (!isRecord(raw)) {
     return null
   }
-  const value = raw as Record<string, unknown>
+  const value = raw
   const workspaceId = isText(value.workspaceId)
     ? normalizeSessionRelationWorkspaceId(value.workspaceId)
     : null
@@ -119,13 +152,26 @@ function errorText(error: unknown): string {
  */
 export async function dispatchReviewEntries(
   runtime: ReviewChecklistRuntime | null,
-  store: ReviewChecklistStore,
+  db: ReviewChecklistDb,
   raw: unknown,
   now: () => number = Date.now
 ): Promise<ReviewDispatchOutcome> {
   const args = parseReviewDispatchArgs(raw)
   if (!args) {
     return { ok: false, sent: 0, reason: 'invalid_arguments' }
+  }
+  const segmentsOf = (message: ReviewDispatchMessage): ReviewDispatchSegment[] =>
+    message.targets ?? [
+      { workspaceId: args.workspaceId, checklistId: args.checklistId, entries: message.entries }
+    ]
+  // Checked before anything goes out, so a bad segment never leaves a half-sent batch.
+  const known = args.messages.every((message) =>
+    segmentsOf(message).every(
+      (segment) => db.revisionById(segment.checklistId)?.workspaceKey === segment.workspaceId
+    )
+  )
+  if (!known) {
+    return { ok: false, sent: 0, reason: 'unknown_checklist' }
   }
   if (!runtime) {
     return { ok: false, sent: 0, reason: 'runtime_unavailable' }
@@ -158,26 +204,27 @@ export async function dispatchReviewEntries(
     if (sessionId) {
       sessionIds.push(sessionId)
     }
-    await store.recordDispatch(args.workspaceId, message.entries, {
-      at: now(),
-      target,
-      sessionId,
-      checklist: tildePath(args.checklistPath)
-    })
+    for (const segment of segmentsOf(message)) {
+      db.recordDispatch(segment.workspaceId, segment.entries, {
+        at: now(),
+        target,
+        sessionId,
+        checklist: segment.checklistId
+      })
+    }
   }
   return { ok: true, sent, sessionIds }
 }
 
-export async function markReviewEntries(
-  store: ReviewChecklistStore,
+export function markReviewEntries(
+  db: ReviewChecklistDb,
   raw: unknown,
   now: number = Date.now()
-): Promise<ReviewMarkOutcome> {
+): ReviewMarkOutcome {
   const args = parseReviewMarkArgs(raw)
   if (!args) {
     return { ok: false, reason: 'invalid_arguments' }
   }
-  return (await store.setWontfix(args.workspaceId, args.entries, args.wontfix, now))
-    ? { ok: true }
-    : { ok: false, reason: 'unknown_workspace' }
+  db.setWontfix(args.workspaceId, args.entries, args.wontfix, now)
+  return { ok: true }
 }

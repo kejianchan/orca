@@ -8,9 +8,12 @@ import { homedir } from 'node:os'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { ReviewLinkedItem, ReviewLinkedItemsReader } from './review-checklist-scan'
+import { reviewWorkspaceDirOf, type ReviewWorkspaceDirs } from './review-checklist-repo-derive'
 
 export type ReviewChecklistRuntime = {
   readLinkedItems: ReviewLinkedItemsReader
+  /** The folder of a workspace, where its repositories sit; null when unknown. */
+  workspaceDirOf: ReviewWorkspaceDirs
   /** Sends one message to a bot as its owner; resolves with the chat it went to. */
   deliverToBot: (args: {
     botId: string
@@ -83,6 +86,7 @@ export function runtimeReviewChecklistSource(
   cli: { userDataPath: string; isPackaged: boolean }
 ): ReviewChecklistRuntime {
   return {
+    workspaceDirOf: (key) => reviewWorkspaceDirOf(key, runtime.listVisibleFolderWorkspaces()),
     readLinkedItems: async (pathsByChecklist) => {
       const out = new Map<string, ReviewLinkedItem[]>()
       const store = await runtime.botItems.existingStore(false)

@@ -1,4 +1,4 @@
-import { FolderTree, SquareTerminal, Workflow } from 'lucide-react'
+import { ClipboardList, FolderTree, SquareTerminal, Workflow } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { RAIL_PAGE_GUTTER_X } from '@/components/rail-page/RailPage'
@@ -72,7 +72,7 @@ export function BoardDispatcherFilter({
   )
 }
 
-/** Switches the board between dispatch trees and workers grouped by workspace. */
+/** Switches the board between dispatch trees, workers grouped by workspace, and review checklists. */
 export function BoardViewToggle({
   view,
   onChange
@@ -91,6 +91,11 @@ export function BoardViewToggle({
       value: 'workspace',
       Icon: FolderTree,
       label: t('orchestrationBoard.view.workspace', 'By workspace')
+    },
+    {
+      value: 'review',
+      Icon: ClipboardList,
+      label: t('orchestrationBoard.view.review', 'Review checklists')
     }
   ] as const
   return (

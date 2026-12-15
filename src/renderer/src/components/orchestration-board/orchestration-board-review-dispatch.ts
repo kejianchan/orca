@@ -1,24 +1,11 @@
-// The message a review checklist dispatch sends, and which bot it goes to by default.
+// The message a review checklist dispatch sends; the default bot comes from the shared project rule.
 import type { ReviewChecklistEntry } from '../../../../shared/session-relations/review-checklist'
 import type {
   ReviewChecklistFile,
+  ReviewDispatchMessage,
   ReviewEntryRef
 } from '../../../../shared/session-relations/review-checklist-board'
 import { reviewEntryRef } from './orchestration-board-review-checklist'
-
-/** Which bot looks after a workspace, by the project directory it lies in; the person can pick another. */
-const PROJECT_BOTS: readonly { segment: string; botName: string }[] = [
-  { segment: '/workspace/startthing/', botName: 'Starting Bot' },
-  { segment: '/workspace/chen/', botName: 'Chen' }
-]
-
-export function defaultReviewBotName(workspacePath: string | null): string | null {
-  if (!workspacePath) {
-    return null
-  }
-  const path = `${workspacePath.replace(/\\/g, '/').replace(/\/+$/, '')}/`
-  return PROJECT_BOTS.find(({ segment }) => path.includes(segment))?.botName ?? null
-}
 
 /** A bot that only reviews and never changes code: the reviewer itself, or one whose specialty says so. */
 export function isReviewOnlyBot(bot: { name: string; specialty?: string | null }): boolean {
@@ -62,6 +49,14 @@ export function reviewEntryBlock(entry: ReviewChecklistEntry, index: number): st
 /** Placeholder the per-entry template replaces with one entry. */
 export const REVIEW_ENTRIES_PLACEHOLDER = '{{条目}}'
 
+/** Placeholder the per-entry template replaces with that entry's R number. */
+export const REVIEW_IDS_PLACEHOLDER = '{{编号}}'
+
+function reviewIdsText(entries: readonly ReviewChecklistEntry[]): string {
+  const ids = entries.flatMap((entry) => (entry.id ? [entry.id] : []))
+  return ids.length ? ids.join(' ') : '<R 编号...>'
+}
+
 export type ReviewDispatchContext = {
   file: ReviewChecklistFile
   workspaceName: string
@@ -73,17 +68,16 @@ function commitsText(commits: Record<string, string>): string {
   return list.length ? `，提交 ${list.join(' / ')}` : ''
 }
 
-/**
- * The message body around the entries: where they come from, the path aliases, and what the receiver must do —
- * propose a plan to the owner first, link the checklist on its item naming the ids it handled, and leave the
- * checklist file alone.
- */
-export function reviewDispatchBody(context: ReviewDispatchContext, entriesText: string): string {
+function reviewerText(file: ReviewChecklistFile): string {
+  return file.reviewer.botName ?? '终端会话'
+}
+
+function sourceLines(context: ReviewDispatchContext): string[] {
   const { file, workspaceName, workspaceId } = context
   const { checklist } = file
   const reviewed = checklist.reviewedAt ? `审查于 ${checklist.reviewedAt}` : '审查日期未注明'
   const lines = [
-    `来源：严谨哥审查清单 ${file.displayPath}（${reviewed}${commitsText(checklist.commits)}）`,
+    `来源：${reviewerText(file)} 审查清单第 ${file.revision} 版（${reviewed}${commitsText(checklist.commits)}）`,
     `工作区：${workspaceName}（${workspaceId}）`
   ]
   if (checklist.aliases.length) {
@@ -91,7 +85,28 @@ export function reviewDispatchBody(context: ReviewDispatchContext, entriesText: 
       `路径简写：${checklist.aliases.map(({ alias, expansion }) => `${alias} = ${expansion}`).join('；')}`
     )
   }
-  lines.push(
+  return lines
+}
+
+function progressLines(context: ReviewDispatchContext, idsText: string): string[] {
+  const { workspaceId } = context
+  return [
+    `- 开始处理时运行：orca review-checklist progress ${idsText} --workspace id:${workspaceId} --state working`,
+    `- 提交后运行：orca review-checklist progress ${idsText} --workspace id:${workspaceId} --state done --note "<提交号>"`
+  ]
+}
+
+/**
+ * The message body around the entries: where they come from, the path aliases, and what the receiver must do —
+ * propose a plan to the owner first, report progress with the command, and leave the checklist alone.
+ */
+export function reviewDispatchBody(
+  context: ReviewDispatchContext,
+  entriesText: string,
+  idsText: string
+): string {
+  return [
+    ...sourceLines(context),
     '',
     '待处理条目：',
     entriesText,
@@ -99,13 +114,66 @@ export function reviewDispatchBody(context: ReviewDispatchContext, entriesText: 
     '要求：',
     '- 先出方案给主人确认，确认后再实施（按 dev-workflow 走）。',
     '- 「待确认」类条目先查证，必要时向主人提问，不要直接改。',
-    `- 完成后在你的 Item 上 link 清单文件（orca bot item link <n> --file ${file.displayPath}），并在 comment 里写明处理了哪些 R 编号（如 R-0001、R-0003）及提交号。`
-  )
-  if (checklist.format === 'legacy') {
-    lines.push('- 这份清单是旧格式，条目没有 R 编号；comment 里请用条目标题说明处理了哪些。')
+    ...progressLines(context, idsText),
+    `- 不要修改清单，复审由${reviewerText(context.file)}负责。`
+  ].join('\n')
+}
+
+export type ReviewDispatchPart = {
+  context: ReviewDispatchContext
+  entries: readonly ReviewChecklistEntry[]
+}
+
+/** One message for several workspaces: a section per workspace, then the shared requirements. */
+export function reviewDispatchBodyMulti(parts: readonly ReviewDispatchPart[]): string {
+  const sections = parts.flatMap(({ context, entries }, index) => [
+    `## ${index + 1}. ${context.workspaceName}`,
+    ...sourceLines(context),
+    '待处理条目：',
+    entries.map((entry, i) => reviewEntryBlock(entry, i)).join('\n'),
+    ...progressLines(context, reviewIdsText(entries)),
+    ''
+  ])
+  const reviewers = [...new Set(parts.map(({ context }) => reviewerText(context.file)))].join('、')
+  return [
+    `以下 ${parts.length} 个工作区的审查条目一并派发，按工作区分节：`,
+    '',
+    ...sections,
+    '要求：',
+    '- 先出方案给主人确认，确认后再实施（按 dev-workflow 走）。',
+    '- 「待确认」类条目先查证，必要时向主人提问，不要直接改。',
+    '- 各工作区的进度命令见各节，按所在工作区回报。',
+    `- 不要修改清单，复审由${reviewers}负责。`
+  ].join('\n')
+}
+
+export function reviewDispatchSubjectMulti(
+  names: readonly string[],
+  entries: readonly ReviewChecklistEntry[]
+): string {
+  return `修复 ${names.join('、')} 审查清单 ${entries.length} 项（${levelCounts(entries)}）`
+}
+
+/** A merged multi-workspace message: every segment's entries recorded against its own workspace. */
+export function buildMergedReviewMessage(
+  parts: readonly (ReviewDispatchPart & { checklistId: string })[],
+  text: string
+): ReviewDispatchMessage {
+  const all = parts.flatMap((part) => part.entries)
+  const targets = parts.map((part) => ({
+    workspaceId: part.context.workspaceId,
+    checklistId: part.checklistId,
+    entries: part.entries.map(reviewEntryRef)
+  }))
+  return {
+    subject: reviewDispatchSubjectMulti(
+      parts.map((part) => part.context.workspaceName),
+      all
+    ),
+    body: text,
+    entries: all.map(reviewEntryRef),
+    targets
   }
-  lines.push('- 不要修改清单文件本身，复审由严谨哥负责。')
-  return lines.join('\n')
 }
 
 /** One message per dispatch: all entries together, or the per-entry template filled with each one. */
@@ -124,13 +192,18 @@ export function buildReviewDispatchMessages(
       }
     ]
   }
-  return entries.map((entry) => ({
-    subject: reviewDispatchSubject(context.workspaceName, [entry]),
-    body: text.includes(REVIEW_ENTRIES_PLACEHOLDER)
-      ? text.replace(REVIEW_ENTRIES_PLACEHOLDER, reviewEntryBlock(entry, 0))
-      : `${text}\n\n${reviewEntryBlock(entry, 0)}`,
-    entries: [reviewEntryRef(entry)]
-  }))
+  return entries.map((entry) => {
+    const block = reviewEntryBlock(entry, 0)
+    const ids = reviewIdsText([entry])
+    const withIds = text.split(REVIEW_IDS_PLACEHOLDER).join(ids)
+    return {
+      subject: reviewDispatchSubject(context.workspaceName, [entry]),
+      body: withIds.includes(REVIEW_ENTRIES_PLACEHOLDER)
+        ? withIds.replace(REVIEW_ENTRIES_PLACEHOLDER, () => block)
+        : `${withIds}\n\n${block}`,
+      entries: [reviewEntryRef(entry)]
+    }
+  })
 }
 
 /** The editable text the dialog starts from: the whole message, or the template with the entry placeholder. */
@@ -139,10 +212,11 @@ export function initialReviewDispatchText(
   entries: readonly ReviewChecklistEntry[],
   split: 'merged' | 'each'
 ): string {
-  return reviewDispatchBody(
-    context,
-    split === 'merged'
-      ? entries.map((entry, index) => reviewEntryBlock(entry, index)).join('\n')
-      : REVIEW_ENTRIES_PLACEHOLDER
-  )
+  return split === 'merged'
+    ? reviewDispatchBody(
+        context,
+        entries.map((entry, index) => reviewEntryBlock(entry, index)).join('\n'),
+        reviewIdsText(entries)
+      )
+    : reviewDispatchBody(context, REVIEW_ENTRIES_PLACEHOLDER, REVIEW_IDS_PLACEHOLDER)
 }

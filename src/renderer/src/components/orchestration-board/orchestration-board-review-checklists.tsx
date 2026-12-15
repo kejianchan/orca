@@ -1,16 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
-import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { useRepos } from '@/store/repos/use-repository-catalog'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
+  ReviewBoardState,
   ReviewChecklistFile,
   ReviewChecklistsResult,
   ReviewDispatchArgs,
   ReviewDispatchOutcome,
-  ReviewEntryRef
+  ReviewEntryRef,
+  ReviewUnimportedFile
 } from '../../../../shared/session-relations/review-checklist-board'
-import { buildBoardWorkspaceCatalog } from './orchestration-board-workspace'
 import {
   attachReviewChecklists,
   buildBoardReviewEntries,
@@ -28,8 +25,16 @@ const EMPTY: ReviewChecklistsResult = { files: [], state: {} }
 export type BoardReviewChecklistsApi = {
   /** The workspace's checklists, newest first. */
   filesOf: (workspaceKey: string) => readonly ReviewChecklistFile[]
+  /** Checklist files under bot homes that were never imported (`orca review-checklist import`). */
+  unimported: readonly ReviewUnimportedFile[]
   /** Entries of one of its checklists with their state; progress is read across all its checklists. */
   entriesOf: (workspaceKey: string, file: ReviewChecklistFile) => BoardReviewEntry[]
+  /** Every workspace that has a checklist, as the board key `filesOf` takes. */
+  workspaceKeys: readonly string[]
+  /** Relation-record ids (`repoId::path`, `folder:<id>`) of those workspaces, for project derivation. */
+  recordKeys: readonly string[]
+  /** The board's per-workspace entry records (dispatch history, won't fix). */
+  state: ReviewBoardState
   /** Unhandled entries in the workspace's newest checklist; null when it has none. */
   unhandledOf: (workspaceKey: string) => number | null
   mark: (
@@ -43,21 +48,7 @@ export type BoardReviewChecklistsApi = {
 
 const BoardReviewChecklistsContext = createContext<BoardReviewChecklistsApi | null>(null)
 
-function useBoardReviewWorkspaces(): { key: string; name: string; path: string | null }[] {
-  const worktrees = useAllWorktrees()
-  const folders = useAppStore(selectFolderWorkspaces)
-  const projectGroups = useAppStore((state) => state.projectGroups)
-  const repos = useRepos()
-  return useMemo(
-    () =>
-      [
-        ...buildBoardWorkspaceCatalog({ worktrees, folders, repos, projectGroups }).byKey.values()
-      ].map((info) => ({ key: info.key, name: info.name, path: info.path })),
-    [folders, projectGroups, repos, worktrees]
-  )
-}
-
-/** Reads the reviewer bots' checklists for the board and keeps them fresh; board-only writes go through it. */
+/** Reads the review checklists Orca keeps for the board and keeps them fresh; board-only writes go through it. */
 export function BoardReviewChecklistsProvider({
   children
 }: {
@@ -66,7 +57,6 @@ export function BoardReviewChecklistsProvider({
   const [data, setData] = useState<ReviewChecklistsResult>(EMPTY)
   const signatureRef = useRef('')
   const mountedRef = useRef(true)
-  const workspaces = useBoardReviewWorkspaces()
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -94,10 +84,7 @@ export function BoardReviewChecklistsProvider({
     }
   }, [load])
 
-  const byWorkspace = useMemo(
-    () => attachReviewChecklists(data.files, workspaces),
-    [data.files, workspaces]
-  )
+  const byWorkspace = useMemo(() => attachReviewChecklists(data.files), [data.files])
 
   const value = useMemo<BoardReviewChecklistsApi>(() => {
     const filesOf = (key: string): readonly ReviewChecklistFile[] => byWorkspace.get(key) ?? []
@@ -105,9 +92,13 @@ export function BoardReviewChecklistsProvider({
       buildBoardReviewEntries(
         file,
         reviewRecordsOf(data.state, key),
-        reviewProgressById(filesOf(key))
+        reviewProgressById(filesOf(key).map((file) => file.progress))
       )
     return {
+      unimported: data.unimported ?? [],
+      workspaceKeys: [...byWorkspace.keys()],
+      recordKeys: [...new Set(data.files.map((file) => file.workspaceKey))],
+      state: data.state,
       filesOf,
       entriesOf,
       unhandledOf: (key) => {
@@ -130,7 +121,7 @@ export function BoardReviewChecklistsProvider({
       },
       refresh: () => void load()
     }
-  }, [byWorkspace, data.state, load])
+  }, [byWorkspace, data.files, data.state, data.unimported, load])
 
   return (
     <BoardReviewChecklistsContext.Provider value={value}>
