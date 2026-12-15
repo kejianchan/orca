@@ -20,6 +20,10 @@ import type {
 import type { AiVaultSessionTitlesArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+import {
+  BOARD_DISPATCH_BLOCKED_CHANNEL,
+  type BoardDispatchBlockedEvent
+} from '../../../shared/session-relations/board-dispatch'
 import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '../../../shared/session-relations/session-hook-block'
 import type { PreloadApi } from '../../api-types'
 import {
@@ -69,6 +73,15 @@ export const aiVaultApi = {
   },
   listReviewChecklists: () => ipcRenderer.invoke('aiVault:listReviewChecklists'),
   dispatchReviewEntries: (args) => ipcRenderer.invoke('aiVault:dispatchReviewEntries', args),
+  listBoardDispatches: () => ipcRenderer.invoke('aiVault:listBoardDispatches'),
+  resendBoardDispatch: (args) => ipcRenderer.invoke('aiVault:resendBoardDispatch', args),
+  dismissBoardDispatchBlock: (id) => ipcRenderer.invoke('aiVault:dismissBoardDispatchBlock', id),
+  onBoardDispatchBlocked: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, event: BoardDispatchBlockedEvent) =>
+      callback(event)
+    ipcRenderer.on(BOARD_DISPATCH_BLOCKED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BOARD_DISPATCH_BLOCKED_CHANNEL, listener)
+  },
   markReviewEntries: (args) => ipcRenderer.invoke('aiVault:markReviewEntries', args),
   cancelListSessions: (args: { requestToken: string }): Promise<void> =>
     ipcRenderer.invoke('aiVault:cancelListSessions', args),

@@ -33602,6 +33602,29 @@
       "progressNote": "Latest progress",
       "items": "Linked items"
     },
+    "boardDispatch": {
+      "resend": "Edit and resend",
+      "noReason": "No reason given",
+      "banner": {
+        "message": "The board sent \"{{subject}}\" to {{target}}, but a hook blocked it: {{reason}}",
+        "dismiss": "Ignore"
+      },
+      "dialog": {
+        "description": "A hook blocked this message. Change it so the hook lets it through, then send it again.",
+        "target": "Send to",
+        "reason": "Blocked",
+        "subject": "Subject",
+        "text": "Message",
+        "tilde": "Replace the home directory with ~",
+        "failed": "Could not send: {{reason}}",
+        "cancel": "Cancel",
+        "sending": "Sending…",
+        "send": "Send again"
+      },
+      "toast": {
+        "resent": "Sent again"
+      }
+    },
     "hookBlock": {
       "tag": "Input blocked",
       "title": "Input blocked",
@@ -33617,10 +33640,12 @@
       "notified": "Notified {{to}}",
       "noticeBlocked": "The notice itself was blocked; nobody was notified again",
       "noDispatcher": "There was no dispatcher to notify",
+      "boardBanner": "The board has told you; send it again from the banner",
       "kind": {
         "task": "Dispatched task brief",
         "mail": "Orchestration message",
         "taskNotification": "Background task or subagent completion notice",
+        "boardDispatch": "Board dispatch",
         "unknown": "Could not tell"
       }
     },

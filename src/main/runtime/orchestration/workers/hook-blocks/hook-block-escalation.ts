@@ -12,7 +12,8 @@ import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-
 import { chatWorkerDispatches } from '../turn-stops/chat-worker-error-escalation'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
-import { classifyBlockedInput } from './hook-block-input'
+import type { BoardDispatchReconciler } from '../../../../session-relations/board-dispatch-reconciler'
+import { classifyBlockedInput, readBlockedPromptText } from './hook-block-input'
 import {
   describeHookBlockNotice,
   HOOK_BLOCKED_PAYLOAD_KIND,
@@ -29,6 +30,8 @@ export type HookBlockEscalationDeps = {
   notify: (handle: string, messageType: string) => void
   sessionName: (sessionId: string) => string | null
   botTarget: (sessionId: string) => Promise<HookBlockBotTarget>
+  /** The board's review dispatches; a block one of them caused is the board's to report, not a notice. */
+  dispatches?: Pick<BoardDispatchReconciler, 'matchBlock'>
   now?: () => number
 }
 
@@ -119,11 +122,17 @@ export function createHookBlockEscalation(
       return
     }
     const blocked = await classifyBlockedInput(mark, item, input)
+    const reason = mark.reason.slice(0, HOOK_BLOCK_NOTICE_REASON_LIMIT)
+    const at = now()
+    if (deps.dispatches && (blocked.kind === 'person' || blocked.kind === 'unknown')) {
+      const promptText = await readBlockedPromptText(item, input)
+      if (await deps.dispatches.matchBlock({ sessionId, at, reason, promptText })) {
+        return
+      }
+    }
     if (blocked.kind === 'person') {
       return
     }
-    const reason = mark.reason.slice(0, HOOK_BLOCK_NOTICE_REASON_LIMIT)
-    const at = now()
     if (
       deps.store.merge(sessionId, reason, at, {
         inputKind: blocked.kind,

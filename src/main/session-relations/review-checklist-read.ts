@@ -1,5 +1,6 @@
 // Reads of the review checklists for the Orchestration Board (`ReviewChecklistFile` revisions with the board's
 // records) and for the `orca review-checklist` commands (list, show).
+import { homedir } from 'node:os'
 import {
   extractReviewLocations,
   reviewLevelOfTag,
@@ -111,7 +112,8 @@ export async function readReviewBoard(
   return {
     files,
     state: db.boardState(),
-    unimported: await findUnimportedReviewFiles(db.importedSourcePaths(), botsRoot)
+    unimported: await findUnimportedReviewFiles(db.importedSourcePaths(), botsRoot),
+    homeDir: homedir()
   }
 }
 

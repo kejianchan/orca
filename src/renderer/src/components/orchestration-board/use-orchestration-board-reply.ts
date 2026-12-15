@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
+import { useBoardReviewChecklists } from './orchestration-board-review-checklists'
 import type { BoardNode } from './orchestration-board-model'
 import {
   boardReplyMessage,
@@ -35,6 +36,7 @@ export function useOrchestrationBoardReply(
     () => (targetKey ? (JSON.parse(targetKey) as BoardReplyTarget) : null),
     [targetKey]
   )
+  const homeDir = useBoardReviewChecklists()?.homeDir
   const [sending, setSending] = useState(false)
   const send = useCallback(
     async (kind: BoardReplyKind, body: string): Promise<boolean> => {
@@ -46,7 +48,7 @@ export function useOrchestrationBoardReply(
         const result = await sendMessageToAgent({
           worktreeId: target.worktreeId,
           target: target.messageTarget,
-          prompt: boardReplyMessage(node, kind, body, translate)
+          prompt: boardReplyMessage(node, kind, body, translate, homeDir)
         })
         if (result.status === 'sent' || result.status === 'unconfirmed') {
           toast.success(
@@ -73,7 +75,7 @@ export function useOrchestrationBoardReply(
         setSending(false)
       }
     },
-    [node, target]
+    [homeDir, node, target]
   )
   return { target, sending, send }
 }

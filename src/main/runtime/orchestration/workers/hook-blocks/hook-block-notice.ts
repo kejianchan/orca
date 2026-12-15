@@ -42,6 +42,8 @@ function describeInput({ inputKind, source }: HookBlockNoticeFacts): string {
       return `orchestration message(s) ${list(source?.messageIds) ?? 'unknown'}${source?.from?.length ? ` from ${list(source.from)}` : ''}${source?.dispatchId ? ` (dispatch ${source.dispatchId})` : ''}`
     case 'task-notification':
       return `a background task or subagent completion notice${source?.taskId ? ` (task ${source.taskId})` : ''}`
+    case 'board-dispatch':
+      return `a review checklist dispatch from the board${source?.boardDispatchId ? ` (${source.boardDispatchId})` : ''}`
     case 'unknown':
       return `an input of unknown origin${source?.from?.length ? ` from ${list(source.from)}` : ''}`
   }

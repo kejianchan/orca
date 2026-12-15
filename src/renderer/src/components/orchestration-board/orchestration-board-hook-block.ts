@@ -13,6 +13,8 @@ export function hookBlockKindLabel(block: SessionHookBlock, t: Translate): strin
         'orchestrationBoard.hookBlock.kind.taskNotification',
         'Background task or subagent completion notice'
       )
+    case 'board-dispatch':
+      return t('orchestrationBoard.hookBlock.kind.boardDispatch', 'Board dispatch')
     case 'unknown':
       return t('orchestrationBoard.hookBlock.kind.unknown', 'Could not tell')
   }
@@ -21,6 +23,12 @@ export function hookBlockKindLabel(block: SessionHookBlock, t: Translate): strin
 export function hookBlockNotifiedText(block: SessionHookBlock, t: Translate): string {
   if (block.notified) {
     return t('orchestrationBoard.hookBlock.notified', 'Notified {{to}}', { to: block.notified.to })
+  }
+  if (block.suppressed === 'board-banner') {
+    return t(
+      'orchestrationBoard.hookBlock.boardBanner',
+      'The board has told you; send it again from the banner'
+    )
   }
   return block.suppressed === 'notice-blocked'
     ? t(

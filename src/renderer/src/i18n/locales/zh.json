@@ -31666,6 +31666,29 @@
       "progressNote": "最近进展",
       "items": "关联 Item"
     },
+    "boardDispatch": {
+      "resend": "编辑后重发",
+      "noReason": "未给出原因",
+      "banner": {
+        "message": "看板派给 {{target}} 的消息「{{subject}}」被 hook 拦截：{{reason}}",
+        "dismiss": "忽略"
+      },
+      "dialog": {
+        "description": "这条消息被 hook 拦截了。改到 hook 放行后，再发送一次。",
+        "target": "目标",
+        "reason": "拦截原因",
+        "subject": "主题",
+        "text": "正文",
+        "tilde": "把主目录路径换成 ~",
+        "failed": "发送失败：{{reason}}",
+        "cancel": "取消",
+        "sending": "发送中…",
+        "send": "重新发送"
+      },
+      "toast": {
+        "resent": "已重新发送"
+      }
+    },
     "hookBlock": {
       "tag": "输入被拦截",
       "title": "输入被拦截",
@@ -31681,10 +31704,12 @@
       "notified": "已通知 {{to}}",
       "noticeBlocked": "通知本身被拦，未再通知",
       "noDispatcher": "没有可通知的派发者",
+      "boardBanner": "看板已提醒过你，请在横幅里编辑后重发",
       "kind": {
         "task": "派发任务说明",
         "mail": "编排消息",
         "taskNotification": "后台任务或子代理完成通知",
+        "boardDispatch": "看板派发",
         "unknown": "无法判断"
       }
     },

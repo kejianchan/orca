@@ -6,6 +6,7 @@ import type { AgentMessageTarget } from '@/lib/agent-session/messaging/agent-mes
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { tildeHome } from './orchestration-board-review-dispatch'
 import { boardNodeTitle, type BoardNode } from './orchestration-board-model'
 
 /** Where a board reply is written: the main session's open chat tab or terminal pane. */
@@ -82,6 +83,16 @@ export type BoardReplyKind = 'reply' | 'approve'
 
 /** The message the main session receives; its fixed tag and ids let it tell which worker and question it is about. */
 export function boardReplyMessage(
+  node: BoardNode,
+  kind: BoardReplyKind,
+  body: string,
+  t: Translate,
+  homeDir?: string
+): string {
+  return tildeHome(boardReplyMessageText(node, kind, body, t), homeDir)
+}
+
+function boardReplyMessageText(
   node: BoardNode,
   kind: BoardReplyKind,
   body: string,

@@ -130,12 +130,25 @@ describe('upgrading a version-1 database', () => {
     })
     expect(db.progress('repo::/w/a')).toMatchObject([{ id: 'R-0001', state: 'done', at: 11 }])
 
+    db.recordDispatch('repo::/w/a', [{ key: 'R-0001', fingerprint: 'f1' }], {
+      at: 12,
+      target: { kind: 'worker', agent: 'claude', workspaceId: 'repo::/w/a' },
+      sessionId: null,
+      checklist: 'rc_1',
+      deliveryId: 'bd_1'
+    })
+    expect(db.boardState()['repo::/w/a']['R-0001'].dispatches).toMatchObject([
+      { at: 7 },
+      { at: 12, deliveryId: 'bd_1' }
+    ])
+    expect(db.boardState()['repo::/w/a']['R-0001'].dispatches[0]).not.toHaveProperty('deliveryId')
+
     db.setDerivedRepos('rc_1', 'R-0001', ['erp'])
     expect(db.entries('rc_1')[0]).toMatchObject({ repos: ['erp'], reposSource: 'derived' })
     db.close()
 
     const reopened = new SyncDatabase(path)
-    expect(reopened.pragma('user_version', { simple: true })).toBe(2)
+    expect(reopened.pragma('user_version', { simple: true })).toBe(3)
     reopened.close()
     ReviewChecklistDb.open(path).close()
   })

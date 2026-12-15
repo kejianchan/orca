@@ -1,5 +1,6 @@
 // `orca review-checklist`: the commands over the review checklists Orca keeps (review-checklists.sqlite). The CLI
 // resolves the current directory to a worktree selector; the host turns it into the workspace key the records use.
+import { homedir } from 'node:os'
 import { basename } from 'node:path'
 import type { ReviewChecklistReviewer } from '../../../../../shared/session-relations/review-checklist-board'
 import {
@@ -9,6 +10,7 @@ import {
   ReviewChecklistShow,
   ReviewChecklistSubmit
 } from '../../../../../shared/rpc-contract/review-checklist-params'
+import { expandTildeSelector } from '../../../../../shared/session-relations/review-checklist-home-path'
 import { normalizeSessionRelationWorkspaceId } from '../../../../../shared/session-relations/session-relation-workspace-id'
 import { botOfCaller } from '../../../../bots/bot-of-caller'
 import { getReviewChecklistDb } from '../../../../session-relations/review-checklist-db'
@@ -33,9 +35,13 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 type Resolved = { key: string; name: string }
 
 async function resolveWorkspace(selector: string, context: RpcContext): Promise<Resolved> {
-  const worktree = await context.runtime.showManagedWorktree(selector, undefined, {
-    matchFolders: true
-  })
+  const worktree = await context.runtime.showManagedWorktree(
+    expandTildeSelector(selector, homedir()),
+    undefined,
+    {
+      matchFolders: true
+    }
+  )
   const key = normalizeSessionRelationWorkspaceId(worktree.id)
   if (!key) {
     throw new InvalidArgumentError(`工作区 ${selector} 没有可用的 id。`)
