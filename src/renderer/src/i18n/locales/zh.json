@@ -31704,6 +31704,7 @@
       "notified": "已通知 {{to}}",
       "noticeBlocked": "通知本身被拦，未再通知",
       "noDispatcher": "没有可通知的派发者",
+      "reminded": "已补发提醒",
       "boardBanner": "看板已提醒过你，请在横幅里编辑后重发",
       "kind": {
         "task": "派发任务说明",

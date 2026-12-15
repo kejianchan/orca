@@ -13,6 +13,7 @@ import { chatWorkerDispatches } from '../turn-stops/chat-worker-error-escalation
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import type { BoardDispatchReconciler } from '../../../../session-relations/board-dispatch-reconciler'
+import { remindBlockedSession } from './hook-block-self-reminder'
 import { classifyBlockedInput, readBlockedPromptText } from './hook-block-input'
 import {
   describeHookBlockNotice,
@@ -35,7 +36,9 @@ export type HookBlockEscalationDeps = {
   now?: () => number
 }
 
-type Outcome = Pick<SessionHookBlock, 'notified' | 'suppressed'> & { dispatchId?: string }
+type Outcome = Pick<SessionHookBlock, 'notified' | 'suppressed'> & {
+  dispatchId?: string
+}
 
 /** Tells a blocked session's dispatcher (or its bot's owner) that an input never arrived, and records it for the board. */
 export function createHookBlockEscalation(
@@ -91,7 +94,11 @@ export function createHookBlockEscalation(
             suppressed: null,
             dispatchId: owner.dispatch.id
           }
-        : { notified: null, suppressed: 'no-dispatcher', dispatchId: owner.dispatch.id }
+        : {
+            notified: null,
+            suppressed: 'no-dispatcher',
+            dispatchId: owner.dispatch.id
+          }
     }
     const target = await deps.botTarget(sessionId)
     if (!target || target === 'is-owner-chat') {
@@ -111,7 +118,24 @@ export function createHookBlockEscalation(
       payload: stringifyRedactedPayload(payload)
     })
     deps.notify(sent.to_handle, sent.type)
-    return { notified: { to: sent.to_handle, messageId: sent.id }, suppressed: null }
+    return {
+      notified: { to: sent.to_handle, messageId: sent.id },
+      suppressed: null
+    }
+  }
+
+  /** Best effort: the record and the dispatcher's notice stand whether or not the session could be reminded. */
+  const remind = (sessionId: string, itemId: string, taskId: string | undefined) => {
+    const db = deps.getDb()
+    if (!db) {
+      return null
+    }
+    try {
+      return remindBlockedSession(db, { sessionId, taskId, itemId }, deps.notify)
+    } catch (error) {
+      console.warn('[hook-block] could not remind a blocked session', error)
+      return null
+    }
   }
 
   const process = async (input: HookBlockedInput): Promise<void> => {
@@ -152,6 +176,10 @@ export function createHookBlockEscalation(
       },
       blocked.noticeCopy === true
     )
+    const reminded =
+      blocked.kind === 'task-notification' && blocked.noticeCopy !== true
+        ? remind(sessionId, item.itemId, blocked.source?.taskId)
+        : null
     deps.store.add(sessionId, {
       count: 1,
       firstAt: at,
@@ -160,7 +188,8 @@ export function createHookBlockEscalation(
       ...(blocked.source ? { source: blocked.source } : {}),
       reason,
       ...result,
-      ...(dispatchId ? { dispatchId } : {})
+      ...(dispatchId ? { dispatchId } : {}),
+      ...(reminded ? { reminded } : {})
     })
   }
 

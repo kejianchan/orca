@@ -21,6 +21,14 @@ export function hookBlockKindLabel(block: SessionHookBlock, t: Translate): strin
 }
 
 export function hookBlockNotifiedText(block: SessionHookBlock, t: Translate): string {
+  const base = hookBlockNotifiedBase(block, t)
+  // The main process reminded the blocked session itself; say so.
+  return block.reminded
+    ? `${base} · ${t('orchestrationBoard.hookBlock.reminded', 'Reminder sent to the session')}`
+    : base
+}
+
+function hookBlockNotifiedBase(block: SessionHookBlock, t: Translate): string {
   if (block.notified) {
     return t('orchestrationBoard.hookBlock.notified', 'Notified {{to}}', { to: block.notified.to })
   }

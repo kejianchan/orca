@@ -33640,6 +33640,7 @@
       "notified": "Notified {{to}}",
       "noticeBlocked": "The notice itself was blocked; nobody was notified again",
       "noDispatcher": "There was no dispatcher to notify",
+      "reminded": "Reminder sent to the session",
       "boardBanner": "The board has told you; send it again from the banner",
       "kind": {
         "task": "Dispatched task brief",

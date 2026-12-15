@@ -53,6 +53,8 @@ export type SessionHookBlock = {
   /** The mailbox told and the notice's message id; null when nobody was told. */
   notified: { to: string; messageId: string } | null
   suppressed: SessionHookBlockSuppressed | null
+  /** The short reminder Orca sent the blocked session itself (task notifications only): its mailbox and message id. */
+  reminded?: { to: string; messageId: string }
 }
 
 /**
