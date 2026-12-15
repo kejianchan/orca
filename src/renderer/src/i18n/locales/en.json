@@ -33736,7 +33736,8 @@
     "view": {
       "label": "Group sessions",
       "dispatch": "By dispatch",
-      "workspace": "By workspace"
+      "workspace": "By workspace",
+      "review": "Review checklists"
     },
     "dispatcher": {
       "label": "Dispatched by",

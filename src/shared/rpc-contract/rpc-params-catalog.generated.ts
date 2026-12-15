@@ -897,6 +897,13 @@ import {
   RepoUpdate
 } from './projects/repo-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
+import {
+  ReviewChecklistImport,
+  ReviewChecklistList,
+  ReviewChecklistProgress,
+  ReviewChecklistShow,
+  ReviewChecklistSubmit
+} from './review-checklist-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import {
@@ -2310,6 +2317,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.show': RepoWithHost,
   'repo.sparsePresets': RepoSelector,
   'repo.update': RepoUpdate,
+  'reviewChecklist.import': ReviewChecklistImport,
+  'reviewChecklist.list': ReviewChecklistList,
+  'reviewChecklist.progress': ReviewChecklistProgress,
+  'reviewChecklist.show': ReviewChecklistShow,
+  'reviewChecklist.submit': ReviewChecklistSubmit,
   'runtime.automaticWork.resume': null,
   'runtime.automaticWork.status': null,
   'runtime.clientCapabilities.update': ClientCapabilitiesUpdate,

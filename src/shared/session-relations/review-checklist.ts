@@ -12,6 +12,9 @@ import {
   commitsFromHeader,
   readFrontMatter
 } from './review-checklist-front-matter'
+import { stripReviewRepoMark, type ReviewReposSource } from './review-checklist-repo-mark'
+
+export type { ReviewReposSource } from './review-checklist-repo-mark'
 
 /** `[ ]` open, `[x]` the reviewer confirmed it fixed on re-review, `[~]` the owner decided not to fix it. */
 export type ReviewCheckMark = 'open' | 'fixed' | 'wontfix'
@@ -51,6 +54,10 @@ export type ReviewChecklistEntry = {
   locations: ReviewLocation[]
   /** The indented lines under the entry, dedented. */
   body: string
+  /** The repositories it belongs to; empty when none is written or could be worked out. */
+  repos: string[]
+  /** `explicit`: the reviewer wrote them; `derived`: Orca worked them out; null: neither. */
+  reposSource: ReviewReposSource | null
 }
 
 export type ReviewPathAlias = { alias: string; expansion: string }
@@ -74,7 +81,7 @@ export type ReviewChecklist = {
 const ENTRY_LINE = /^- \[( |x|X|~)\] \[([^\]]+)\]\s*(.*)$/
 const ID_PREFIX = /^\{(R-\d+)\}\s*/
 const TITLE_SEPARATOR = ' — '
-const NO_LOCATION = '（见正文）'
+export const REVIEW_NO_LOCATION = '（见正文）'
 // `path/to/File.ext:12`, `File.ext:12-30,40`; the path may start with an alias such as `uq/` or with `.../`.
 const LOCATION_PATTERN = /((?:\.\.\.\/|[\w@.-]+\/)*[\w@.-]+\.[A-Za-z][\w]{0,7}):(\d+)/g
 
@@ -88,12 +95,12 @@ export function fnv1a32(text: string): string {
   return hash.toString(16).padStart(8, '0')
 }
 
-function normalizeTitle(title: string): string {
+export function normalizeReviewTitle(title: string): string {
   return title.replace(/`/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
 /** The file part of the entry's first location, without line numbers. */
-function primaryFile(location: string | null, body: string): string {
+export function reviewPrimaryFile(location: string | null, body: string): string {
   const source = `${location ?? ''}\n${body}`
   LOCATION_PATTERN.lastIndex = 0
   const match = LOCATION_PATTERN.exec(source)
@@ -102,10 +109,10 @@ function primaryFile(location: string | null, body: string): string {
 
 /** Identifies the same finding across reviews when it has no id: its title and the file it names first. */
 export function reviewEntryFingerprint(title: string, location: string | null, body = ''): string {
-  return fnv1a32(`${normalizeTitle(title)}|${primaryFile(location, body)}`)
+  return fnv1a32(`${normalizeReviewTitle(title)}|${reviewPrimaryFile(location, body)}`)
 }
 
-function levelOfTag(tag: string): ReviewLevel {
+export function reviewLevelOfTag(tag: string): ReviewLevel {
   const head = tag.split('·')[0]?.trim().toUpperCase() ?? ''
   if (head === 'P0' || head === 'P1' || head === 'P2') {
     return head
@@ -113,7 +120,7 @@ function levelOfTag(tag: string): ReviewLevel {
   return tag.includes('坏味道') || /smell/i.test(tag) ? 'smell' : null
 }
 
-function groupOfHeading(heading: string): ReviewGroupId | null {
+export function reviewGroupOfHeading(heading: string): ReviewGroupId | null {
   if (/坏味道|smell/i.test(heading)) {
     return 'smell'
   }
@@ -230,7 +237,7 @@ export function parseReviewChecklist(text: string, filePath: string): ReviewChec
       continue
     }
     if (line.startsWith('## ')) {
-      group = groupOfHeading(line.slice(3))
+      group = reviewGroupOfHeading(line.slice(3))
       subgroup = null
       continue
     }
@@ -274,15 +281,17 @@ export function parseReviewChecklist(text: string, filePath: string): ReviewChec
     if (idMatch) {
       rest = rest.slice(idMatch[0].length).trim()
     }
+    const marked = stripReviewRepoMark(rest)
+    rest = marked.rest
     const at = rest.indexOf(TITLE_SEPARATOR)
     let entryTitle = at === -1 ? rest : rest.slice(0, at).trim()
     const rawLocation = at === -1 ? '' : rest.slice(at + TITLE_SEPARATOR.length).trim()
-    const location = rawLocation && rawLocation !== NO_LOCATION ? rawLocation : null
+    const location = rawLocation && rawLocation !== REVIEW_NO_LOCATION ? rawLocation : null
     const body = dedent(bodyLines)
     if (!entryTitle) {
       entryTitle = firstBullet(body) || tag
     }
-    const level = levelOfTag(tag)
+    const level = reviewLevelOfTag(tag)
     const fingerprint = reviewEntryFingerprint(entryTitle, location, body)
     if (aliases.length === 0) {
       aliases = header.flatMap(aliasesFromHeaderLine)
@@ -299,7 +308,9 @@ export function parseReviewChecklist(text: string, filePath: string): ReviewChec
       title: entryTitle,
       location,
       locations: extractReviewLocations(`${location ?? ''}\n${body}`, aliases),
-      body
+      body,
+      repos: marked.repos,
+      reposSource: marked.repos.length ? 'explicit' : null
     })
   }
 

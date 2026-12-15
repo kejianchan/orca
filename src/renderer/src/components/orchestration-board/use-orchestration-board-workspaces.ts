@@ -7,18 +7,17 @@ import type { BoardRoot } from './orchestration-board-model'
 import {
   buildBoardWorkspaceCatalog,
   resolveBoardWorkspaces,
+  type BoardWorkspaceCatalog,
   type BoardNodeWorkspace
 } from './orchestration-board-workspace'
 
-/** Per board node id, the workspace it runs in, re-read whenever the workspace catalog changes. */
-export function useOrchestrationBoardWorkspaces(
-  roots: readonly BoardRoot[]
-): ReadonlyMap<string, BoardNodeWorkspace> {
+/** The renderer's workspaces by board key, rebuilt whenever worktrees, folders, repos or project groups change. */
+export function useBoardWorkspaceCatalog(): BoardWorkspaceCatalog {
   const worktrees = useAllWorktrees()
   const folders = useAppStore(selectFolderWorkspaces)
   const projectGroups = useAppStore((state) => state.projectGroups)
   const repos = useRepos()
-  const catalog = useMemo(
+  return useMemo(
     () =>
       buildBoardWorkspaceCatalog({
         worktrees,
@@ -28,5 +27,12 @@ export function useOrchestrationBoardWorkspaces(
       }),
     [folders, projectGroups, repos, worktrees]
   )
+}
+
+/** Per board node id, the workspace it runs in, re-read whenever the workspace catalog changes. */
+export function useOrchestrationBoardWorkspaces(
+  roots: readonly BoardRoot[]
+): ReadonlyMap<string, BoardNodeWorkspace> {
+  const catalog = useBoardWorkspaceCatalog()
   return useMemo(() => resolveBoardWorkspaces(roots, catalog), [catalog, roots])
 }

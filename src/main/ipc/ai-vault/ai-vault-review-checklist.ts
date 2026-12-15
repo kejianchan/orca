@@ -1,12 +1,12 @@
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   ReviewChecklistsResult,
   ReviewDispatchOutcome,
   ReviewMarkOutcome
 } from '../../../shared/session-relations/review-checklist-board'
-import { getReviewChecklistStore } from '../../session-relations/review-checklist-store'
-import { readReviewChecklistFiles } from '../../session-relations/review-checklist-scan'
+import { getReviewChecklistDb } from '../../session-relations/review-checklist-db'
+import { readReviewBoard } from '../../session-relations/review-checklist-read'
 import { getReviewChecklistRuntime } from '../../session-relations/review-checklist-runtime'
 import {
   dispatchReviewEntries,
@@ -14,33 +14,25 @@ import {
 } from '../../session-relations/review-checklist-dispatch'
 
 /**
- * The Orchestration Board's review checklists: reading the reviewer bots' checklist files with the board's own
- * records about their entries, dispatching entries to a bot or a new agent, and the owner's "won't fix".
+ * The Orchestration Board's review checklists: the revisions Orca keeps (submitted with `orca review-checklist` or
+ * imported from a reviewer bot's files) with the board's own records about their entries, dispatching entries to a
+ * bot or a new agent, and the owner's "won't fix".
  */
 export function registerReviewChecklistHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
-  ipc.handle('aiVault:listReviewChecklists', async (): Promise<ReviewChecklistsResult> => {
-    const runtime = getReviewChecklistRuntime()
-    const [files, state] = await Promise.all([
-      readReviewChecklistFiles(runtime?.readLinkedItems ?? null),
-      getReviewChecklistStore(app.getPath('userData'))
-        .list()
-        .catch((error: unknown) => {
-          console.warn('[orchestration-board] could not read review checklist state:', error)
-          return {}
-        })
-    ])
-    return { files, state }
-  })
+  ipc.handle('aiVault:listReviewChecklists', (): Promise<ReviewChecklistsResult> =>
+    readReviewBoard(
+      getReviewChecklistDb(),
+      getReviewChecklistRuntime()?.readLinkedItems ?? null,
+      undefined,
+      getReviewChecklistRuntime()?.workspaceDirOf ?? null
+    )
+  )
   ipc.handle(
     'aiVault:dispatchReviewEntries',
     (_event, args: unknown): Promise<ReviewDispatchOutcome> =>
-      dispatchReviewEntries(
-        getReviewChecklistRuntime(),
-        getReviewChecklistStore(app.getPath('userData')),
-        args
-      )
+      dispatchReviewEntries(getReviewChecklistRuntime(), getReviewChecklistDb(), args)
   )
-  ipc.handle('aiVault:markReviewEntries', (_event, args: unknown): Promise<ReviewMarkOutcome> =>
-    markReviewEntries(getReviewChecklistStore(app.getPath('userData')), args)
+  ipc.handle('aiVault:markReviewEntries', (_event, args: unknown): ReviewMarkOutcome =>
+    markReviewEntries(getReviewChecklistDb(), args)
   )
 }

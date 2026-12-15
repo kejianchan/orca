@@ -6,13 +6,12 @@ import {
   buildBoardReviewEntries,
   countUnhandled,
   groupBoardReviewEntries,
-  reviewEntryState,
   reviewProgressById
 } from './orchestration-board-review-checklist'
+import { reviewEntryState } from '../../../../shared/session-relations/review-checklist-state'
 import {
   REVIEW_ENTRIES_PLACEHOLDER,
   buildReviewDispatchMessages,
-  defaultReviewBotName,
   initialReviewDispatchText,
   isReviewOnlyBot
 } from './orchestration-board-review-dispatch'
@@ -39,48 +38,30 @@ const TEXT = `# dev_a 审查
   - \`uq/E.java:5\`
 `
 
-function file(
-  overrides: Partial<ReviewChecklistFile> & { text?: string; path?: string } = {}
-): ReviewChecklistFile {
-  const path = overrides.path ?? '/h/.orca/bots/bot-3/reviews/2026-12-15/dev_a-TODO.md'
+function file(overrides: Partial<ReviewChecklistFile> = {}): ReviewChecklistFile {
   return {
-    path,
-    displayPath: path.replace('/h', '~'),
-    reviewer: 'bot-3',
-    modifiedAt: 1,
-    checklist: parseReviewChecklist(overrides.text ?? TEXT, path),
+    id: 'rc_1',
+    workspaceKey: 'r1::/w/proj/dev_a',
+    revision: 1,
+    createdAt: 1,
+    reviewer: { botId: 'bot-3', botName: '严谨哥', sessionId: null },
+    source: 'cli',
+    sourcePath: null,
+    checklist: parseReviewChecklist(TEXT, '/h/reviews/2026-12-15/dev_a-TODO.md'),
+    carried: [],
     progress: [],
     ...overrides
   }
 }
 
 describe('attachReviewChecklists', () => {
-  const workspaces = [
-    { key: 'worktree:r1::/w/startthing/dev_a', name: 'dev_a', path: '/w/startthing/dev_a' },
-    { key: 'worktree:r2::/w/x/shared', name: 'shared', path: '/w/x/shared' },
-    { key: 'folder:f1', name: 'shared', path: '/w/y/shared' }
-  ]
-
-  it('matches an older checklist by its file name to the one workspace of that name', () => {
-    const attached = attachReviewChecklists([file()], workspaces)
-    expect([...attached.keys()]).toEqual(['worktree:r1::/w/startthing/dev_a'])
-  })
-
-  it('matches nothing when two workspaces share the name', () => {
-    const shared = file({ path: '/h/reviews/2026-12-15/shared-TODO.md' })
-    expect(attachReviewChecklists([shared], workspaces).size).toBe(0)
-  })
-
-  it('uses the front matter workspace key first, and lists the newest review first', () => {
-    const v1 = file({
-      path: '/h/reviews/2026-12-16/whatever-TODO.md',
-      text: `---\norca-review: 1\nworkspace: r1::/w/startthing/dev_a\nreviewedAt: 2026-12-16\n---\n${TEXT}`
-    })
-    const attached = attachReviewChecklists([file(), v1], workspaces)
-    expect(attached.get('worktree:r1::/w/startthing/dev_a')?.map((f) => f.path)).toEqual([
-      v1.path,
-      file().path
-    ])
+  it('groups revisions by the board workspace key, newest revision first', () => {
+    const v1 = file()
+    const v2 = file({ id: 'rc_2', revision: 2 })
+    const other = file({ id: 'rc_3', workspaceKey: 'r1::/w/proj/dev_b' })
+    const attached = attachReviewChecklists([v1, other, v2])
+    expect(attached.get('worktree:r1::/w/proj/dev_a')?.map((f) => f.id)).toEqual(['rc_2', 'rc_1'])
+    expect(attached.get('worktree:r1::/w/proj/dev_b')?.map((f) => f.id)).toEqual(['rc_3'])
   })
 })
 
@@ -103,17 +84,26 @@ describe('entry state', () => {
     expect(reviewEntryState(entries[1], record({ wontfix: { at: 1 } }), null).state).toBe('fixed')
     expect(reviewEntryState(entries[3], null, null)).toEqual({
       state: 'wontfix',
-      wontfixBy: 'file'
+      wontfixBy: 'reviewer'
     })
     expect(reviewEntryState(entries[0], record({ wontfix: { at: 1 } }), null)).toEqual({
       state: 'wontfix',
       wontfixBy: 'board'
     })
-    const progress = { id: 'R-0001', itemNumber: 5, itemTitle: 't', itemStatus: 'working' }
+    const progress = {
+      id: 'R-0001',
+      state: 'working' as const,
+      at: 1,
+      source: 'cli' as const,
+      by: null,
+      itemNumber: null,
+      itemTitle: null,
+      note: null
+    }
     expect(reviewEntryState(entries[0], record({ dispatches: [dispatched] }), progress).state).toBe(
       'in-progress'
     )
-    expect(reviewEntryState(entries[0], null, { ...progress, itemStatus: 'done' }).state).toBe(
+    expect(reviewEntryState(entries[0], null, { ...progress, state: 'done' as const }).state).toBe(
       'handled'
     )
     expect(reviewEntryState(entries[0], record({ dispatches: [dispatched] }), null).state).toBe(
@@ -125,8 +115,19 @@ describe('entry state', () => {
   it('finds a record kept under an older fingerprint key, and progress from any of the workspace checklists', () => {
     const current = file()
     const older = file({
-      path: '/h/reviews/2026-12-14/dev_a-TODO.md',
-      progress: [{ id: 'R-0003', itemNumber: 7, itemTitle: 't', itemStatus: 'done' }]
+      id: 'rc_0',
+      progress: [
+        {
+          id: 'R-0003',
+          state: 'done',
+          at: 2,
+          source: 'cli',
+          by: 'B',
+          itemNumber: null,
+          itemTitle: null,
+          note: 'abc123'
+        }
+      ]
     })
     const first = current.checklist.entries[0]
     const built = buildBoardReviewEntries(
@@ -137,7 +138,7 @@ describe('entry state', () => {
           dispatches: [dispatched]
         })
       },
-      reviewProgressById([current, older])
+      reviewProgressById([current.progress, older.progress])
     )
     expect(built.map((entry) => entry.state)).toEqual([
       'dispatched',
@@ -163,22 +164,25 @@ describe('entry state', () => {
 
 describe('dispatch messages', () => {
   const current = file()
-  const context = { file: current, workspaceName: 'dev_a', workspaceId: 'r1::/w/startthing/dev_a' }
+  const context = { file: current, workspaceName: 'dev_a', workspaceId: 'r1::/w/proj/dev_a' }
   const picked = [current.checklist.entries[0], current.checklist.entries[4]]
 
   it('merges entries into one message that tells the receiver how to report back', () => {
     const text = initialReviewDispatchText(context, picked, 'merged')
-    expect(text).toContain(
-      '来源：严谨哥审查清单 ~/.orca/bots/bot-3/reviews/2026-12-15/dev_a-TODO.md'
-    )
+    expect(text).toContain('来源：严谨哥 审查清单第 1 版（审查于 2026-12-15')
     expect(text).toContain('路径简写：uq/ = erp/uq/')
     expect(text).toContain('1. {R-0001} [P1] 甲 — `uq/A.java:1`\n   - 建议：改。')
     expect(text).toContain('2. {R-0005} [坏味道·重复代码] 戊')
     expect(text).toContain('先出方案给主人确认')
+    expect(text).toContain('orca review-checklist progress')
     expect(text).toContain(
-      'orca bot item link <n> --file ~/.orca/bots/bot-3/reviews/2026-12-15/dev_a-TODO.md'
+      'orca review-checklist progress R-0001 R-0005 --workspace id:r1::/w/proj/dev_a --state working'
     )
-    expect(text).toContain('不要修改清单文件本身')
+    expect(text).toContain('progress R-0001 R-0005 --workspace id:r1::/w/proj/dev_a --state done')
+    expect(text).not.toContain('<R 编号...>')
+    expect(text).toContain('--state done --note')
+    expect(text).not.toContain('bot item link')
+    expect(text).toContain('不要修改清单')
     const messages = buildReviewDispatchMessages(context, picked, 'merged', text)
     expect(messages).toHaveLength(1)
     expect(messages[0].subject).toBe('修复 dev_a 审查清单 2 项（P1×1, 坏味道×1）')
@@ -192,14 +196,20 @@ describe('dispatch messages', () => {
     expect(messages.map((message) => message.entries[0].key)).toEqual(['R-0001', 'R-0005'])
     expect(messages[1].body).toContain('1. {R-0005}')
     expect(messages[1].body).not.toContain(REVIEW_ENTRIES_PLACEHOLDER)
+    expect(messages[0].body).toContain(
+      'progress R-0001 --workspace id:r1::/w/proj/dev_a --state working'
+    )
+    expect(messages[1].body).toContain(
+      'progress R-0005 --workspace id:r1::/w/proj/dev_a --state done'
+    )
+    for (const message of messages) {
+      expect(message.body).not.toContain('<R 编号...>')
+      expect(message.body).not.toContain('{{编号}}')
+    }
+    expect(messages[0].body).not.toContain('R-0005 --workspace')
   })
 
-  it('picks the bot by project directory and recognizes the reviewer', () => {
-    expect(
-      defaultReviewBotName('/Users/me/Documents/workspace/startthing/information/developer/dev_a')
-    ).toBe('Starting Bot')
-    expect(defaultReviewBotName('/Users/me/Documents/workspace/chen')).toBe('Chen')
-    expect(defaultReviewBotName('/tmp/other')).toBeNull()
+  it('recognizes the review-only bot', () => {
     expect(isReviewOnlyBot({ name: '严谨哥' })).toBe(true)
     expect(isReviewOnlyBot({ name: 'Chen' })).toBe(false)
   })
