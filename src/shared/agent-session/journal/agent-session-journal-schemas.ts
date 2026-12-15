@@ -255,7 +255,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
     compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
     liveRetryShown: z.literal(true).optional(),
-    ciResultAt: z.number().int().nonnegative().optional()
+    ciResultAt: z.number().int().nonnegative().optional(),
+    hookBlock: StatusRowSchemas.AgentJournalHookBlockSchema.optional()
   }),
   z.object({
     kind: z.literal('turn'),

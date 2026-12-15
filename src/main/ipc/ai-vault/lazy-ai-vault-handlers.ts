@@ -11,6 +11,7 @@ export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:listSessionRelations',
   'aiVault:setSessionRelationManualState',
   'aiVault:acceptSessionRelationDispatch',
+  'aiVault:clearSessionHookBlock',
   'aiVault:listReviewChecklists',
   'aiVault:dispatchReviewEntries',
   'aiVault:markReviewEntries',

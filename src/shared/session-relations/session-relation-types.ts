@@ -1,4 +1,5 @@
 import type { BoardWorkspaceStatusId, BoardWorkspaceStatusMap } from './board-workspace-status'
+import type { SessionHookBlock, SessionHookBlockEntry } from './session-hook-block'
 import type {
   SessionRelationBoardFacts,
   SessionRelationCoordinator
@@ -132,12 +133,16 @@ export type SessionRelationLiveState = {
 
 export type SessionRelationView = SessionRelation & {
   live?: SessionRelationLiveState
+  /** A hook blocked an input of this dispatch's worker session and nobody has dismissed it. */
+  hookBlock?: SessionHookBlock
 } & SessionRelationBoardFacts
 
 export type SessionRelationsResult = {
   relations: SessionRelationView[]
   /** The board's own workspace statuses; absent from hosts that predate them. */
   workspaceStatuses?: BoardWorkspaceStatusMap
+  /** Every session with an undismissed hook block, including ones no dispatch row carries (a coordinator's own). */
+  sessionHookBlocks?: SessionHookBlockEntry[]
 }
 
 /**

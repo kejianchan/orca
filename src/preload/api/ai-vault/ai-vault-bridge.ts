@@ -20,6 +20,7 @@ import type {
 import type { AiVaultSessionTitlesArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '../../../shared/session-relations/session-hook-block'
 import type { PreloadApi } from '../../api-types'
 import {
   AI_VAULT_SCAN_PROGRESS_CHANNEL,
@@ -59,6 +60,13 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:setSessionRelationManualState', args),
   acceptSessionRelationDispatch: (args) =>
     ipcRenderer.invoke('aiVault:acceptSessionRelationDispatch', args),
+  clearSessionHookBlock: (sessionId) =>
+    ipcRenderer.invoke('aiVault:clearSessionHookBlock', sessionId),
+  onSessionHookBlocksChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
+    ipcRenderer.on(SESSION_HOOK_BLOCKS_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(SESSION_HOOK_BLOCKS_CHANGED_CHANNEL, listener)
+  },
   listReviewChecklists: () => ipcRenderer.invoke('aiVault:listReviewChecklists'),
   dispatchReviewEntries: (args) => ipcRenderer.invoke('aiVault:dispatchReviewEntries', args),
   markReviewEntries: (args) => ipcRenderer.invoke('aiVault:markReviewEntries', args),

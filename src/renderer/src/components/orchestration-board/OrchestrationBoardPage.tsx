@@ -232,6 +232,7 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
       manualActions={manualActions}
       onSelect={setSelectedId}
       onClose={() => setSelectedId(null)}
+      onHookBlockCleared={refresh}
     />
   ) : null
 

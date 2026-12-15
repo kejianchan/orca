@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAiVaultSessionRefresh } from '../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
 import type { BoardWorkspaceStatusMap } from '../../../../shared/session-relations/board-workspace-status'
 import { buildOrchestrationBoard, type BoardRoot } from './orchestration-board-model'
@@ -17,13 +18,16 @@ const CLOCK_TICK_MS = 60_000
 type RelationsState = {
   relations: readonly SessionRelationView[]
   workspaceStatuses: BoardWorkspaceStatusMap
+  hookBlocks: ReadonlyMap<string, SessionHookBlock>
   loaded: boolean
 }
 
 const NO_WORKSPACE_STATUSES: BoardWorkspaceStatusMap = {}
+const NO_HOOK_BLOCKS: ReadonlyMap<string, SessionHookBlock> = new Map()
 const NO_RELATIONS: RelationsState = {
   relations: [],
   workspaceStatuses: NO_WORKSPACE_STATUSES,
+  hookBlocks: NO_HOOK_BLOCKS,
   loaded: false
 }
 
@@ -54,7 +58,8 @@ export function useOrchestrationBoardData(): {
       if (!mountedRef.current) {
         return
       }
-      const signature = JSON.stringify(result.relations)
+      // A hook block can arrive or clear with no relation change, so it is part of what decides an update.
+      const signature = JSON.stringify([result.relations, result.sessionHookBlocks ?? []])
       const workspaceStatuses = result.workspaceStatuses ?? NO_WORKSPACE_STATUSES
       const statusSignature = JSON.stringify(workspaceStatuses)
       if (signature === signatureRef.current) {
@@ -72,7 +77,10 @@ export function useOrchestrationBoardData(): {
         return
       }
       signatureRef.current = signature
-      setState({ relations: result.relations, workspaceStatuses, loaded: true })
+      const hookBlocks = new Map<string, SessionHookBlock>(
+        (result.sessionHookBlocks ?? []).map((entry) => [entry.sessionId, entry])
+      )
+      setState({ relations: result.relations, workspaceStatuses, hookBlocks, loaded: true })
     } catch (readError) {
       console.warn('[orchestration-board] could not read session relations:', readError)
       if (mountedRef.current) {
@@ -85,9 +93,11 @@ export function useOrchestrationBoardData(): {
     mountedRef.current = true
     void loadRelations()
     const timer = window.setInterval(() => void loadRelations(), RELATION_POLL_MS)
+    const unsubscribe = window.api.aiVault.onSessionHookBlocksChanged(() => void loadRelations())
     return () => {
       mountedRef.current = false
       window.clearInterval(timer)
+      unsubscribe()
     }
   }, [loadRelations])
 
@@ -97,8 +107,8 @@ export function useOrchestrationBoardData(): {
   }, [])
 
   const roots = useMemo(
-    () => buildOrchestrationBoard(state.relations, sessions, now),
-    [now, sessions, state.relations]
+    () => buildOrchestrationBoard(state.relations, sessions, now, state.hookBlocks),
+    [now, sessions, state.hookBlocks, state.relations]
   )
   const refresh = useCallback((): void => {
     void loadRelations()

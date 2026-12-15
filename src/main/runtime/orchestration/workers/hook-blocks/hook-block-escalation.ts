@@ -1,0 +1,166 @@
+import type { HookBlockedInput } from '../../../../native-chat/agent-session-wire/journal-ingress/hook-blocked-input-observer'
+import type { BoardHookBlockStore } from '../../../../session-relations/board-hook-block-store'
+import type { SessionHookBlock } from '../../../../../shared/session-relations/session-hook-block'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
+import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import { shortHash } from '../../db/messages/short-hash'
+import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
+import { chatWorkerDispatches } from '../turn-stops/chat-worker-error-escalation'
+import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
+import { classifyBlockedInput } from './hook-block-input'
+import {
+  describeHookBlockNotice,
+  HOOK_BLOCKED_PAYLOAD_KIND,
+  HOOK_BLOCK_NOTICE_REASON_LIMIT,
+  isHookBlockedNoticePayload
+} from './hook-block-notice'
+
+/** Where a session with no dispatcher reports: its bot's owner chat, or nowhere (it is that chat). */
+export type HookBlockBotTarget = { to: string } | 'is-owner-chat' | null
+
+export type HookBlockEscalationDeps = {
+  store: BoardHookBlockStore
+  getDb: () => OrchestrationDb | null
+  notify: (handle: string, messageType: string) => void
+  sessionName: (sessionId: string) => string | null
+  botTarget: (sessionId: string) => Promise<HookBlockBotTarget>
+  now?: () => number
+}
+
+type Outcome = Pick<SessionHookBlock, 'notified' | 'suppressed'> & { dispatchId?: string }
+
+/** Tells a blocked session's dispatcher (or its bot's owner) that an input never arrived, and records it for the board. */
+export function createHookBlockEscalation(
+  deps: HookBlockEscalationDeps
+): (input: HookBlockedInput) => Promise<void> {
+  const now = deps.now ?? Date.now
+  // One at a time, so two blocks of one session cannot both miss the other's record.
+  let chain: Promise<void> = Promise.resolve()
+
+  const noticeBlocked = (db: OrchestrationDb, messageIds: readonly string[] | undefined) =>
+    !!messageIds?.length &&
+    messageIds.every((id) => isHookBlockedNoticePayload(db.getMessageById(id)?.payload))
+
+  const tell = async (
+    input: HookBlockedInput,
+    facts: Parameters<typeof describeHookBlockNotice>[0],
+    noticeCopy: boolean
+  ): Promise<Outcome> => {
+    const db = deps.getDb()
+    const { sessionId, inputKind, source } = facts
+    if (!db) {
+      return { notified: null, suppressed: 'no-dispatcher' }
+    }
+    if (noticeCopy || (inputKind === 'mail' && noticeBlocked(db, source?.messageIds))) {
+      return { notified: null, suppressed: 'notice-blocked' }
+    }
+    const messageId = `msg_hookblock_${shortHash([sessionId, input.item.itemId])}`
+    const payload = {
+      kind: HOOK_BLOCKED_PAYLOAD_KIND,
+      sessionId,
+      inputKind,
+      ...(source ? { source } : {}),
+      reason: facts.reason
+    }
+    const [owner] = chatWorkerDispatches(sessionId, db)
+    const { subject, body } = describeHookBlockNotice(facts)
+    if (owner) {
+      const sent = escalateWorkerFailure(
+        db,
+        owner.dispatch,
+        {
+          from: owner.from,
+          id: messageId,
+          mailbox: () => dispatchReportMailbox(db, owner.dispatch),
+          describe: () => ({ subject, body }),
+          payload
+        },
+        deps.notify
+      )
+      return sent
+        ? {
+            notified: { to: sent.to_handle, messageId: sent.id },
+            suppressed: null,
+            dispatchId: owner.dispatch.id
+          }
+        : { notified: null, suppressed: 'no-dispatcher', dispatchId: owner.dispatch.id }
+    }
+    const target = await deps.botTarget(sessionId)
+    if (!target || target === 'is-owner-chat') {
+      return { notified: null, suppressed: 'no-dispatcher' }
+    }
+    const from = isOrcaSessionId(sessionId)
+      ? formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
+      : sessionId
+    const sent = db.insertMessage({
+      id: messageId,
+      from,
+      to: target.to,
+      subject,
+      body,
+      type: 'escalation',
+      priority: 'high',
+      payload: stringifyRedactedPayload(payload)
+    })
+    deps.notify(sent.to_handle, sent.type)
+    return { notified: { to: sent.to_handle, messageId: sent.id }, suppressed: null }
+  }
+
+  const process = async (input: HookBlockedInput): Promise<void> => {
+    await deps.store.ready
+    const { sessionId, item } = input
+    const mark = item.body.kind === 'status' ? item.body.hookBlock : undefined
+    if (!mark || !deps.store.claim(sessionId, item.itemId)) {
+      return
+    }
+    const blocked = await classifyBlockedInput(mark, item, input)
+    if (blocked.kind === 'person') {
+      return
+    }
+    const reason = mark.reason.slice(0, HOOK_BLOCK_NOTICE_REASON_LIMIT)
+    const at = now()
+    if (
+      deps.store.merge(sessionId, reason, at, {
+        inputKind: blocked.kind,
+        source: blocked.source
+      })
+    ) {
+      return
+    }
+    const { dispatchId, ...result } = await tell(
+      input,
+      {
+        sessionName: deps.sessionName(sessionId),
+        sessionId,
+        inputKind: blocked.kind,
+        source: blocked.source,
+        reason
+      },
+      blocked.noticeCopy === true
+    )
+    deps.store.add(sessionId, {
+      count: 1,
+      firstAt: at,
+      latestAt: at,
+      inputKind: blocked.kind,
+      ...(blocked.source ? { source: blocked.source } : {}),
+      reason,
+      ...result,
+      ...(dispatchId ? { dispatchId } : {})
+    })
+  }
+
+  return (input) => {
+    chain = chain
+      .then(() => process(input))
+      .catch((error: unknown) => {
+        console.warn('[hook-block] could not escalate a blocked input', error)
+      })
+    return chain
+  }
+}

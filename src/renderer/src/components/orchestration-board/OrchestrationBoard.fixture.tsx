@@ -2,6 +2,7 @@ import { boardManualActionsFrom } from './use-orchestration-board-manual-actions
 import React, { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
 import { RailPage, RailPageBody } from '@/components/rail-page/RailPage'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
@@ -93,19 +94,65 @@ const RELATIONS: SessionRelationView[] = [
   })
 ]
 
+const HOOK_BLOCKS = new Map<string, SessionHookBlock>([
+  [
+    'main',
+    {
+      count: 1,
+      latestAt: NOW - 10 * MIN,
+      inputKind: 'task-notification',
+      source: { taskId: 'task_example' },
+      reason: 'Example hook: the completion notice contained a blocked pattern.',
+      notified: null,
+      suppressed: 'no-dispatcher'
+    }
+  ],
+  [
+    'c1',
+    {
+      count: 1,
+      latestAt: NOW - 20 * MIN,
+      inputKind: 'task',
+      source: { dispatchId: 'dsp_c1' },
+      reason: 'Example hook: the brief mentioned a protected path.',
+      notified: { to: 'Example coordinator', messageId: 'msg_example' },
+      suppressed: null
+    }
+  ],
+  [
+    'c3',
+    {
+      count: 3,
+      latestAt: NOW - 5 * MIN,
+      inputKind: 'mail',
+      source: { messageIds: ['msg_a', 'msg_b'], from: ['Example coordinator'] },
+      reason: 'Example hook: blocked three times within two minutes.',
+      notified: null,
+      suppressed: 'notice-blocked'
+    }
+  ]
+])
+
 const ACTIONS = { openSession: () => {}, openDirectory: () => {}, copyResumeCommand: () => {} }
 const MANUAL_ACTIONS = boardManualActionsFrom({})
 
 function BoardFrame({
   initialRoot,
   initialSelected,
-  initialCollapsed
+  initialCollapsed,
+  withHookBlocks
 }: {
   initialRoot?: string
   initialSelected?: string
   initialCollapsed?: string[]
+  withHookBlocks?: boolean
 }): React.JSX.Element {
-  const roots = buildOrchestrationBoard(RELATIONS, SESSIONS, NOW)
+  const roots = buildOrchestrationBoard(
+    RELATIONS,
+    SESSIONS,
+    NOW,
+    withHookBlocks ? HOOK_BLOCKS : undefined
+  )
   const [rootId, setRootId] = useState(initialRoot ?? roots[0].node.id)
   const [selectedId, setSelectedId] = useState<string | null>(initialSelected ?? null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set(initialCollapsed ?? []))
@@ -159,6 +206,7 @@ function BoardFrame({
                   manualActions={MANUAL_ACTIONS}
                   onSelect={setSelectedId}
                   onClose={() => setSelectedId(null)}
+                  onHookBlockCleared={() => {}}
                 />
               ) : null}
             </div>
@@ -187,6 +235,16 @@ export const failedDrawer = defineFixture({
 export const manuallyCompletedDrawer = defineFixture({
   width: 1280,
   render: () => <BoardFrame initialSelected="c5" />
+})
+
+export const hookBlocked = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame withHookBlocks />
+})
+
+export const hookBlockedDrawer = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame withHookBlocks initialSelected="c3" />
 })
 
 export const foldedSubtree = defineFixture({

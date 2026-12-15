@@ -19,6 +19,7 @@ import {
   type BoardManualOffer
 } from './orchestration-board-manual'
 import { BoardAcceptanceTag } from './OrchestrationBoardAcceptanceTag'
+import { BoardHookBlockTag } from './OrchestrationBoardHookBlockTag'
 import { BoardManualTag } from './OrchestrationBoardManualTag'
 import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
 import { BoardNodeItemChip, BoardNodeWorkerHint } from './OrchestrationBoardNodeFacts'
@@ -104,10 +105,12 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
             {node.acceptance ? <BoardAcceptanceTag acceptance={node.acceptance} /> : null}
             {node.manual ? <BoardManualTag manual={node.manual} /> : null}
             {node.itemClosure ? <BoardItemClosureTag closure={node.itemClosure} /> : null}
+            {node.hookBlock ? <BoardHookBlockTag block={node.hookBlock} /> : null}
           </span>
         ) : (
-          <span className="whitespace-nowrap">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
             {t('orchestrationBoard.rootLabel', 'Main session')}
+            {node.hookBlock ? <BoardHookBlockTag block={node.hookBlock} /> : null}
           </span>
         )}
         {/* The worker's live status takes the model's place; the drawer still shows the model. */}

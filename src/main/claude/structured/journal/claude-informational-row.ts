@@ -23,11 +23,32 @@ const SENTENCE_OUTCOMES: [RegExp, AgentSessionHookOutcome][] = [
   [/^Operation stopped by hook:?\s*/, 'stopped']
 ]
 
+// The id prefix and subject Orca's own hook-block notices carry (hook-block-notice.ts).
+const OWN_NOTICE_MARKS = ['msg_hookblock_', 'Input blocked by hook']
+
+/** Only the notice's kind, its task id, and whether it quotes Orca's own notice are kept, never the prompt copy. */
+function blockClueOf(text: string) {
+  const original = /\n+Original prompt:\s*([\s\S]*)/.exec(text)?.[1]
+  if (original === undefined) {
+    return undefined
+  }
+  const noticeCopy = OWN_NOTICE_MARKS.some((mark) => original.includes(mark))
+  const copy = /^<task-notification>([\s\S]*)/.exec(original)
+  const taskId = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(copy?.[1] ?? '')?.[1]
+  if (!copy && !noticeCopy) {
+    return undefined
+  }
+  return {
+    ...(copy ? { taskNotification: taskId ? { taskId } : {} } : {}),
+    ...(noticeCopy ? { noticeCopy: true as const } : {})
+  }
+}
+
 function hookOutcomeOf(message: Record<string, unknown>, text: string) {
   const structured = claudeRecord(message.prompt_submit_outcome)
   const outcome = STRUCTURED_OUTCOMES.get(structured?.kind)
   if (outcome) {
-    return hookOutcomeRowBody(outcome, [claudeText(structured?.reason) ?? ''])
+    return hookOutcomeRowBody(outcome, [claudeText(structured?.reason) ?? ''], blockClueOf(text))
   }
   const sentence = SENTENCE_OUTCOMES.find(([prefix]) => prefix.test(text))
   if (!sentence) {
@@ -36,7 +57,7 @@ function hookOutcomeOf(message: Record<string, unknown>, text: string) {
   // Remove the prompt copy before extracting a possibly empty reason.
   const [sentenceText = ''] = text.split(/\n+Original prompt:/)
   const reason = sentenceText.replace(sentence[0], '').replace(/^\[[^\]\n]+\]: /, '')
-  return hookOutcomeRowBody(sentence[1], [reason])
+  return hookOutcomeRowBody(sentence[1], [reason], blockClueOf(text))
 }
 
 export function claudeInformationalRowBody(

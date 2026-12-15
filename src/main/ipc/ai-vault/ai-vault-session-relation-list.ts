@@ -6,6 +6,8 @@ import { getSessionRelationDispatchDb } from '../../session-relations/session-re
 import { listSessionRelationsWithLiveState } from '../../session-relations/session-relation-dispatch-state'
 import { getBoardWorkspaceStatusStore } from '../../session-relations/board-workspace-status-store'
 import { sessionRelationChatWorkspace } from '../../session-relations/session-relation-chat-workspace'
+import { getBoardHookBlockStore } from '../../session-relations/board-hook-block-store'
+import { attachSessionHookBlocks } from '../../session-relations/session-hook-block-board'
 import {
   attachSessionRelationBoardFacts,
   getSessionRelationBoardSource
@@ -32,6 +34,13 @@ export function registerSessionRelationListHandler(ipc: IpcHandleRegistrar = ipc
         console.warn('[orchestration-board] could not read workspace statuses:', error)
         return {}
       })
-    return { ...result, workspaceStatuses }
+    return {
+      ...(await attachSessionHookBlocks(
+        result,
+        getBoardHookBlockStore(userData),
+        sessionRelationChatWorkspace
+      )),
+      workspaceStatuses
+    }
   })
 }

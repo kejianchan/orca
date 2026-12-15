@@ -1,5 +1,6 @@
 import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
 import type {
   SessionRelationAcceptResult,
   SessionRelationManualStateResult
@@ -12,6 +13,8 @@ import {
   isBoardWorkspaceStatusArgs,
   setBoardWorkspaceStatusFromBoard
 } from '../../session-relations/board-workspace-status-set'
+import { getBoardHookBlockStore } from '../../session-relations/board-hook-block-store'
+import { liveHookBlockProviderIds } from '../../session-relations/session-hook-block-provider-ids'
 import {
   acceptSessionRelationDispatch,
   parseAcceptArgs
@@ -55,6 +58,24 @@ export function registerSessionRelationAcceptHandler(ipc: IpcHandleRegistrar = i
         getSessionRelationStore(app.getPath('userData')),
         { ...parsed, by: 'board', source: 'board' }
       )
+    }
+  )
+}
+
+/** The Orchestration Board's dismiss of a session's hook block; writes only the board's own hook block file. */
+export function registerSessionHookBlockClearHandler(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle(
+    'aiVault:clearSessionHookBlock',
+    async (_event, sessionId: unknown): Promise<SessionHookBlockClearResult> => {
+      const store = getBoardHookBlockStore(app.getPath('userData'))
+      await store.ready
+      // The board sends a provider session id; the store is keyed by the Orca session id. Either is accepted.
+      return {
+        ok: true,
+        cleared:
+          typeof sessionId === 'string' &&
+          store.clear(liveHookBlockProviderIds.orcaIdOf(sessionId) ?? sessionId)
+      }
     }
   )
 }

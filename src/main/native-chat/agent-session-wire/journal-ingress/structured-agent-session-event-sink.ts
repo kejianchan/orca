@@ -275,7 +275,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       run: (bound) => bound.publish()
     })
 
-  const appendItem = createStructuredAgentSessionItemAppend(queue)
+  const appendItem = createStructuredAgentSessionItemAppend(queue, deps.sessionId)
 
   const appendTombstone = (
     identity: AgentJournalItemIdentity

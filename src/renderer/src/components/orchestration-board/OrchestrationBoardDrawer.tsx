@@ -15,6 +15,8 @@ import type { OrchestrationBoardSessionActions } from './use-orchestration-board
 import type { OrchestrationBoardManualActions } from './use-orchestration-board-manual-actions'
 import { boardManualOffer } from './orchestration-board-manual'
 import { buildBoardTimeline } from './orchestration-board-timeline'
+import { BoardHookBlockTag } from './OrchestrationBoardHookBlockTag'
+import { BoardDrawerHookBlock } from './OrchestrationBoardHookBlockSection'
 import { BoardManualTag } from './OrchestrationBoardManualTag'
 import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
 import { BoardAcceptanceTag } from './OrchestrationBoardAcceptanceTag'
@@ -67,7 +69,8 @@ export function OrchestrationBoardDrawer({
   actions,
   manualActions,
   onSelect,
-  onClose
+  onClose,
+  onHookBlockCleared
 }: {
   node: BoardNode
   parent: BoardNode | null
@@ -76,6 +79,8 @@ export function OrchestrationBoardDrawer({
   manualActions: OrchestrationBoardManualActions
   onSelect: (id: string) => void
   onClose: () => void
+  /** The person dismissed the hook block; the board re-reads at once. */
+  onHookBlockCleared: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { session } = node
@@ -123,10 +128,12 @@ export function OrchestrationBoardDrawer({
             {node.acceptance ? <BoardAcceptanceTag acceptance={node.acceptance} /> : null}
             {manual ? <BoardManualTag manual={manual} /> : null}
             {node.itemClosure ? <BoardItemClosureTag closure={node.itemClosure} /> : null}
+            {node.hookBlock ? <BoardHookBlockTag block={node.hookBlock} /> : null}
           </span>
         ) : (
-          <span className="text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             {t('orchestrationBoard.rootLabel', 'Main session')}
+            {node.hookBlock ? <BoardHookBlockTag block={node.hookBlock} /> : null}
           </span>
         )}
         <span className="rounded bg-muted px-1.5 py-px text-3xs font-semibold text-muted-foreground uppercase">
@@ -135,6 +142,7 @@ export function OrchestrationBoardDrawer({
         {session?.model ? <span className="text-muted-foreground">{session.model}</span> : null}
       </div>
 
+      <BoardDrawerHookBlock node={node} onCleared={onHookBlockCleared} />
       <BoardDrawerWorkerStatus node={node} now={now} />
       <BoardDrawerItems node={node} />
 
