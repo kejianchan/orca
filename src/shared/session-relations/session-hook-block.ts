@@ -43,9 +43,14 @@ export type SessionHookBlock = {
   suppressed: SessionHookBlockSuppressed | null
 }
 
-/** The blocked session's Orca session id, and the workspace it sits in when known. */
+/**
+ * The blocked session as the board knows it. `sessionId` is the id of the board's node: the provider's session id,
+ * one entry per provider session the chat owns, or the Orca id when none is known. `orcaSessionId` is the Orca chat
+ * session id the block is stored under. `workspaceId` is the workspace it sits in when known.
+ */
 export type SessionHookBlockEntry = SessionHookBlock & {
   sessionId: string
+  orcaSessionId?: string
   workspaceId?: string
 }
 

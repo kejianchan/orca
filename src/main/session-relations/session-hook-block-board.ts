@@ -3,12 +3,14 @@ import type { SessionHookBlockEntry } from '../../shared/session-relations/sessi
 import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '../../shared/session-relations/session-hook-block'
 import type { SessionRelationsResult } from '../../shared/session-relations/session-relation-types'
 import type { BoardHookBlockStore } from './board-hook-block-store'
+import { liveHookBlockProviderIds } from './session-hook-block-provider-ids'
 
 /** Attaches each undismissed hook block to its worker's dispatch, and lists them all by session. */
 export async function attachSessionHookBlocks(
   result: SessionRelationsResult,
   store: BoardHookBlockStore,
-  workspaceOf: (sessionId: string) => string | null
+  workspaceOf: (sessionId: string) => string | null,
+  providerIdsOf: (orcaSessionId: string) => string[] = liveHookBlockProviderIds.providerIdsOf
 ): Promise<SessionRelationsResult> {
   await store.ready
   const active = store.active()
@@ -18,10 +20,22 @@ export async function attachSessionHookBlocks(
   const byDispatch = new Map(
     active.flatMap((entry) => (entry.dispatchId ? [[entry.dispatchId, entry] as const] : []))
   )
-  const entries = active.map(({ dispatchId: _dispatchId, ...entry }): SessionHookBlockEntry => {
-    const workspaceId = workspaceOf(entry.sessionId)
-    return workspaceId ? { ...entry, workspaceId } : entry
-  })
+  // Board nodes are keyed by provider session id, so each provider session the chat owns gets its own entry;
+  // a chat with no known provider session keeps its Orca id.
+  const entries = active.flatMap(
+    ({ dispatchId: _dispatchId, ...entry }): SessionHookBlockEntry[] => {
+      const workspaceId = workspaceOf(entry.sessionId)
+      const base = {
+        ...entry,
+        orcaSessionId: entry.sessionId,
+        ...(workspaceId ? { workspaceId } : {})
+      }
+      const providerIds = providerIdsOf(entry.sessionId)
+      return providerIds.length > 0
+        ? providerIds.map((sessionId) => ({ ...base, sessionId }))
+        : [base]
+    }
+  )
   return {
     ...result,
     relations: result.relations.map((relation) => {
