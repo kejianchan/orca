@@ -12,6 +12,7 @@ import {
   boardWorkspaceLabel,
   boardWorkspaceTitle
 } from './OrchestrationBoardWorkspaceTag'
+import { BoardReviewUnhandledBadge } from './OrchestrationBoardReviewEntryRow'
 
 const HEADING_CLASS =
   'px-3.5 pt-3.5 pb-1 text-2xs font-semibold tracking-wider text-muted-foreground uppercase'
@@ -51,6 +52,7 @@ function GroupItem({
           {name}
         </span>
         {info ? <BoardWorkspaceStatusBadge workspaceKey={info.key} /> : null}
+        {info ? <BoardReviewUnhandledBadge workspaceKey={info.key} /> : null}
         {group.attention > 0 ? (
           <span
             className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-agent-question-text"

@@ -111,6 +111,10 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     listSessionRelations: () => Promise.resolve({ relations: [] }),
     setSessionRelationManualState: () => Promise.resolve({ ok: false, reason: 'unknown' }),
     acceptSessionRelationDispatch: () => Promise.resolve({ ok: false, reason: 'unknown' }),
+    // Review checklists live in this computer's bot homes; a web client has none to read or dispatch.
+    listReviewChecklists: () => Promise.resolve({ files: [], state: {} }),
+    dispatchReviewEntries: () => Promise.resolve({ ok: false, sent: 0, reason: 'unavailable' }),
+    markReviewEntries: () => Promise.resolve({ ok: false, reason: 'unavailable' }),
     cancelListSessions: () => Promise.resolve(),
     prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>
       callRuntimeResult<AiVaultPrepareSessionResumeResult>('aiVault.prepareSessionResume', args),

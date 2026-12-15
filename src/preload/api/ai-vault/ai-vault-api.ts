@@ -6,6 +6,13 @@ import type {
   SessionRelationsResult
 } from '../../../shared/session-relations/session-relation-types'
 import type {
+  ReviewChecklistsResult,
+  ReviewDispatchArgs,
+  ReviewDispatchOutcome,
+  ReviewMarkArgs,
+  ReviewMarkOutcome
+} from '../../../shared/session-relations/review-checklist-board'
+import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
@@ -70,6 +77,12 @@ export type AiVaultApi = {
   acceptSessionRelationDispatch: (
     args: SessionRelationAcceptArgs
   ) => Promise<SessionRelationAcceptResult>
+  /** Reviewer bots' checklists with the Orchestration Board's own records about their entries; read only. */
+  listReviewChecklists: () => Promise<ReviewChecklistsResult>
+  /** Sends checklist entries to a bot or a new agent and records where they went (board store only). */
+  dispatchReviewEntries: (args: ReviewDispatchArgs) => Promise<ReviewDispatchOutcome>
+  /** Sets or clears the owner's "won't fix" on checklist entries (board store only). */
+  markReviewEntries: (args: ReviewMarkArgs) => Promise<ReviewMarkOutcome>
   cancelListSessions: (args: { requestToken: string }) => Promise<void>
   prepareSessionResume: (
     args: AiVaultPrepareSessionResumeRequest

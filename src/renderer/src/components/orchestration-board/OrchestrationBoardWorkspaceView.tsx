@@ -23,6 +23,7 @@ import {
   BoardWorkspaceTag,
   boardWorkspaceLabel
 } from './OrchestrationBoardWorkspaceTag'
+import { OrchestrationBoardReviewChecklist } from './OrchestrationBoardReviewChecklist'
 
 function EntryCard({
   entry,
@@ -215,6 +216,7 @@ export function OrchestrationBoardWorkspaceView({
             {info.comment}
           </p>
         ) : null}
+        {info ? <OrchestrationBoardReviewChecklist key={info.key} workspace={info} /> : null}
       </header>
       <div className="flex flex-col gap-2 px-5 py-3">
         {shown.map(renderEntry)}

@@ -23,6 +23,7 @@ import {
 import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
 import { useOrchestrationBoardData } from './use-orchestration-board-data'
 import { BoardWorkspaceStatusProvider } from './orchestration-board-workspace-status'
+import { BoardReviewChecklistsProvider } from './orchestration-board-review-checklists'
 import { useOrchestrationBoardSessionActions } from './use-orchestration-board-session-actions'
 import { useOrchestrationBoardManualActions } from './use-orchestration-board-manual-actions'
 import {
@@ -209,167 +210,169 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
 
   return (
     <BoardWorkspaceStatusProvider recorded={workspaceStatuses} refresh={refresh}>
-      <RailPage as="main" aria-label={t('orchestrationBoard.title', 'Orchestration Board')}>
-        <RailPageHeader
-          title={t('orchestrationBoard.title', 'Orchestration Board')}
-          count={roots.length}
-          close={{
-            label: t('orchestrationBoard.close', 'Close Orchestration Board'),
-            tooltip: t('orchestrationBoard.closeTooltip', 'Close · Esc'),
-            onClose: closePage
-          }}
-          actions={
-            <RailPageRefreshButton
-              label={t('orchestrationBoard.refresh', 'Refresh')}
-              busy={loading}
-              onRefresh={refresh}
-            />
-          }
-        />
-        <RailPageBody>
-          <div
-            className={cn(
-              'flex h-[42px] shrink-0 items-center gap-3 border-b border-border',
-              RAIL_PAGE_GUTTER_X
-            )}
-          >
-            <BoardViewToggle view={view} onChange={changeView} />
-            <div className="flex h-7 w-64 items-center gap-1.5 rounded-md border border-border bg-input/50 px-2 focus-within:ring-2 focus-within:ring-ring/40">
-              <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <ImeInput
-                ref={searchRef}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t(
-                  'orchestrationBoard.search.placeholder',
-                  'Search title, branch or directory…'
-                )}
-                aria-label={t('orchestrationBoard.search.label', 'Search orchestrated sessions')}
-                className="min-w-0 flex-1 bg-transparent py-1 text-xs text-foreground outline-none placeholder:text-muted-foreground"
+      <BoardReviewChecklistsProvider>
+        <RailPage as="main" aria-label={t('orchestrationBoard.title', 'Orchestration Board')}>
+          <RailPageHeader
+            title={t('orchestrationBoard.title', 'Orchestration Board')}
+            count={roots.length}
+            close={{
+              label: t('orchestrationBoard.close', 'Close Orchestration Board'),
+              tooltip: t('orchestrationBoard.closeTooltip', 'Close · Esc'),
+              onClose: closePage
+            }}
+            actions={
+              <RailPageRefreshButton
+                label={t('orchestrationBoard.refresh', 'Refresh')}
+                busy={loading}
+                onRefresh={refresh}
               />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  aria-label={t('orchestrationBoard.search.clear', 'Clear search')}
-                  className="cursor-pointer text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-3.5" />
-                </button>
-              ) : null}
-            </div>
+            }
+          />
+          <RailPageBody>
             <div
-              role="group"
-              aria-label={t('orchestrationBoard.filter.label', 'Filter by status')}
-              className="flex flex-wrap gap-1"
-            >
-              {BOARD_FILTER_STATUSES.map((status) => {
-                const on = statuses.has(status)
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => toggleStatus(status)}
-                    className={cn(
-                      'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-2xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                      on
-                        ? 'border-foreground/30 bg-accent text-foreground'
-                        : 'border-border text-muted-foreground hover:bg-accent/60'
-                    )}
-                  >
-                    <span
-                      aria-hidden
-                      className={cn('size-1.5 rounded-full', BOARD_STATUS_STYLE[status].dot)}
-                    />
-                    {boardStatusLabel(status, t)}
-                  </button>
-                )
-              })}
-            </div>
-            <button
-              type="button"
-              aria-pressed={hideCompleted}
-              onClick={toggleHideCompleted}
-              title={
-                hideCompleted && !foldActive
-                  ? t(
-                      'orchestrationBoard.fold.filterOverrides',
-                      'The status filter asks for completed or stopped sessions, so they are shown.'
-                    )
-                  : undefined
-              }
               className={cn(
-                'ml-auto inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-2xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                hideCompleted
-                  ? 'border-foreground/30 bg-accent text-foreground'
-                  : 'border-border text-muted-foreground hover:bg-accent/60'
+                'flex h-[42px] shrink-0 items-center gap-3 border-b border-border',
+                RAIL_PAGE_GUTTER_X
               )}
             >
-              {hideCompleted ? (
-                <EyeOff className="size-3" aria-hidden />
-              ) : (
-                <Eye className="size-3" aria-hidden />
-              )}
-              {t('orchestrationBoard.fold.hideCompleted', 'Hide completed')}
-            </button>
-          </div>
-          {error ? (
-            <p role="alert" className={cn('py-1.5 text-xs text-destructive', RAIL_PAGE_GUTTER_X)}>
-              {error}
-            </p>
-          ) : null}
-          {view === 'workspace' ? (
-            <OrchestrationBoardWorkspacePane
-              roots={roots}
-              workspaces={workspaces}
-              now={now}
-              query={query}
-              statuses={statuses}
-              fold={foldActive}
-              selectedId={selectedNode?.id ?? null}
-              drawer={drawer}
-              emptyBody={emptyBody}
-              onSelect={setSelectedId}
-              onOpenInDispatch={openInDispatch}
-            />
-          ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-[16.5rem_minmax(0,1fr)]">
-              <OrchestrationBoardRootList
-                roots={roots}
-                selectedId={root?.node.id ?? null}
-                now={now}
-                foldDone={hideCompleted}
-                doneOpen={doneRootsOpen}
-                onDoneOpenChange={setDoneRootsOpen}
-                onSelect={selectRoot}
-              />
-              {root ? (
-                <div className="flex min-h-0 min-w-0">
-                  <OrchestrationBoardGraph
-                    root={root}
-                    now={now}
-                    filter={filter}
-                    selectedId={selectedNode?.id ?? null}
-                    collapsed={collapsed}
-                    fitVersion={fitVersion}
-                    manualActions={manualActions}
-                    foldStacks={foldStacks}
-                    workspaces={workspaces}
-                    onSelect={setSelectedId}
-                    onToggleCollapse={toggleCollapse}
-                    onExpandAll={expandAll}
-                    onExpandStack={expandStack}
-                  />
-                  {drawer}
-                </div>
-              ) : (
-                <div className="flex items-center justify-center">{emptyBody}</div>
-              )}
+              <BoardViewToggle view={view} onChange={changeView} />
+              <div className="flex h-7 w-64 items-center gap-1.5 rounded-md border border-border bg-input/50 px-2 focus-within:ring-2 focus-within:ring-ring/40">
+                <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <ImeInput
+                  ref={searchRef}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t(
+                    'orchestrationBoard.search.placeholder',
+                    'Search title, branch or directory…'
+                  )}
+                  aria-label={t('orchestrationBoard.search.label', 'Search orchestrated sessions')}
+                  className="min-w-0 flex-1 bg-transparent py-1 text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label={t('orchestrationBoard.search.clear', 'Clear search')}
+                    className="cursor-pointer text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+              <div
+                role="group"
+                aria-label={t('orchestrationBoard.filter.label', 'Filter by status')}
+                className="flex flex-wrap gap-1"
+              >
+                {BOARD_FILTER_STATUSES.map((status) => {
+                  const on = statuses.has(status)
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleStatus(status)}
+                      className={cn(
+                        'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-2xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        on
+                          ? 'border-foreground/30 bg-accent text-foreground'
+                          : 'border-border text-muted-foreground hover:bg-accent/60'
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn('size-1.5 rounded-full', BOARD_STATUS_STYLE[status].dot)}
+                      />
+                      {boardStatusLabel(status, t)}
+                    </button>
+                  )
+                })}
+              </div>
+              <button
+                type="button"
+                aria-pressed={hideCompleted}
+                onClick={toggleHideCompleted}
+                title={
+                  hideCompleted && !foldActive
+                    ? t(
+                        'orchestrationBoard.fold.filterOverrides',
+                        'The status filter asks for completed or stopped sessions, so they are shown.'
+                      )
+                    : undefined
+                }
+                className={cn(
+                  'ml-auto inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-2xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  hideCompleted
+                    ? 'border-foreground/30 bg-accent text-foreground'
+                    : 'border-border text-muted-foreground hover:bg-accent/60'
+                )}
+              >
+                {hideCompleted ? (
+                  <EyeOff className="size-3" aria-hidden />
+                ) : (
+                  <Eye className="size-3" aria-hidden />
+                )}
+                {t('orchestrationBoard.fold.hideCompleted', 'Hide completed')}
+              </button>
             </div>
-          )}
-        </RailPageBody>
-      </RailPage>
+            {error ? (
+              <p role="alert" className={cn('py-1.5 text-xs text-destructive', RAIL_PAGE_GUTTER_X)}>
+                {error}
+              </p>
+            ) : null}
+            {view === 'workspace' ? (
+              <OrchestrationBoardWorkspacePane
+                roots={roots}
+                workspaces={workspaces}
+                now={now}
+                query={query}
+                statuses={statuses}
+                fold={foldActive}
+                selectedId={selectedNode?.id ?? null}
+                drawer={drawer}
+                emptyBody={emptyBody}
+                onSelect={setSelectedId}
+                onOpenInDispatch={openInDispatch}
+              />
+            ) : (
+              <div className="grid min-h-0 flex-1 grid-cols-[16.5rem_minmax(0,1fr)]">
+                <OrchestrationBoardRootList
+                  roots={roots}
+                  selectedId={root?.node.id ?? null}
+                  now={now}
+                  foldDone={hideCompleted}
+                  doneOpen={doneRootsOpen}
+                  onDoneOpenChange={setDoneRootsOpen}
+                  onSelect={selectRoot}
+                />
+                {root ? (
+                  <div className="flex min-h-0 min-w-0">
+                    <OrchestrationBoardGraph
+                      root={root}
+                      now={now}
+                      filter={filter}
+                      selectedId={selectedNode?.id ?? null}
+                      collapsed={collapsed}
+                      fitVersion={fitVersion}
+                      manualActions={manualActions}
+                      foldStacks={foldStacks}
+                      workspaces={workspaces}
+                      onSelect={setSelectedId}
+                      onToggleCollapse={toggleCollapse}
+                      onExpandAll={expandAll}
+                      onExpandStack={expandStack}
+                    />
+                    {drawer}
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center">{emptyBody}</div>
+                )}
+              </div>
+            )}
+          </RailPageBody>
+        </RailPage>
+      </BoardReviewChecklistsProvider>
     </BoardWorkspaceStatusProvider>
   )
 }

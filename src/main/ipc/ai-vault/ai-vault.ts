@@ -5,6 +5,7 @@ import {
 } from './ai-vault-projection-dependency'
 import { app, ipcMain } from 'electron'
 import { registerSessionRelationListHandler } from './ai-vault-session-relation-list'
+import { registerReviewChecklistHandlers } from './ai-vault-review-checklist'
 import {
   registerSessionRelationAcceptHandler,
   registerSessionRelationManualStateHandler
@@ -270,6 +271,7 @@ export function registerAiVaultHandlers(
   registerSessionRelationListHandler(ipc)
   registerSessionRelationManualStateHandler(ipc)
   registerSessionRelationAcceptHandler(ipc)
+  registerReviewChecklistHandlers(ipc)
   ipc.handle(
     'aiVault:cancelListSessions',
     (event, args: { requestToken?: string } | undefined): void => {
