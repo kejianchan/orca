@@ -7,6 +7,12 @@ import type {
   ReviewDispatchSegment,
   ReviewDispatchTarget
 } from '../../shared/session-relations/review-checklist-board'
+import {
+  blockedMailRecord,
+  resendMailInput,
+  type BlockedMail,
+  type ResendMailInput
+} from './board-dispatch-mail'
 import type { BoardDispatchLedger } from './board-dispatch-ledger'
 import type { BoardHookBlockStore } from './board-hook-block-store'
 import { HOOK_BLOCK_MERGE_WINDOW_MS } from './board-hook-block-store'
@@ -32,9 +38,15 @@ export type BoardDispatchReconcilerDeps = {
   /** A resolver from a chat to its /clear root; made anew per use because the lineage changes. */
   makeRootOf: () => (sessionId: string) => string
   botIdOf: (sessionId: string) => string | null
+  /** The bot's name, for the banner of a blocked message; the id stands in when unknown. */
+  botNameOf?: (sessionId: string) => string | null
+  /** Files a message in the orchestration database and wakes its recipient; the new id, or null when it could not. */
+  sendMail?: (mail: ResendMailInput) => string | null
   onBlocked: (event: BoardDispatchBlockedEvent) => void
   now?: () => number
 }
+
+export type { BlockedMail }
 
 const squash = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
@@ -126,6 +138,64 @@ export class BoardDispatchReconciler {
     return true
   }
 
+  /** Records each blocked message as its own banner; false when the chat's bot is unknown. */
+  async recordBlockedMail(args: {
+    sessionId: string
+    at: number
+    reason: string
+    messages: readonly BlockedMail[]
+  }): Promise<boolean> {
+    await this.deps.ledger.ready
+    const botId = this.deps.botIdOf(args.sessionId)
+    if (!botId || args.messages.length === 0) {
+      return false
+    }
+    const target: ReviewDispatchTarget = {
+      kind: 'bot',
+      botId,
+      botName: this.deps.botNameOf?.(args.sessionId) ?? botId,
+      chat: 'home'
+    }
+    for (const message of args.messages) {
+      const known = this.deps.ledger
+        .list()
+        .some((record) => record.status === 'blocked' && record.mail?.messageId === message.id)
+      if (known) {
+        continue
+      }
+      const record = blockedMailRecord(
+        `bd_${randomUUID().replaceAll('-', '').slice(0, 12)}`,
+        message,
+        {
+          at: this.now(),
+          blockedAt: args.at,
+          reason: args.reason,
+          sessionId: args.sessionId,
+          target
+        }
+      )
+      this.deps.ledger.add(record)
+      this.deps.onBlocked({
+        id: record.id,
+        targetName: target.botName,
+        subject: record.subject,
+        reason: args.reason,
+        from: message.from,
+        messageId: message.id
+      })
+    }
+    return true
+  }
+
+  /** Sends a blocked message again as the owner left it; the new message's id, or null when it could not go. */
+  resendMail(id: string, subject: string, body: string): string | null {
+    const mail = this.deps.ledger.get(id)?.mail
+    if (!mail) {
+      return null
+    }
+    return this.deps.sendMail?.(resendMailInput(mail, subject, body)) ?? null
+  }
+
   list(): BoardDispatchRecord[] {
     return this.deps.ledger.list()
   }
@@ -164,7 +234,13 @@ export class BoardDispatchReconciler {
     const sessionId = record.blockedSessionId
     const shown = this.deps.store
       .active()
-      .some((entry) => entry.sessionId === sessionId && entry.source?.boardDispatchId === record.id)
+      .some(
+        (entry) =>
+          entry.sessionId === sessionId &&
+          (entry.source?.boardDispatchId === record.id ||
+            (record.mail !== undefined &&
+              !!entry.source?.messageIds?.includes(record.mail.messageId)))
+      )
     if (sessionId && shown) {
       this.deps.store.clear(sessionId, this.now())
     }

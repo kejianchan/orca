@@ -52,7 +52,13 @@ export async function sendMessage(
   const newChat =
     tracker && target.kind === 'bot' && target.chat === 'new' ? randomUUID() : undefined
   const entry = await ledgerStep(async () =>
-    tracker?.register({ target, subject, text, segments, sessionId: newChat ?? null })
+    tracker?.register({
+      target,
+      subject,
+      text,
+      segments,
+      sessionId: newChat ?? null
+    })
   )
   let sessionId: string | null
   try {
@@ -116,6 +122,19 @@ export async function resendBoardDispatch(
   const original = tracker?.get(args.id)
   if (!tracker || !original) {
     return { ok: false, sent: 0, reason: 'unknown_dispatch' }
+  }
+  if (original.mail) {
+    const newId = tracker.resendMail(original.id, args.subject, args.text)
+    if (!newId) {
+      return { ok: false, sent: 0, reason: 'runtime_unavailable' }
+    }
+    await ledgerStep(() => tracker.markResent(original.id, newId))
+    return {
+      ok: true,
+      sent: 1,
+      sessionIds: original.sessionId ? [original.sessionId] : [],
+      deliveryId: newId
+    }
   }
   if (!runtime) {
     return { ok: false, sent: 0, reason: 'runtime_unavailable' }

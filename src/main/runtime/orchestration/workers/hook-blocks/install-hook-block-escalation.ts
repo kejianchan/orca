@@ -14,6 +14,7 @@ import {
   setBoardDispatchReconciler
 } from '../../../../session-relations/board-dispatch-reconciler'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
+import type { MessagePriority, MessageType } from '../../db/orchestration-records'
 import { createHookBlockEscalation } from './hook-block-escalation'
 
 /** Starts watching structured chats for inputs a hook blocked; the returned function stops it. */
@@ -27,6 +28,20 @@ export function installHookBlockEscalation(
     store,
     makeRootOf: () => createChatOrcaSessionIdResolver(),
     botIdOf: (sessionId) => botOfSession(runtime.bots, sessionId)?.id ?? null,
+    botNameOf: (sessionId) => botOfSession(runtime.bots, sessionId)?.name ?? null,
+    sendMail: (mail) => {
+      const db = runtime.getExistingOrchestrationDb()
+      if (!db) {
+        return null
+      }
+      const sent = db.insertMessage({
+        ...mail,
+        type: mail.type as MessageType,
+        priority: mail.priority as MessagePriority | undefined
+      })
+      runtime.notifyMessageArrived(sent.to_handle, sent.type)
+      return sent.id
+    },
     onBlocked: broadcastBoardDispatchBlocked
   })
   setBoardDispatchReconciler(dispatches)

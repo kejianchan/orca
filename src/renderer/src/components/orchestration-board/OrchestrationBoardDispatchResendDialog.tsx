@@ -105,8 +105,24 @@ export function OrchestrationBoardDispatchResendDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
+          {record.mail ? (
+            <>
+              <Field label={t('orchestrationBoard.boardDispatch.dialog.from', 'From')}>
+                <span className="text-xs [overflow-wrap:anywhere]">{record.mail.from}</span>
+              </Field>
+              <Field label={t('orchestrationBoard.boardDispatch.dialog.messageId', 'Message ID')}>
+                <span className="text-xs [overflow-wrap:anywhere]">{record.mail.messageId}</span>
+              </Field>
+            </>
+          ) : null}
           <Field label={t('orchestrationBoard.boardDispatch.dialog.target', 'Send to')}>
-            <span className="text-xs">{boardDispatchTargetName(record)}</span>
+            <span className="text-xs">
+              {record.mail
+                ? t('orchestrationBoard.boardDispatch.dialog.homeChat', '{{target}} Home Chat', {
+                    target: boardDispatchTargetName(record)
+                  })
+                : boardDispatchTargetName(record)}
+            </span>
           </Field>
           <Field label={t('orchestrationBoard.boardDispatch.dialog.reason', 'Blocked')}>
             <p className="text-xs text-destructive [overflow-wrap:anywhere]">

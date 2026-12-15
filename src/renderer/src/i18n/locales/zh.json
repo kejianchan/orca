@@ -31670,11 +31670,15 @@
       "resend": "编辑后重发",
       "noReason": "未给出原因",
       "banner": {
+        "mailMessage": "来自 {{from}} 的编排消息「{{subject}}」（{{messageId}}）投进 {{target}} 主对话时被 hook 拦截：{{reason}}",
         "message": "看板派给 {{target}} 的消息「{{subject}}」被 hook 拦截：{{reason}}",
         "dismiss": "忽略"
       },
       "dialog": {
         "description": "这条消息被 hook 拦截了。改到 hook 放行后，再发送一次。",
+        "from": "发件人",
+        "messageId": "消息 ID",
+        "homeChat": "{{target}} 主对话",
         "target": "目标",
         "reason": "拦截原因",
         "subject": "主题",

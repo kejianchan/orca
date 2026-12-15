@@ -33606,11 +33606,15 @@
       "resend": "Edit and resend",
       "noReason": "No reason given",
       "banner": {
+        "mailMessage": "The orchestration message \"{{subject}}\" ({{messageId}}) from {{from}} was blocked by a hook on its way into {{target}} Home Chat: {{reason}}",
         "message": "The board sent \"{{subject}}\" to {{target}}, but a hook blocked it: {{reason}}",
         "dismiss": "Ignore"
       },
       "dialog": {
         "description": "A hook blocked this message. Change it so the hook lets it through, then send it again.",
+        "from": "From",
+        "messageId": "Message ID",
+        "homeChat": "{{target}} Home Chat",
         "target": "Send to",
         "reason": "Blocked",
         "subject": "Subject",

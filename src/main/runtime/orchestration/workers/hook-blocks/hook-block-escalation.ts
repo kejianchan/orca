@@ -32,7 +32,8 @@ export type HookBlockEscalationDeps = {
   sessionName: (sessionId: string) => string | null
   botTarget: (sessionId: string) => Promise<HookBlockBotTarget>
   /** The board's review dispatches; a block one of them caused is the board's to report, not a notice. */
-  dispatches?: Pick<BoardDispatchReconciler, 'matchBlock'>
+  dispatches?: Pick<BoardDispatchReconciler, 'matchBlock'> &
+    Partial<Pick<BoardDispatchReconciler, 'recordBlockedMail'>>
   now?: () => number
 }
 
@@ -48,9 +49,17 @@ export function createHookBlockEscalation(
   // One at a time, so two blocks of one session cannot both miss the other's record.
   let chain: Promise<void> = Promise.resolve()
 
-  const noticeBlocked = (db: OrchestrationDb, messageIds: readonly string[] | undefined) =>
-    !!messageIds?.length &&
-    messageIds.every((id) => isHookBlockedNoticePayload(db.getMessageById(id)?.payload))
+  /** The blocked mail's messages the database knows, split into this feature's own notices and the real ones. */
+  const readBlockedMail = (db: OrchestrationDb, messageIds: readonly string[] | undefined) => {
+    const rows = (messageIds ?? []).flatMap((id) => {
+      const row = db.getMessageById(id)
+      return row ? [row] : []
+    })
+    return {
+      known: rows.length > 0,
+      real: rows.filter((row) => !isHookBlockedNoticePayload(row.payload))
+    }
+  }
 
   const tell = async (
     input: HookBlockedInput,
@@ -62,7 +71,9 @@ export function createHookBlockEscalation(
     if (!db) {
       return { notified: null, suppressed: 'no-dispatcher' }
     }
-    if (noticeCopy || (inputKind === 'mail' && noticeBlocked(db, source?.messageIds))) {
+    // The database tells a notice from a real message; the notice's own wording is only the guess for ids it lacks.
+    const mail = inputKind === 'mail' ? readBlockedMail(db, source?.messageIds) : null
+    if (mail?.known ? mail.real.length === 0 : noticeCopy) {
       return { notified: null, suppressed: 'notice-blocked' }
     }
     const messageId = `msg_hookblock_${shortHash([sessionId, input.item.itemId])}`
@@ -101,6 +112,28 @@ export function createHookBlockEscalation(
           }
     }
     const target = await deps.botTarget(sessionId)
+    if (target === 'is-owner-chat' && mail?.real.length && deps.dispatches?.recordBlockedMail) {
+      const recorded = await deps.dispatches.recordBlockedMail({
+        sessionId,
+        at: now(),
+        reason: facts.reason,
+        messages: mail.real.map((row) => ({
+          id: row.id,
+          from: row.from_handle,
+          to: row.to_handle,
+          type: row.type,
+          priority: row.priority,
+          payload: row.payload,
+          threadId: row.thread_id,
+          subject: row.subject,
+          body: row.body
+        }))
+      })
+      return {
+        notified: null,
+        suppressed: recorded ? 'board-banner' : 'no-dispatcher'
+      }
+    }
     if (!target || target === 'is-owner-chat') {
       return { notified: null, suppressed: 'no-dispatcher' }
     }

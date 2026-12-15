@@ -28,6 +28,31 @@ export type BoardDispatchRecord = {
   blockedSessionId?: string
   /** The dispatch that sent this one again. */
   resentAs?: string
+  /**
+   * Set when the record is an orchestration message a hook blocked on its way into a bot's Home Chat, not a board
+   * dispatch (absent on those, and on records saved before this existed). Then `target` is that bot's home chat,
+   * `subject` and `text` are the message's subject and body with the home directory written as `~`, and `sessionId`
+   * is the chat it was blocked in. A resend inserts a new message with this `from`, `to` and `type`.
+   */
+  mail?: BoardDispatchMail
+}
+
+/** The orchestration message behind a blocked-mail record. */
+export type BoardDispatchMail = {
+  /** The blocked message's id (`msg_…`). */
+  messageId: string
+  /** The sender's handle. */
+  from: string
+  /** The mailbox it was addressed to. */
+  to: string
+  /** Its message type, e.g. `worker_done`. */
+  type: string
+  /** Its priority; absent on records saved before this was kept. */
+  priority?: string
+  /** Its payload with the home directory written as `~`; absent when it had none. */
+  payload?: string
+  /** Its thread, when it had one. */
+  threadId?: string
 }
 
 /** What the window hears when a dispatch was blocked (`aiVault:boardDispatchBlocked`). */
@@ -37,6 +62,10 @@ export type BoardDispatchBlockedEvent = {
   targetName: string
   subject: string
   reason: string
+  /** Blocked orchestration message only: the sender's handle. */
+  from?: string
+  /** Blocked orchestration message only: its id (`msg_…`). */
+  messageId?: string
 }
 
 export const BOARD_DISPATCH_BLOCKED_CHANNEL = 'aiVault:boardDispatchBlocked'
