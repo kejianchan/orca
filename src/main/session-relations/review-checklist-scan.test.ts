@@ -4,10 +4,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   findReviewChecklistPaths,
-  readReviewChecklistFiles,
+  findUnimportedReviewFiles,
   reviewProgressOf,
-  tildePath,
-  type ReviewLinkedItemsReader
+  tildePath
 } from './review-checklist-scan'
 
 describe('review checklist scan', () => {
@@ -22,10 +21,7 @@ describe('review checklist scan', () => {
       ['bot-1', '2026-12-14', 'dev_b-TODO.md']
     ]) {
       await mkdir(join(root, bot, 'reviews', date), { recursive: true })
-      await writeFile(
-        join(root, bot, 'reviews', date, name),
-        `# t\n\n## P1\n\n- [ ] [P1] {R-0001} 问题 — \`a/B.java:1\`\n`
-      )
+      await writeFile(join(root, bot, 'reviews', date, name), '# t\n')
     }
   })
   afterEach(async () => {
@@ -41,34 +37,24 @@ describe('review checklist scan', () => {
     ])
   })
 
-  it('attaches what the items linking each file report, by either path form', async () => {
-    const asked: string[][] = []
-    const reader: ReviewLinkedItemsReader = async (refs) => {
-      asked.push(...Array.from(refs.values(), (list) => [...list]))
-      const newest = join(root, 'bot-3/reviews/2026-12-16/dev_a-TODO.md')
-      return new Map([
-        [newest, [{ number: 60, title: '修复', status: 'done', texts: ['处理了 R-0001'] }]]
-      ])
-    }
-    const files = await readReviewChecklistFiles(reader, root, root)
-    expect(files[0].displayPath).toBe('~/bot-3/reviews/2026-12-16/dev_a-TODO.md')
-    expect(files[0].checklist.entries[0].id).toBe('R-0001')
-    expect(files[0].progress).toEqual([
-      { id: 'R-0001', itemNumber: 60, itemTitle: '修复', itemStatus: 'done' }
+  it('lists what was not imported yet, oldest first, matching either path form', async () => {
+    const imported = new Set(['~/bot-3/reviews/2026-12-15/dev_a-TODO.md'])
+    const left = await findUnimportedReviewFiles(imported, root, root)
+    expect(left.map((file) => file.displayPath)).toEqual([
+      '~/bot-1/reviews/2026-12-14/dev_b-TODO.md',
+      '~/bot-3/reviews/2026-12-16/dev_a-TODO.md'
     ])
-    expect(files[1].progress).toEqual([])
-    expect(asked[0]).toEqual([files[0].path, files[0].displayPath])
   })
 
-  it('lets the newest item win for an id two items name', () => {
+  it('lets the newest item win for an id two items name, and reads only done as done', () => {
     expect(
       reviewProgressOf([
-        { number: 9, title: 'new', status: 'working', texts: ['R-0001'] },
+        { number: 9, title: 'new', status: 'in-progress', texts: ['R-0001'] },
         { number: 3, title: 'old', status: 'done', texts: ['R-0001, R-0002'] }
-      ])
+      ]).map(({ id, state, itemNumber, source }) => ({ id, state, itemNumber, source }))
     ).toEqual([
-      { id: 'R-0001', itemNumber: 9, itemTitle: 'new', itemStatus: 'working' },
-      { id: 'R-0002', itemNumber: 3, itemTitle: 'old', itemStatus: 'done' }
+      { id: 'R-0001', state: 'working', itemNumber: 9, source: 'item' },
+      { id: 'R-0002', state: 'done', itemNumber: 3, source: 'item' }
     ])
   })
 

@@ -269,5 +269,17 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'ports',
     keys: ['ports'],
     load: async () => (await import('../workspace-ports/ports.js')).PORTS_HANDLERS
+  },
+  {
+    name: 'review-checklist',
+    keys: [
+      'review-checklist submit',
+      'review-checklist list',
+      'review-checklist show',
+      'review-checklist progress',
+      'review-checklist import'
+    ],
+    load: async () =>
+      (await import('../review-checklist/review-checklist.js')).REVIEW_CHECKLIST_HANDLERS
   }
 ]

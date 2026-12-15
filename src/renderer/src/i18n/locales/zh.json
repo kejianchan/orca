@@ -31778,7 +31778,8 @@
     "view": {
       "label": "会话分组方式",
       "dispatch": "按派发",
-      "workspace": "按工作区"
+      "workspace": "按工作区",
+      "review": "审查清单"
     },
     "dispatcher": {
       "label": "派发者",

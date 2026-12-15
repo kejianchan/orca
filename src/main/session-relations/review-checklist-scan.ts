@@ -1,18 +1,17 @@
-// Finds and reads the review checklists reviewer bots write under their homes:
-// `~/.orca/bots/<bot>/reviews/<YYYY-MM-DD>/<workspace>-TODO.md`. Read only; nothing here writes a checklist.
-import { readdir, readFile, stat } from 'node:fs/promises'
+// Finds the Markdown review checklists reviewer bots wrote under their homes
+// (`~/.orca/bots/<bot>/reviews/<YYYY-MM-DD>/<workspace>-TODO.md`) that were not imported yet, and reads what the
+// bot items linking such a file report. Read only.
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { parseReviewChecklist, reviewIdsIn } from '../../shared/session-relations/review-checklist'
+import { reviewIdsIn } from '../../shared/session-relations/review-checklist'
 import type {
-  ReviewChecklistFile,
-  ReviewItemProgress
+  ReviewItemProgress,
+  ReviewUnimportedFile
 } from '../../shared/session-relations/review-checklist-board'
 
 const CHECKLIST_SUFFIX = '-TODO.md'
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/
-// A checklist is a few hundred lines; anything far bigger is not one.
-const MAX_CHECKLIST_BYTES = 2 * 1024 * 1024
 
 export function defaultBotsRoot(): string {
   return join(homedir(), '.orca', 'bots')
@@ -70,9 +69,13 @@ export function reviewProgressOf(items: readonly ReviewLinkedItem[]): ReviewItem
     for (const id of reviewIdsIn(item.texts.join('\n'))) {
       byId.set(id, {
         id,
+        state: item.status === 'done' ? 'done' : 'working',
+        at: 0,
+        source: 'item',
+        by: null,
         itemNumber: item.number,
         itemTitle: item.title,
-        itemStatus: item.status
+        note: null
       })
     }
   }
@@ -83,40 +86,15 @@ export type ReviewLinkedItemsReader = (
   pathsByChecklist: ReadonlyMap<string, readonly string[]>
 ) => Promise<ReadonlyMap<string, readonly ReviewLinkedItem[]>>
 
-/** Reads every checklist and the progress the items linking it report. An unreadable file is skipped. */
-export async function readReviewChecklistFiles(
-  readLinkedItems: ReviewLinkedItemsReader | null,
+/** Checklist files under the bots' homes whose `~` form was not imported, oldest review date first. */
+export async function findUnimportedReviewFiles(
+  imported: ReadonlySet<string>,
   botsRoot: string = defaultBotsRoot(),
   home: string = homedir()
-): Promise<ReviewChecklistFile[]> {
-  const files: ReviewChecklistFile[] = []
-  for (const { path, reviewer } of await findReviewChecklistPaths(botsRoot)) {
-    try {
-      const info = await stat(path)
-      if (!info.isFile() || info.size > MAX_CHECKLIST_BYTES) {
-        continue
-      }
-      const text = await readFile(path, 'utf8')
-      files.push({
-        path,
-        displayPath: tildePath(path, home),
-        reviewer,
-        modifiedAt: info.mtimeMs,
-        checklist: parseReviewChecklist(text, path),
-        progress: []
-      })
-    } catch (error) {
-      console.warn('[orchestration-board] could not read a review checklist:', error)
-    }
-  }
-  if (!readLinkedItems || files.length === 0) {
-    return files
-  }
-  // A bot may link the file by its absolute path or in `~` form; both name the same checklist.
-  const refs = new Map(files.map((file) => [file.path, [file.path, file.displayPath]]))
-  const linked = await readLinkedItems(refs).catch((error: unknown) => {
-    console.warn('[orchestration-board] could not read items linking review checklists:', error)
-    return new Map<string, readonly ReviewLinkedItem[]>()
-  })
-  return files.map((file) => ({ ...file, progress: reviewProgressOf(linked.get(file.path) ?? []) }))
+): Promise<ReviewUnimportedFile[]> {
+  const found = await findReviewChecklistPaths(botsRoot)
+  return found
+    .map(({ path }) => ({ path, displayPath: tildePath(path, home) }))
+    .filter((file) => !imported.has(file.displayPath) && !imported.has(file.path))
+    .toReversed()
 }

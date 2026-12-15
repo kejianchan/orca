@@ -43,6 +43,10 @@ function zh(): boolean {
   return language().toLowerCase().startsWith('zh')
 }
 
+function progressStateText(state: 'working' | 'done'): string {
+  return reviewStateLabel(state === 'done' ? 'handled' : 'in-progress', language())
+}
+
 function text(zhText: string, enText: string): string {
   return zh() ? zhText : enText
 }
@@ -77,12 +81,15 @@ function LocationLink({
 export function BoardReviewEntryRow({
   item,
   workspace,
+  alsoIn,
   checked,
   selectable,
   onCheck
 }: {
   item: BoardReviewEntry
   workspace: BoardWorkspaceInfo
+  /** Other repositories that list this same entry. */
+  alsoIn?: readonly string[]
   checked: boolean
   selectable: boolean
   onCheck: (checked: boolean) => void
@@ -128,14 +135,30 @@ export function BoardReviewEntryRow({
             </span>
             <span className={cn('shrink-0 text-2xs whitespace-nowrap', STATE_STYLE[state])}>
               {reviewStateLabel(state, language())}
-              {progress ? ` · #${progress.itemNumber}` : ''}
+              {progress?.itemNumber ? ` · #${progress.itemNumber}` : ''}
             </span>
           </span>
         </button>
       </div>
-      {first ? (
-        <div className="-mt-1 pr-2 pb-1 pl-7">
-          <LocationLink location={first} workspace={workspace} />
+      {first || alsoIn?.length || entry.reposSource === 'derived' ? (
+        <div className="-mt-1 flex min-w-0 items-center gap-2 pr-2 pb-1 pl-7">
+          {first ? <LocationLink location={first} workspace={workspace} /> : null}
+          {entry.reposSource === 'derived' ? (
+            <span
+              className="shrink-0 rounded bg-muted px-1 text-3xs text-muted-foreground"
+              title={text(
+                '清单未写仓库，由 Orca 按路径 / 文件 / 小节推导',
+                'The checklist names no repository; Orca derived it from paths, files and sections'
+              )}
+            >
+              {text('推导', 'Derived')}
+            </span>
+          ) : null}
+          {alsoIn?.length ? (
+            <span className="shrink-0 rounded bg-muted px-1 text-3xs text-muted-foreground">
+              {text(`也在 ${alsoIn.join('、')}`, `Also in ${alsoIn.join(', ')}`)}
+            </span>
+          ) : null}
         </div>
       ) : null}
       {open ? (
@@ -157,8 +180,9 @@ export function BoardReviewEntryRow({
           ) : null}
           {progress ? (
             <p className="text-2xs text-muted-foreground">
-              {text('关联 Item', 'Item')} #{progress.itemNumber} {progress.itemTitle}（
-              {progress.itemStatus}）
+              {progress.source === 'item'
+                ? `${text('关联 Item', 'Item')} #${progress.itemNumber ?? ''} ${progress.itemTitle ?? ''}（${progressStateText(progress.state)}）`
+                : `${text('回报：', 'Reported: ')}${progress.by ?? text('终端会话', 'Terminal session')} · ${progressStateText(progress.state)} · ${new Date(progress.at).toLocaleString(getIntlLocale())}${progress.itemNumber ? ` · Item #${progress.itemNumber}` : ''}${progress.note ? ` · ${progress.note}` : ''}`}
             </p>
           ) : null}
           {item.record?.dispatches.length ? (

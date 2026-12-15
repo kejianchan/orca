@@ -4,12 +4,13 @@ const HIDE_COMPLETED_KEY = 'orca.orchestrationBoard.hideCompleted'
 const DONE_ROOTS_OPEN_KEY = 'orca.orchestrationBoard.doneRootsOpen'
 const VIEW_KEY = 'orca.orchestrationBoard.view'
 
-/** How the board lists sessions: dispatch trees per main session, or workers grouped by the workspace they run in. */
-export type OrchestrationBoardView = 'dispatch' | 'workspace'
+/** How the board lists sessions: dispatch trees per main session, workers grouped by workspace, or review checklists by project. */
+export type OrchestrationBoardView = 'dispatch' | 'workspace' | 'review'
 
 function readView(): OrchestrationBoardView {
   try {
-    return window.localStorage.getItem(VIEW_KEY) === 'workspace' ? 'workspace' : 'dispatch'
+    const stored = window.localStorage.getItem(VIEW_KEY)
+    return stored === 'workspace' || stored === 'review' ? stored : 'dispatch'
   } catch {
     return 'dispatch'
   }
