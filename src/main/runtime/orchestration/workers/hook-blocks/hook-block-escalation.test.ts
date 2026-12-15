@@ -18,6 +18,7 @@ import { createHookBlockEscalation } from './hook-block-escalation'
 const WORKER = testOrcaSessionId('3c1f7a2e-9b4d-4e6a-8f20-6d5b1c9e7a41')
 const COORDINATOR = testOrcaSessionId('8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f')
 const SECRET = 'ZZBLOCKZZ original text'
+const SENDER_NAME = 'ZZTITLEZZ boss'
 
 let dir: string
 let db: OrchestrationDb
@@ -105,7 +106,12 @@ function blocked(
       hookBlock: { reason, ...(taskNotification ? { taskNotification } : {}) }
     }
   }
-  return { sessionId: WORKER, item, readLatestPrompt: async () => latest }
+  return {
+    sessionId: WORKER,
+    item,
+    readLatestPrompt: async () => latest,
+    readUndeliveredPrompt: async () => null
+  }
 }
 
 const taskFrom = (): AgentJournalMessageItem['from'] => ({
@@ -123,7 +129,7 @@ const mailFrom = (messageId: string): AgentJournalMessageItem['from'] => ({
         terminalHandle: 'term_boss',
         orcaSessionId: null
       },
-      name: 'boss'
+      name: SENDER_NAME
     }
   ],
   orchestration: {
@@ -148,6 +154,9 @@ it('tells the dispatcher once, without the blocked text, and merges repeats', as
   })
   expect(message).toMatchObject({ body: expect.stringContaining('Deploys are frozen') })
   expect(JSON.stringify(message)).not.toContain('ZZBLOCKZZ')
+  expect(message).toMatchObject({
+    subject: 'Input blocked by hook: worker chat'
+  })
   expect(store.active()).toMatchObject([
     {
       inputKind: 'task',
@@ -194,7 +203,7 @@ it('does not escalate a blocked notice again, but records it', async () => {
     inputKind: 'mail',
     notified: null,
     suppressed: 'notice-blocked',
-    source: { messageIds: [noticeId], from: ['boss'] }
+    source: { messageIds: [noticeId], from: [SENDER_NAME] }
   })
 })
 
@@ -235,4 +244,25 @@ it('keeps a dismissal across restarts and shows a later block again', async () =
   expect(store.active()).toMatchObject([{ count: 1 }])
   await store.flush()
   expect((await reopened()).active()).toMatchObject([{ count: 1 }])
+})
+
+it('records two different deliveries blocked together separately and tells about both', async () => {
+  const { store, run } = escalation()
+  await run(blocked(prompt(taskFrom())))
+  clock += 30_000
+  await run(blocked(prompt(mailFrom('msg_second'))))
+  expect(notified).toHaveLength(2)
+  expect(store.active()).toMatchObject([{ inputKind: 'mail', count: 1 }])
+  await store.flush()
+  const saved = (await reopened()).active()
+  expect(saved).toMatchObject([{ inputKind: 'mail', count: 1 }])
+
+  // The same mail blocked again is one delivery: counted, not announced again.
+  clock += 30_000
+  await run(blocked(prompt(mailFrom('msg_second'))))
+  expect(store.active()).toMatchObject([{ inputKind: 'mail', count: 2 }])
+  expect(notified).toHaveLength(2)
+  expect(
+    db.db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE payload LIKE '%hookBlocked%'`).get()
+  ).toEqual({ n: 2 })
 })

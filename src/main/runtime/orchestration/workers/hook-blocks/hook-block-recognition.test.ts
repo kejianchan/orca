@@ -50,6 +50,18 @@ it('names a blocked task notification by its task id without keeping its text', 
   expect(JSON.stringify(row)).not.toContain('secret output')
 })
 
+it('flags a block whose refused prompt quoted Orca own notice, without keeping the prompt', () => {
+  for (const original of ['msg_hookblock_abc', 'Input blocked by hook: worker chat']) {
+    const frame = {
+      ...claudeFixtureFrame(0),
+      content: `UserPromptSubmit operation blocked by hook:\nDeploys are frozen\n\nOriginal prompt: ${original} secret`
+    }
+    const row = claudeInformationalRowBody(frame)
+    expect(row).toMatchObject({ hookBlock: { noticeCopy: true } })
+    expect(JSON.stringify(row)).not.toContain('secret')
+  }
+})
+
 it('does not mark a Stop hook that stopped the turn', () => {
   const frame = {
     ...claudeFixtureFrame(0),

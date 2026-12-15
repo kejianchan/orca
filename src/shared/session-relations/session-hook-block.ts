@@ -12,11 +12,26 @@ export type SessionHookBlockSource = {
   taskId?: string
 }
 
+/** Two blocks are the same delivery when this key matches; an empty source has the empty key. */
+export function hookBlockSourceKey(
+  inputKind: SessionHookBlockInputKind,
+  source: SessionHookBlockSource | undefined
+): string {
+  const sorted = (values: readonly string[] | undefined) => [...(values ?? [])].sort().join(',')
+  return [
+    inputKind,
+    source?.dispatchId ?? '',
+    source?.taskId ?? '',
+    sorted(source?.messageIds),
+    sorted(source?.from)
+  ].join('|')
+}
+
 /** `notice-blocked`: the blocked input was this feature's own notice. `no-dispatcher`: nobody to tell. */
 export type SessionHookBlockSuppressed = 'notice-blocked' | 'no-dispatcher'
 
 export type SessionHookBlock = {
-  /** Blocks merged into this record: same session and reason within two minutes. */
+  /** Blocks merged into this record: same session, delivery and reason within two minutes. */
   count: number
   latestAt: number
   inputKind: SessionHookBlockInputKind

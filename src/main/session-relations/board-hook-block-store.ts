@@ -1,9 +1,10 @@
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
-import type {
-  SessionHookBlock,
-  SessionHookBlockEntry
+import {
+  hookBlockSourceKey,
+  type SessionHookBlock,
+  type SessionHookBlockEntry
 } from '../../shared/session-relations/session-hook-block'
 
 const FILE_VERSION = 1
@@ -138,13 +139,20 @@ export class BoardHookBlockStore {
     return true
   }
 
-  /** Counts this block into the session's undismissed record of the same reason, if one is recent enough. */
-  merge(sessionId: string, reason: string, now: number): boolean {
+  /** Counts this block into the session's undismissed record of the same delivery and reason, if one is recent enough. */
+  merge(
+    sessionId: string,
+    reason: string,
+    now: number,
+    delivery: Pick<SessionHookBlock, 'inputKind' | 'source'>
+  ): boolean {
     const latest = this.sessions.get(sessionId)?.records.at(-1)
     if (
       !latest ||
       latest.dismissedAt !== undefined ||
       latest.reason !== reason ||
+      hookBlockSourceKey(latest.inputKind, latest.source) !==
+        hookBlockSourceKey(delivery.inputKind, delivery.source) ||
       now - latest.latestAt > HOOK_BLOCK_MERGE_WINDOW_MS
     ) {
       return false

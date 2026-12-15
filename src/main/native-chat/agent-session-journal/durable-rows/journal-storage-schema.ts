@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AgentJournalHookBlockSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   AgentJournalKnownSchemas,
@@ -146,12 +147,7 @@ const block = lazyZodSchema(() =>
       failure: storedFailureFact.optional(),
       liveRetryShown: z.literal(true).optional(),
       ciResultAt: z.number().optional(),
-      hookBlock: z
-        .object({
-          reason: z.string(),
-          taskNotification: z.object({ taskId: z.string().optional() }).optional()
-        })
-        .optional(),
+      hookBlock: AgentJournalHookBlockSchema.optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,

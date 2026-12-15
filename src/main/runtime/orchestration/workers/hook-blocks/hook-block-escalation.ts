@@ -48,14 +48,15 @@ export function createHookBlockEscalation(
 
   const tell = async (
     input: HookBlockedInput,
-    facts: Parameters<typeof describeHookBlockNotice>[0]
+    facts: Parameters<typeof describeHookBlockNotice>[0],
+    noticeCopy: boolean
   ): Promise<Outcome> => {
     const db = deps.getDb()
     const { sessionId, inputKind, source } = facts
     if (!db) {
       return { notified: null, suppressed: 'no-dispatcher' }
     }
-    if (inputKind === 'mail' && noticeBlocked(db, source?.messageIds)) {
+    if (noticeCopy || (inputKind === 'mail' && noticeBlocked(db, source?.messageIds))) {
       return { notified: null, suppressed: 'notice-blocked' }
     }
     const messageId = `msg_hookblock_${shortHash([sessionId, input.item.itemId])}`
@@ -66,8 +67,8 @@ export function createHookBlockEscalation(
       ...(source ? { source } : {}),
       reason: facts.reason
     }
-    const { subject, body } = describeHookBlockNotice(facts)
     const [owner] = chatWorkerDispatches(sessionId, db)
+    const { subject, body } = describeHookBlockNotice(facts)
     if (owner) {
       const sent = escalateWorkerFailure(
         db,
@@ -117,22 +118,31 @@ export function createHookBlockEscalation(
     if (!mark || !deps.store.claim(sessionId, item.itemId)) {
       return
     }
-    const blocked = classifyBlockedInput(mark, item, await input.readLatestPrompt())
+    const blocked = await classifyBlockedInput(mark, item, input)
     if (blocked.kind === 'person') {
       return
     }
     const reason = mark.reason.slice(0, HOOK_BLOCK_NOTICE_REASON_LIMIT)
     const at = now()
-    if (deps.store.merge(sessionId, reason, at)) {
+    if (
+      deps.store.merge(sessionId, reason, at, {
+        inputKind: blocked.kind,
+        source: blocked.source
+      })
+    ) {
       return
     }
-    const { dispatchId, ...result } = await tell(input, {
-      sessionName: deps.sessionName(sessionId),
-      sessionId,
-      inputKind: blocked.kind,
-      source: blocked.source,
-      reason
-    })
+    const { dispatchId, ...result } = await tell(
+      input,
+      {
+        sessionName: deps.sessionName(sessionId),
+        sessionId,
+        inputKind: blocked.kind,
+        source: blocked.source,
+        reason
+      },
+      blocked.noticeCopy === true
+    )
     deps.store.add(sessionId, {
       count: 1,
       firstAt: at,

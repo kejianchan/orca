@@ -23,14 +23,25 @@ const SENTENCE_OUTCOMES: [RegExp, AgentSessionHookOutcome][] = [
   [/^Operation stopped by hook:?\s*/, 'stopped']
 ]
 
-/** Only the notice's kind and task id are kept, never the prompt copy. */
+// The id prefix and subject Orca's own hook-block notices carry (hook-block-notice.ts).
+const OWN_NOTICE_MARKS = ['msg_hookblock_', 'Input blocked by hook']
+
+/** Only the notice's kind, its task id, and whether it quotes Orca's own notice are kept, never the prompt copy. */
 function blockClueOf(text: string) {
-  const copy = /\n+Original prompt:\s*<task-notification>([\s\S]*)/.exec(text)
-  if (!copy) {
+  const original = /\n+Original prompt:\s*([\s\S]*)/.exec(text)?.[1]
+  if (original === undefined) {
     return undefined
   }
-  const taskId = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(copy[1] ?? '')?.[1]
-  return { taskNotification: taskId ? { taskId } : {} }
+  const noticeCopy = OWN_NOTICE_MARKS.some((mark) => original.includes(mark))
+  const copy = /^<task-notification>([\s\S]*)/.exec(original)
+  const taskId = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(copy?.[1] ?? '')?.[1]
+  if (!copy && !noticeCopy) {
+    return undefined
+  }
+  return {
+    ...(copy ? { taskNotification: taskId ? { taskId } : {} } : {}),
+    ...(noticeCopy ? { noticeCopy: true as const } : {})
+  }
 }
 
 function hookOutcomeOf(message: Record<string, unknown>, text: string) {

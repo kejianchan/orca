@@ -21,6 +21,7 @@ export const AgentJournalCompactionTokensSchema = lazyZodSchema(() =>
 export const AgentJournalHookBlockSchema = lazyZodSchema(() =>
   z.object({
     reason: z.string(),
-    taskNotification: z.object({ taskId: z.string().optional() }).optional()
+    taskNotification: z.object({ taskId: z.string().optional() }).optional(),
+    noticeCopy: z.literal(true).optional()
   })
 )

@@ -5,4 +5,6 @@ export type AgentJournalHookBlock = {
   reason: string
   /** The blocked input was Claude's own background-task or subagent completion notice. */
   taskNotification?: { taskId?: string }
+  /** The refused prompt quoted one of Orca's own hook-block notices; only this fact is kept, never the text. */
+  noticeCopy?: true
 }
