@@ -101,7 +101,8 @@ function isQuietStatus(status: BoardStatus | null): boolean {
 
 /**
  * Workers grouped by the workspace they run in, newest activity first within each section. `include` drops workers
- * (dispatcher, search and status filters); a group left without workers is dropped with them.
+ * (dispatcher, search and status filters); a group left without workers is dropped with them. Workers in a workspace
+ * that Orca no longer lists are left out entirely.
  */
 export function buildBoardWorkspaceGroups(
   roots: readonly BoardRoot[],
@@ -135,6 +136,10 @@ export function buildBoardWorkspaceGroups(
         return
       }
       const workspace = workspaces.get(node.id) ?? null
+      // Why: a key with no info means the workspace is gone from Orca; its history is hidden rather than grouped.
+      if (workspace?.key && !workspace.info) {
+        return
+      }
       const key = workspace?.key ?? BOARD_UNRESOLVED_WORKSPACE
       let group = groups.get(key)
       if (!group) {
