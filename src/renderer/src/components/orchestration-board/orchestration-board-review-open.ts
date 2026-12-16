@@ -27,7 +27,10 @@ export function pickReviewCandidate(candidates: readonly string[], path: string)
   return matches[0] ?? null
 }
 
-async function resolveReviewFile(root: string, location: ReviewLocation): Promise<string | null> {
+export async function resolveReviewFile(
+  root: string,
+  location: ReviewLocation
+): Promise<string | null> {
   const direct = location.path.includes('/') && !location.path.includes('...')
   if (direct) {
     const full = joinPath(root, location.path)
@@ -44,6 +47,12 @@ async function resolveReviewFile(root: string, location: ReviewLocation): Promis
     return null
   }
   return picked.startsWith('/') ? picked : joinPath(root, picked)
+}
+
+/** The path under the workspace root, or the path itself when it lies elsewhere. */
+export function reviewRelativePath(root: string, filePath: string): string {
+  const base = root.replace(/[\\/]+$/, '')
+  return filePath.startsWith(`${base}/`) ? filePath.slice(base.length + 1) : filePath
 }
 
 /** True once the file opened; false when the workspace has no path or no such file. */
@@ -63,9 +72,7 @@ export async function openReviewLocation(
   const worktreeId = scope.type === 'worktree' ? scope.worktreeId : workspace.key
   activateAndRevealWorkspace(worktreeId)
   useAppStore.getState().setActiveView('terminal')
-  const relativePath = filePath.startsWith(`${root.replace(/[\\/]+$/, '')}/`)
-    ? filePath.slice(root.replace(/[\\/]+$/, '').length + 1)
-    : filePath
+  const relativePath = reviewRelativePath(root, filePath)
   openLinkedFileInEditor(
     { filePath, relativePath, worktreeId },
     null,

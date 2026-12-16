@@ -13,6 +13,7 @@ import { OrchestrationBoardGraph } from './OrchestrationBoardGraph'
 import { OrchestrationBoardRootList } from './OrchestrationBoardRootList'
 import { OrchestrationBoardWorkspacePane } from './OrchestrationBoardWorkspacePane'
 import { OrchestrationBoardReviewView } from './OrchestrationBoardReviewView'
+import { OrchestrationBoardReviewFileDrawer } from './OrchestrationBoardReviewFileDrawer'
 import { BoardViewToggle } from './OrchestrationBoardViewControls'
 import {
   BOARD_FILTER_STATUSES,
@@ -409,6 +410,7 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
             )}
           </RailPageBody>
         </RailPage>
+        <OrchestrationBoardReviewFileDrawer />
       </BoardReviewChecklistsProvider>
     </BoardWorkspaceStatusProvider>
   )
