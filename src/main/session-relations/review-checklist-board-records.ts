@@ -20,8 +20,8 @@ export function insertDispatch(
   dispatch: ReviewDispatchRecord
 ): void {
   db.prepare(
-    `INSERT INTO review_dispatches (workspace_key, entry_key, fingerprint, at, target_json, session_id, checklist)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO review_dispatches (workspace_key, entry_key, fingerprint, at, target_json, session_id, checklist, delivery_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     workspaceKey,
     ref.key,
@@ -29,7 +29,8 @@ export function insertDispatch(
     dispatch.at,
     JSON.stringify(dispatch.target),
     dispatch.sessionId,
-    dispatch.checklist
+    dispatch.checklist,
+    dispatch.deliveryId ?? null
   )
 }
 
@@ -92,7 +93,8 @@ export function readBoardState(db: SyncDatabase): ReviewBoardState {
       at: Number(row.at),
       target,
       sessionId: textOrNull(row, 'session_id'),
-      checklist: text(row, 'checklist')
+      checklist: text(row, 'checklist'),
+      ...(row.delivery_id ? { deliveryId: text(row, 'delivery_id') } : {})
     })
   }
   for (const row of db.prepare('SELECT * FROM review_marks').all()) {

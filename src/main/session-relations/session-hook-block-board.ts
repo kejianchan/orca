@@ -1,4 +1,8 @@
 import { BrowserWindow } from 'electron'
+import {
+  BOARD_DISPATCH_BLOCKED_CHANNEL,
+  type BoardDispatchBlockedEvent
+} from '../../shared/session-relations/board-dispatch'
 import type { SessionHookBlockEntry } from '../../shared/session-relations/session-hook-block'
 import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '../../shared/session-relations/session-hook-block'
 import type { SessionRelationsResult } from '../../shared/session-relations/session-relation-types'
@@ -59,4 +63,13 @@ export function installSessionHookBlockBroadcast(store: BoardHookBlockStore): ()
       }
     }
   })
+}
+
+/** Tells every window a dispatch it sent was blocked, so the owner sees a banner. */
+export function broadcastBoardDispatchBlocked(event: BoardDispatchBlockedEvent): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send(BOARD_DISPATCH_BLOCKED_CHANNEL, event)
+    }
+  }
 }

@@ -15,6 +15,8 @@ export type ReviewDispatchRecord = {
   sessionId: string | null
   /** The revision id it was dispatched from (`rc_…`), or the file path an older record names. */
   checklist: string
+  /** The board dispatch ledger entry (`bd_…`) it was sent as, when it has one. */
+  deliveryId?: string
 }
 
 /** One entry's board-side record, keyed by its id (`R-0001`) or `fp:<fingerprint>`. */
@@ -86,6 +88,8 @@ export type ReviewChecklistsResult = {
   files: ReviewChecklistFile[]
   state: ReviewBoardState
   unimported?: ReviewUnimportedFile[]
+  /** The home directory of the machine Orca runs on; write it as `~` in anything sent to an agent. */
+  homeDir?: string
 }
 
 export type ReviewEntryRef = { key: string; fingerprint: string }

@@ -2,7 +2,13 @@
 // never in the relation records or the orchestration database.
 
 /** `person` input is never recorded, so it is not a kind here. */
-export type SessionHookBlockInputKind = 'task' | 'mail' | 'task-notification' | 'unknown'
+/** `board-dispatch`: a review checklist dispatch the board sent; the board's own banner tells the owner. */
+export type SessionHookBlockInputKind =
+  | 'task'
+  | 'mail'
+  | 'task-notification'
+  | 'board-dispatch'
+  | 'unknown'
 
 export type SessionHookBlockSource = {
   dispatchId?: string
@@ -10,6 +16,8 @@ export type SessionHookBlockSource = {
   /** Senders of the blocked mail, as Orca names them. */
   from?: string[]
   taskId?: string
+  /** The board's dispatch ledger entry (`bd_…`). */
+  boardDispatchId?: string
 }
 
 /** Two blocks are the same delivery when this key matches; an empty source has the empty key. */
@@ -22,13 +30,17 @@ export function hookBlockSourceKey(
     inputKind,
     source?.dispatchId ?? '',
     source?.taskId ?? '',
+    source?.boardDispatchId ?? '',
     sorted(source?.messageIds),
     sorted(source?.from)
   ].join('|')
 }
 
-/** `notice-blocked`: the blocked input was this feature's own notice. `no-dispatcher`: nobody to tell. */
-export type SessionHookBlockSuppressed = 'notice-blocked' | 'no-dispatcher'
+/**
+ * `notice-blocked`: the blocked input was this feature's own notice. `no-dispatcher`: nobody to tell.
+ * `board-banner`: a board dispatch; the board's banner already tells the owner.
+ */
+export type SessionHookBlockSuppressed = 'notice-blocked' | 'no-dispatcher' | 'board-banner'
 
 export type SessionHookBlock = {
   /** Blocks merged into this record: same session, delivery and reason within two minutes. */
@@ -41,6 +53,8 @@ export type SessionHookBlock = {
   /** The mailbox told and the notice's message id; null when nobody was told. */
   notified: { to: string; messageId: string } | null
   suppressed: SessionHookBlockSuppressed | null
+  /** The short reminder Orca sent the blocked session itself (task notifications only): its mailbox and message id. */
+  reminded?: { to: string; messageId: string }
 }
 
 /**

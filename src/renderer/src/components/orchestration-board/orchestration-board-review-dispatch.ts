@@ -5,7 +5,13 @@ import type {
   ReviewDispatchMessage,
   ReviewEntryRef
 } from '../../../../shared/session-relations/review-checklist-board'
+import { replaceHomePrefix } from '../../../../shared/session-relations/review-checklist-home-path'
 import { reviewEntryRef } from './orchestration-board-review-checklist'
+
+/** Writes the home directory as `~` so the owner's user name never reaches the receiver; no home, no change. */
+export function tildeHome(text: string, homeDir: string | undefined): string {
+  return homeDir ? replaceHomePrefix(text, homeDir) : text
+}
 
 /** A bot that only reviews and never changes code: the reviewer itself, or one whose specialty says so. */
 export function isReviewOnlyBot(bot: { name: string; specialty?: string | null }): boolean {
@@ -61,6 +67,8 @@ export type ReviewDispatchContext = {
   file: ReviewChecklistFile
   workspaceName: string
   workspaceId: string
+  /** The home directory to write as `~` in the text; the ids the dispatch carries stay real. */
+  homeDir?: string
 }
 
 function commitsText(commits: Record<string, string>): string {
@@ -105,18 +113,21 @@ export function reviewDispatchBody(
   entriesText: string,
   idsText: string
 ): string {
-  return [
-    ...sourceLines(context),
-    '',
-    '待处理条目：',
-    entriesText,
-    '',
-    '要求：',
-    '- 先出方案给主人确认，确认后再实施（按 dev-workflow 走）。',
-    '- 「待确认」类条目先查证，必要时向主人提问，不要直接改。',
-    ...progressLines(context, idsText),
-    `- 不要修改清单，复审由${reviewerText(context.file)}负责。`
-  ].join('\n')
+  return tildeHome(
+    [
+      ...sourceLines(context),
+      '',
+      '待处理条目：',
+      entriesText,
+      '',
+      '要求：',
+      '- 先出方案给主人确认，确认后再实施（按 dev-workflow 走）。',
+      '- 「待确认」类条目先查证，必要时向主人提问，不要直接改。',
+      ...progressLines(context, idsText),
+      `- 不要修改清单，复审由${reviewerText(context.file)}负责。`
+    ].join('\n'),
+    context.homeDir
+  )
 }
 
 export type ReviewDispatchPart = {
@@ -135,16 +146,19 @@ export function reviewDispatchBodyMulti(parts: readonly ReviewDispatchPart[]): s
     ''
   ])
   const reviewers = [...new Set(parts.map(({ context }) => reviewerText(context.file)))].join('、')
-  return [
-    `以下 ${parts.length} 个工作区的审查条目一并派发，按工作区分节：`,
-    '',
-    ...sections,
-    '要求：',
-    '- 先出方案给主人确认，确认后再实施（按 dev-workflow 走）。',
-    '- 「待确认」类条目先查证，必要时向主人提问，不要直接改。',
-    '- 各工作区的进度命令见各节，按所在工作区回报。',
-    `- 不要修改清单，复审由${reviewers}负责。`
-  ].join('\n')
+  return tildeHome(
+    [
+      `以下 ${parts.length} 个工作区的审查条目一并派发，按工作区分节：`,
+      '',
+      ...sections,
+      '要求：',
+      '- 先出方案给主人确认，确认后再实施（按 dev-workflow 走）。',
+      '- 「待确认」类条目先查证，必要时向主人提问，不要直接改。',
+      '- 各工作区的进度命令见各节，按所在工作区回报。',
+      `- 不要修改清单，复审由${reviewers}负责。`
+    ].join('\n'),
+    parts[0]?.context.homeDir
+  )
 }
 
 export function reviewDispatchSubjectMulti(
@@ -166,9 +180,12 @@ export function buildMergedReviewMessage(
     entries: part.entries.map(reviewEntryRef)
   }))
   return {
-    subject: reviewDispatchSubjectMulti(
-      parts.map((part) => part.context.workspaceName),
-      all
+    subject: tildeHome(
+      reviewDispatchSubjectMulti(
+        parts.map((part) => part.context.workspaceName),
+        all
+      ),
+      parts[0]?.context.homeDir
     ),
     body: text,
     entries: all.map(reviewEntryRef),
@@ -186,7 +203,7 @@ export function buildReviewDispatchMessages(
   if (split === 'merged') {
     return [
       {
-        subject: reviewDispatchSubject(context.workspaceName, entries),
+        subject: tildeHome(reviewDispatchSubject(context.workspaceName, entries), context.homeDir),
         body: text,
         entries: entries.map(reviewEntryRef)
       }
@@ -197,10 +214,13 @@ export function buildReviewDispatchMessages(
     const ids = reviewIdsText([entry])
     const withIds = text.split(REVIEW_IDS_PLACEHOLDER).join(ids)
     return {
-      subject: reviewDispatchSubject(context.workspaceName, [entry]),
-      body: withIds.includes(REVIEW_ENTRIES_PLACEHOLDER)
-        ? withIds.replace(REVIEW_ENTRIES_PLACEHOLDER, () => block)
-        : `${withIds}\n\n${block}`,
+      subject: tildeHome(reviewDispatchSubject(context.workspaceName, [entry]), context.homeDir),
+      body: tildeHome(
+        withIds.includes(REVIEW_ENTRIES_PLACEHOLDER)
+          ? withIds.replace(REVIEW_ENTRIES_PLACEHOLDER, () => block)
+          : `${withIds}\n\n${block}`,
+        context.homeDir
+      ),
       entries: [reviewEntryRef(entry)]
     }
   })

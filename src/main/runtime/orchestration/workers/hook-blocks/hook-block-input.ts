@@ -83,3 +83,26 @@ export async function classifyBlockedInput(
   }
   return withCopy({ kind: 'unknown' })
 }
+
+function messageText(body: AgentJournalMessageItem): string | null {
+  const text = body.blocks
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+  return text || null
+}
+
+/** The text the hook refused, when the journal still holds it; null when it cannot be told. */
+export async function readBlockedPromptText(
+  blockRow: AgentJournalRenderItem,
+  reads: Pick<HookBlockedInput, 'readLatestPrompt' | 'readUndeliveredPrompt'>
+): Promise<string | null> {
+  const undelivered =
+    blockRow.turnScope?.kind === 'thread' ? null : await reads.readUndeliveredPrompt()
+  if (undelivered) {
+    return messageText(undelivered)
+  }
+  const latest = await reads.readLatestPrompt()
+  return latest?.body.kind === 'message' && latest.body.role === 'user'
+    ? messageText(latest.body)
+    : null
+}

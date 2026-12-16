@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ClipboardList, FileCode2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
@@ -14,6 +14,12 @@ import {
   type BoardReviewEntry,
   type BoardReviewEntryState
 } from './orchestration-board-review-checklist'
+import type { BoardDispatchRecord } from '../../../../shared/session-relations/board-dispatch'
+import type { ReviewDispatchRecord } from '../../../../shared/session-relations/review-checklist-board'
+import {
+  openBoardDispatchResend,
+  useBoardDispatchRecords
+} from './orchestration-board-dispatch-ledger'
 import { useBoardReviewChecklists } from './orchestration-board-review-checklists'
 import type { BoardWorkspaceInfo } from './orchestration-board-workspace'
 import { openReviewLocation } from './orchestration-board-review-open'
@@ -49,6 +55,47 @@ function progressStateText(state: 'working' | 'done'): string {
 
 function text(zhText: string, enText: string): string {
   return zh() ? zhText : enText
+}
+
+function DispatchRecordText({
+  dispatch,
+  ledger,
+  first
+}: {
+  dispatch: ReviewDispatchRecord
+  ledger: BoardDispatchRecord | undefined
+  first: boolean
+}): React.JSX.Element {
+  const name = dispatch.target.kind === 'bot' ? dispatch.target.botName : dispatch.target.agent
+  return (
+    <>
+      {first ? '' : '；'}
+      {`${name} · ${new Date(dispatch.at).toLocaleString(getIntlLocale())}`}
+      {ledger?.status === 'blocked' ? (
+        <>
+          <span
+            title={ledger.blockReason}
+            className="ml-1 rounded bg-destructive/10 px-1 text-3xs font-semibold text-destructive"
+          >
+            {text('被拦截', 'Blocked')}
+          </span>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              openBoardDispatchResend(ledger.id)
+            }}
+            className="ml-1 cursor-pointer rounded text-foreground underline underline-offset-2 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {text('编辑后重发', 'Edit and resend')}
+          </button>
+        </>
+      ) : null}
+      {ledger?.status === 'resent' ? (
+        <span className="ml-1 rounded bg-muted px-1 text-3xs">{text('已重发', 'Resent')}</span>
+      ) : null}
+    </>
+  )
 }
 
 function LocationLink({
@@ -95,6 +142,11 @@ export function BoardReviewEntryRow({
   onCheck: (checked: boolean) => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const ledgerRecords = useBoardDispatchRecords()
+  const ledger = useMemo(
+    () => new Map(ledgerRecords.map((record) => [record.id, record])),
+    [ledgerRecords]
+  )
   const { entry, state, progress } = item
   const levelClass = LEVEL_STYLE[entry.level ?? 'none']
   const first = entry.locations[0]
@@ -188,13 +240,14 @@ export function BoardReviewEntryRow({
           {item.record?.dispatches.length ? (
             <p className="text-2xs text-muted-foreground">
               {text('派发记录：', 'Dispatched: ')}
-              {item.record.dispatches
-                .map((dispatch) =>
-                  dispatch.target.kind === 'bot'
-                    ? `${dispatch.target.botName} · ${new Date(dispatch.at).toLocaleString(getIntlLocale())}`
-                    : `${dispatch.target.agent} · ${new Date(dispatch.at).toLocaleString(getIntlLocale())}`
-                )
-                .join('；')}
+              {item.record.dispatches.map((dispatch, index) => (
+                <DispatchRecordText
+                  key={dispatch.deliveryId ?? `${dispatch.at}-${dispatch.sessionId ?? ''}`}
+                  dispatch={dispatch}
+                  ledger={dispatch.deliveryId ? ledger.get(dispatch.deliveryId) : undefined}
+                  first={index === 0}
+                />
+              ))}
             </p>
           ) : null}
         </div>

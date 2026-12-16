@@ -109,13 +109,14 @@ export function OrchestrationBoardReviewDispatchDialog({
         context: {
           file,
           workspaceName: workspace.name,
-          workspaceId: normalizeSessionRelationWorkspaceId(workspace.key) ?? workspace.key
+          workspaceId: normalizeSessionRelationWorkspaceId(workspace.key) ?? workspace.key,
+          ...(api?.homeDir ? { homeDir: api.homeDir } : {})
         },
         file,
         entries,
         project: reviewProjectOf(file.workspaceKey, sources)
       })),
-    [inputs, sources]
+    [api?.homeDir, inputs, sources]
   )
   const defaultBotIds = useMemo(() => {
     const byProject = new Map<string, string | null>()

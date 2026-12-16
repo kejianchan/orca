@@ -11,6 +11,8 @@ import type {
   ReviewMarkOutcome
 } from '../../shared/session-relations/review-checklist-board'
 import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
+import type { BoardDispatchReconciler } from './board-dispatch-reconciler'
+import { sendMessage, type SentMessage } from './review-checklist-send'
 import type { ReviewChecklistRuntime } from './review-checklist-runtime'
 import type { ReviewChecklistDb } from './review-checklist-db'
 
@@ -154,7 +156,8 @@ export async function dispatchReviewEntries(
   runtime: ReviewChecklistRuntime | null,
   db: ReviewChecklistDb,
   raw: unknown,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  tracker: BoardDispatchReconciler | null = null
 ): Promise<ReviewDispatchOutcome> {
   const args = parseReviewDispatchArgs(raw)
   if (!args) {
@@ -176,41 +179,27 @@ export async function dispatchReviewEntries(
   if (!runtime) {
     return { ok: false, sent: 0, reason: 'runtime_unavailable' }
   }
-  const { target } = args
   const sessionIds: string[] = []
   let sent = 0
   for (const message of args.messages) {
-    let sessionId: string | null
+    let result: SentMessage
     try {
-      const text = `${message.subject}\n\n${message.body}`
-      ;({ sessionId } =
-        target.kind === 'bot'
-          ? await runtime.deliverToBot({
-              botId: target.botId,
-              chat: target.chat,
-              subject: message.subject,
-              text
-            })
-          : await runtime.launchWorker({
-              workspaceId: target.workspaceId,
-              agent: target.agent,
-              text
-            }))
+      result = await sendMessage(
+        runtime,
+        db,
+        tracker,
+        args.target,
+        { subject: message.subject, text: `${message.subject}\n\n${message.body}` },
+        segmentsOf(message),
+        now
+      )
     } catch (error) {
       console.warn('[orchestration-board] review dispatch failed:', error)
       return { ok: false, sent, reason: errorText(error) }
     }
     sent += 1
-    if (sessionId) {
-      sessionIds.push(sessionId)
-    }
-    for (const segment of segmentsOf(message)) {
-      db.recordDispatch(segment.workspaceId, segment.entries, {
-        at: now(),
-        target,
-        sessionId,
-        checklist: segment.checklistId
-      })
+    if (result.sessionId) {
+      sessionIds.push(result.sessionId)
     }
   }
   return { ok: true, sent, sessionIds }

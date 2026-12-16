@@ -35,6 +35,8 @@ export type BoardReviewChecklistsApi = {
   recordKeys: readonly string[]
   /** The board's per-workspace entry records (dispatch history, won't fix). */
   state: ReviewBoardState
+  /** The machine's home directory, to write as `~` in what the board sends. */
+  homeDir: string | undefined
   /** Unhandled entries in the workspace's newest checklist; null when it has none. */
   unhandledOf: (workspaceKey: string) => number | null
   mark: (
@@ -99,6 +101,7 @@ export function BoardReviewChecklistsProvider({
       workspaceKeys: [...byWorkspace.keys()],
       recordKeys: [...new Set(data.files.map((file) => file.workspaceKey))],
       state: data.state,
+      homeDir: data.homeDir,
       filesOf,
       entriesOf,
       unhandledOf: (key) => {
@@ -121,7 +124,7 @@ export function BoardReviewChecklistsProvider({
       },
       refresh: () => void load()
     }
-  }, [byWorkspace, data.files, data.state, data.unimported, load])
+  }, [byWorkspace, data.files, data.homeDir, data.state, data.unimported, load])
 
   return (
     <BoardReviewChecklistsContext.Provider value={value}>

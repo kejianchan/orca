@@ -86,7 +86,9 @@ CREATE TABLE IF NOT EXISTS review_meta (key TEXT PRIMARY KEY, value TEXT NOT NUL
 export const REVIEW_CHECKLISTS_MIGRATIONS: readonly string[] = [
   // 2: entries gain the repositories they belong to (JSON array) and where that came from.
   `ALTER TABLE review_entry_snapshots ADD COLUMN repos_json TEXT;
-   ALTER TABLE review_entry_snapshots ADD COLUMN repos_source TEXT;`
+   ALTER TABLE review_entry_snapshots ADD COLUMN repos_source TEXT;`,
+  // 3: dispatches name the board dispatch ledger entry they were sent as.
+  `ALTER TABLE review_dispatches ADD COLUMN delivery_id TEXT;`
 ]
 
 export const REVIEW_CHECKLISTS_SCHEMA_VERSION = 1 + REVIEW_CHECKLISTS_MIGRATIONS.length

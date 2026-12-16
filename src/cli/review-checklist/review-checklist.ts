@@ -1,8 +1,10 @@
 // `orca review-checklist`: reads the files here (the CLI's host may not be Orca's), asks the host to do the rest.
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, resolve } from 'node:path'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { parseReviewChecklist } from '../../shared/session-relations/review-checklist'
+import { expandTildeSelector } from '../../shared/session-relations/review-checklist-home-path'
 import type {
   ReviewImportResult,
   ReviewListResult,
@@ -44,9 +46,13 @@ type ImportFile = {
   reviewerBotName?: string
 }
 
+/** A `~` in the selector stands for this machine's home directory, which keeps user names out of messages. */
+const tildeExpanded = (selector: string | undefined): string | undefined =>
+  selector === undefined ? undefined : expandTildeSelector(selector, homedir())
+
 /** `--workspace`, else the workspace holding the current directory. */
 async function workspaceSelector({ flags, cwd, client }: Context): Promise<string> {
-  const explicit = getOptionalStringFlag(flags, 'workspace')
+  const explicit = tildeExpanded(getOptionalStringFlag(flags, 'workspace'))
   return !explicit || explicit === 'active' || explicit === 'current'
     ? resolveCurrentWorktreeSelector(cwd, client)
     : normalizeWorktreeSelectorForCaller(explicit, cwd, client)
@@ -112,7 +118,7 @@ async function importFiles(
   const paths = given.length
     ? given.map((path) => resolveCallerFilePath(path, cwd))
     : await findBotChecklistFiles()
-  const explicit = getOptionalStringFlag(flags, 'workspace')
+  const explicit = tildeExpanded(getOptionalStringFlag(flags, 'workspace'))
   const forced = explicit ? await normalizeWorktreeSelectorForCaller(explicit, cwd, client) : null
   const files: ImportFile[] = []
   for (const path of paths) {

@@ -20,6 +20,8 @@ export type ReviewChecklistRuntime = {
     chat: 'new' | 'home'
     subject: string
     text: string
+    /** The id a new chat starts under, so the board knows the chat before it answers. */
+    sessionId?: string
   }) => Promise<{ sessionId: string | null }>
   /** Starts an agent chat in the workspace with the message as its first prompt. */
   launchWorker: (args: {
@@ -134,7 +136,7 @@ export function runtimeReviewChecklistSource(
       }
       return out
     },
-    deliverToBot: async ({ botId, chat, subject, text }) => {
+    deliverToBot: async ({ botId, chat, subject, text, sessionId: chosenId }) => {
       runtime.bots.assertEnabled()
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
       if (!bot) {
@@ -149,6 +151,7 @@ export function runtimeReviewChecklistSource(
         return { sessionId: delivered.sessionId }
       }
       const sessionId = await startBotSession(runtime, bot, {
+        ...(chosenId ? { sessionId: chosenId } : {}),
         actsFor: { actsFor: [...OWNER_ACTS_FOR] },
         message: { text, clientMessageId: randomUUID() },
         userConversationName: subject

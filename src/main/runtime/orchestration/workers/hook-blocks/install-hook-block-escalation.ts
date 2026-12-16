@@ -1,9 +1,20 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { setHookBlockedInputListener } from '../../../../native-chat/agent-session-wire/journal-ingress/hook-blocked-input-observer'
 import { readAgentSessionRecordStore } from '../../addressing/session-lineage/structured-session-lineage'
-import { installSessionHookBlockBroadcast } from '../../../../session-relations/session-hook-block-board'
+import {
+  broadcastBoardDispatchBlocked,
+  installSessionHookBlockBroadcast
+} from '../../../../session-relations/session-hook-block-board'
 import { getBoardHookBlockStore } from '../../../../session-relations/board-hook-block-store'
 import { botHookBlockTarget } from '../../../../bots/bot-hook-block-target'
+import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { BoardDispatchLedger } from '../../../../session-relations/board-dispatch-ledger'
+import {
+  BoardDispatchReconciler,
+  setBoardDispatchReconciler
+} from '../../../../session-relations/board-dispatch-reconciler'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
+import type { MessagePriority, MessageType } from '../../db/orchestration-records'
 import { createHookBlockEscalation } from './hook-block-escalation'
 
 /** Starts watching structured chats for inputs a hook blocked; the returned function stops it. */
@@ -12,7 +23,30 @@ export function installHookBlockEscalation(
   userDataPath: string
 ): () => void {
   const store = getBoardHookBlockStore(userDataPath)
+  const dispatches = new BoardDispatchReconciler({
+    ledger: new BoardDispatchLedger(userDataPath),
+    store,
+    makeRootOf: () => createChatOrcaSessionIdResolver(),
+    botIdOf: (sessionId) => botOfSession(runtime.bots, sessionId)?.id ?? null,
+    botNameOf: (sessionId) => botOfSession(runtime.bots, sessionId)?.name ?? null,
+    sendMail: (mail) => {
+      const db = runtime.getExistingOrchestrationDb()
+      if (!db) {
+        return null
+      }
+      const sent = db.insertMessage({
+        ...mail,
+        type: mail.type as MessageType,
+        priority: mail.priority as MessagePriority | undefined
+      })
+      runtime.notifyMessageArrived(sent.to_handle, sent.type)
+      return sent.id
+    },
+    onBlocked: broadcastBoardDispatchBlocked
+  })
+  setBoardDispatchReconciler(dispatches)
   const escalate = createHookBlockEscalation({
+    dispatches,
     store,
     getDb: () => runtime.getExistingOrchestrationDb(),
     notify: (handle, type) => runtime.notifyMessageArrived(handle, type),
@@ -24,6 +58,7 @@ export function installHookBlockEscalation(
   const stopBroadcast = installSessionHookBlockBroadcast(store)
   return () => {
     setHookBlockedInputListener(null)
+    setBoardDispatchReconciler(null)
     stopBroadcast()
   }
 }

@@ -116,6 +116,10 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     // Review checklists live in this computer's bot homes; a web client has none to read or dispatch.
     listReviewChecklists: () => Promise.resolve({ files: [], state: {} }),
     dispatchReviewEntries: () => Promise.resolve({ ok: false, sent: 0, reason: 'unavailable' }),
+    listBoardDispatches: () => Promise.resolve([]),
+    resendBoardDispatch: () => Promise.resolve({ ok: false, sent: 0, reason: 'unavailable' }),
+    dismissBoardDispatchBlock: () => Promise.resolve({ ok: true, found: false }),
+    onBoardDispatchBlocked: () => () => {},
     markReviewEntries: () => Promise.resolve({ ok: false, reason: 'unavailable' }),
     cancelListSessions: () => Promise.resolve(),
     prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>

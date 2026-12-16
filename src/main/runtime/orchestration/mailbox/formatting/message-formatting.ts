@@ -16,6 +16,7 @@ import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
 } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { withHomeAsTilde } from './message-home-path'
 import {
   formatBotItemReportHint,
   type BotItemReportFact
@@ -148,6 +149,7 @@ export function formatMessageBannerWithContent(
   msg: MessageRow,
   options: MessageFormattingOptions = {}
 ): { text: string; content: OrchestrationMailContent } {
+  msg = withHomeAsTilde(msg)
   const priorityTag =
     msg.priority === 'urgent' ? ' [URGENT]' : msg.priority === 'high' ? ' [HIGH]' : ''
   const authority = resolveAuthority(msg, options.authority)

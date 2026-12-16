@@ -7,6 +7,13 @@ import type {
   SessionRelationsResult
 } from '../../../shared/session-relations/session-relation-types'
 import type {
+  BoardDispatchBlockedEvent,
+  BoardDispatchDismissResult,
+  BoardDispatchRecord,
+  BoardDispatchResendArgs,
+  BoardDispatchResendOutcome
+} from '../../../shared/session-relations/board-dispatch'
+import type {
   ReviewChecklistsResult,
   ReviewDispatchArgs,
   ReviewDispatchOutcome,
@@ -86,6 +93,14 @@ export type AiVaultApi = {
   listReviewChecklists: () => Promise<ReviewChecklistsResult>
   /** Sends checklist entries to a bot or a new agent and records where they went (board store only). */
   dispatchReviewEntries: (args: ReviewDispatchArgs) => Promise<ReviewDispatchOutcome>
+  /** The board's ledger of review dispatches it sent, oldest first, with which ones a hook blocked. */
+  listBoardDispatches: () => Promise<BoardDispatchRecord[]>
+  /** Sends a blocked dispatch to its original target again with the owner's subject and text. */
+  resendBoardDispatch: (args: BoardDispatchResendArgs) => Promise<BoardDispatchResendOutcome>
+  /** Closes a blocked dispatch's banner without sending it again. */
+  dismissBoardDispatchBlock: (id: string) => Promise<BoardDispatchDismissResult>
+  /** Fires when a dispatch the board sent was blocked by a hook on arrival. */
+  onBoardDispatchBlocked: (callback: (event: BoardDispatchBlockedEvent) => void) => () => void
   /** Sets or clears the owner's "won't fix" on checklist entries (board store only). */
   markReviewEntries: (args: ReviewMarkArgs) => Promise<ReviewMarkOutcome>
   cancelListSessions: (args: { requestToken: string }) => Promise<void>
