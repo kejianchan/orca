@@ -17,15 +17,20 @@ import type {
 } from '../../../../shared/session-relations/review-checklist-board'
 import {
   countUnhandled,
+  filterBoardReviewEntries,
   groupBoardReviewEntries,
+  isReviewEntrySelectable as selectable,
   isReviewEntryUnhandled,
   reviewEntryRef,
   reviewGroupLabel,
+  type BoardReviewStatusFilter,
   type BoardReviewEntry
 } from './orchestration-board-review-checklist'
 import { useBoardReviewChecklists } from './orchestration-board-review-checklists'
 import type { BoardWorkspaceInfo } from './orchestration-board-workspace'
 import { OrchestrationBoardReviewDispatchDialog } from './OrchestrationBoardReviewDispatchDialog'
+import { ReviewIdPickDialog } from './OrchestrationBoardReviewBatchDialogs'
+import { ReviewFilterControls } from './OrchestrationBoardReviewFilterControls'
 import { BoardReviewEntryRow } from './OrchestrationBoardReviewEntryRow'
 
 function language(): string {
@@ -121,7 +126,9 @@ export function OrchestrationBoardReviewChecklist({
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(() => new Set())
-  const [showSettled, setShowSettled] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<BoardReviewStatusFilter>('unhandled')
+  const [keyword, setKeyword] = useState('')
+  const [idPickOpen, setIdPickOpen] = useState(false)
   const [redispatch, setRedispatch] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const file = files.find((candidate) => candidate.id === pickedId) ?? files[0] ?? null
@@ -133,14 +140,10 @@ export function OrchestrationBoardReviewChecklist({
     return null
   }
   const unhandled = countUnhandled(entries)
-  const visible = showSettled
-    ? entries
-    : entries.filter((item) => isReviewEntryUnhandled(item.state))
+  const visible = filterBoardReviewEntries(entries, statusFilter, keyword)
   const groups = groupBoardReviewEntries(visible)
   // Any entry the board may still act on can be picked (to dispatch, or to mark / unmark won't fix); the
   // reviewer's [x] and the file's [~] are final here. Only open entries dispatch, unless re-dispatch is on.
-  const selectable = (item: BoardReviewEntry): boolean =>
-    item.state !== 'fixed' && item.wontfixBy !== 'reviewer'
   const dispatchable = (item: BoardReviewEntry): boolean =>
     item.state === 'open' || (redispatch && isReviewEntryUnhandled(item.state))
   const picked = entries.filter((item) => selected.has(item.entry.key) && selectable(item))
@@ -157,6 +160,10 @@ export function OrchestrationBoardReviewChecklist({
       }
       return next
     })
+  const visibleKeys = visible.filter(selectable).map((item) => item.entry.key)
+  const visibleChecked = visibleKeys.filter((key) => selected.has(key)).length
+  const allVisible = visibleKeys.length > 0 && visibleChecked === visibleKeys.length
+  const hiddenPicked = picked.filter((item) => !visible.includes(item)).length
   const markWontfix = async (wontfix: boolean): Promise<void> => {
     const refs = entries
       .filter((item) => selected.has(item.entry.key))
@@ -226,14 +233,17 @@ export function OrchestrationBoardReviewChecklist({
         <div className="border-t border-border">
           <UnimportedHint files={api.unimported} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5 text-2xs text-muted-foreground">
-            <label className="inline-flex cursor-pointer items-center gap-1">
-              <Checkbox
-                size="sm"
-                checked={showSettled}
-                onCheckedChange={(value) => setShowSettled(value === true)}
-              />
-              {text('显示已处理 / 不处理', 'Show handled / won’t fix')}
-            </label>
+            <ReviewFilterControls
+              status={statusFilter}
+              onStatus={setStatusFilter}
+              keyword={keyword}
+              onKeyword={setKeyword}
+              allChecked={allVisible}
+              checkedCount={visibleChecked}
+              selectableCount={visibleKeys.length}
+              onToggleAll={() => setChecked(visibleKeys, !allVisible)}
+              onPickById={() => setIdPickOpen(true)}
+            />
             <label className="inline-flex cursor-pointer items-center gap-1">
               <Checkbox
                 size="sm"
@@ -248,7 +258,9 @@ export function OrchestrationBoardReviewChecklist({
           </div>
           {groups.length === 0 ? (
             <p className="px-2.5 pb-2 text-2xs text-muted-foreground">
-              {text('没有未处理的条目', 'Nothing open')}
+              {entries.length > 0 && (statusFilter !== 'unhandled' || keyword.trim() !== '')
+                ? text('没有符合筛选条件的条目', 'No entries match the filter')
+                : text('没有未处理的条目', 'Nothing open')}
             </p>
           ) : null}
           {groups.map((group) => {
@@ -328,8 +340,8 @@ export function OrchestrationBoardReviewChecklist({
           <div className="flex items-center gap-2 border-t border-border px-2.5 py-1.5">
             <span className="text-2xs text-muted-foreground">
               {text(
-                `已选 ${picked.length} 项，可派发 ${chosen.length} 项`,
-                `${picked.length} selected, ${chosen.length} to dispatch`
+                `已选 ${picked.length} 项${hiddenPicked > 0 ? `（其中 ${hiddenPicked} 项不在当前筛选中）` : ''}，可派发 ${chosen.length} 项`,
+                `${picked.length} selected${hiddenPicked > 0 ? ` (${hiddenPicked} not in the current filter)` : ''}, ${chosen.length} to dispatch`
               )}
             </span>
             <Button
@@ -352,6 +364,13 @@ export function OrchestrationBoardReviewChecklist({
             </Button>
           </div>
         </div>
+      ) : null}
+      {idPickOpen ? (
+        <ReviewIdPickDialog
+          entries={entries}
+          onClose={() => setIdPickOpen(false)}
+          onPick={(keys) => setChecked(keys, true)}
+        />
       ) : null}
       {dialogOpen ? (
         <OrchestrationBoardReviewDispatchDialog

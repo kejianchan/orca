@@ -124,3 +124,104 @@ export function reviewLevelLabel(level: ReviewLevel, language: Lang): string {
   }
   return level ?? '?'
 }
+
+// ---- Filtering and picking by id ----
+
+/** `unhandled` = open + dispatched + in-progress (the default view); `all` = every entry. */
+export type BoardReviewStatusFilter = 'unhandled' | 'all' | BoardReviewEntryState
+
+export const REVIEW_STATUS_FILTERS: readonly BoardReviewStatusFilter[] = [
+  'unhandled',
+  'all',
+  'open',
+  'dispatched',
+  'in-progress',
+  'handled',
+  'fixed',
+  'wontfix'
+]
+
+const FILTER_LABELS: Record<BoardReviewStatusFilter, { zh: string; en: string }> = {
+  unhandled: { zh: '未处理', en: 'Open' },
+  all: { zh: '全部', en: 'All' },
+  open: { zh: '未派发', en: 'Not dispatched' },
+  dispatched: { zh: '已派发', en: 'Dispatched' },
+  'in-progress': { zh: '处理中', en: 'In progress' },
+  handled: { zh: '已处理', en: 'Handled' },
+  fixed: { zh: '复审已修', en: 'Fixed' },
+  wontfix: { zh: '不处理', en: "Won't fix" }
+}
+
+export function reviewStatusFilterLabel(filter: BoardReviewStatusFilter, language: Lang): string {
+  return zh(language) ? FILTER_LABELS[filter].zh : FILTER_LABELS[filter].en
+}
+
+/** Case-insensitive; every space-separated term must appear in the id, title or body. */
+export function filterBoardReviewEntries(
+  entries: readonly BoardReviewEntry[],
+  status: BoardReviewStatusFilter,
+  keyword: string
+): BoardReviewEntry[] {
+  const terms = keyword.toLowerCase().split(/\s+/).filter(Boolean)
+  return entries.filter((item) => {
+    const statusOk =
+      status === 'all' ||
+      (status === 'unhandled' ? isReviewEntryUnhandled(item.state) : item.state === status)
+    if (!statusOk) {
+      return false
+    }
+    if (terms.length === 0) {
+      return true
+    }
+    const haystack =
+      `${item.entry.id ?? ''}\n${item.entry.title}\n${item.entry.body ?? ''}`.toLowerCase()
+    return terms.every((term) => haystack.includes(term))
+  })
+}
+
+/** The reviewer's [x] and the reviewer's own [~] are final; anything else the board may pick. */
+export function isReviewEntrySelectable(item: BoardReviewEntry): boolean {
+  return item.state !== 'fixed' && item.wontfixBy !== 'reviewer'
+}
+
+/** Ids pasted in any of: , ， 、 ; ； whitespace. Upper-cased, de-duplicated, order kept. */
+export function parseReviewIdList(input: string): string[] {
+  const seen = new Set<string>()
+  for (const part of input.split(/[,，、;；\s]+/)) {
+    if (part) {
+      seen.add(part.toUpperCase())
+    }
+  }
+  return [...seen]
+}
+
+export type ReviewIdPick = {
+  /** Entry keys that were found and may be picked. */
+  keys: string[]
+  notFound: string[]
+  unselectable: { id: string; state: BoardReviewEntryState }[]
+}
+
+export function pickReviewEntriesByIds(
+  entries: readonly BoardReviewEntry[],
+  ids: readonly string[]
+): ReviewIdPick {
+  const byId = new Map<string, BoardReviewEntry>()
+  for (const item of entries) {
+    if (item.entry.id) {
+      byId.set(item.entry.id.toUpperCase(), item)
+    }
+  }
+  const out: ReviewIdPick = { keys: [], notFound: [], unselectable: [] }
+  for (const id of ids) {
+    const item = byId.get(id)
+    if (!item) {
+      out.notFound.push(id)
+    } else if (isReviewEntrySelectable(item)) {
+      out.keys.push(item.entry.key)
+    } else {
+      out.unselectable.push({ id, state: item.state })
+    }
+  }
+  return out
+}
