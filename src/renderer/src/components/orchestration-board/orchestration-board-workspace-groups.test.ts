@@ -30,7 +30,15 @@ const rel = (
   ...extra
 })
 
-const place = (key: string, label: string): BoardNodeWorkspace => ({
+const place = (key: string, label: string, archived = false): BoardNodeWorkspace => ({
+  key,
+  label,
+  path: null,
+  info: { key, name: label, projectName: null, path: null, comment: '', archived }
+})
+
+// A workspace the board still names but Orca no longer lists.
+const removedPlace = (key: string, label: string): BoardNodeWorkspace => ({
   key,
   label,
   path: null,
@@ -98,6 +106,26 @@ describe('buildBoardWorkspaceGroups', () => {
       [BOARD_UNRESOLVED_WORKSPACE, 'unresolved']
     ])
     expect(groups.at(-1)?.workspace).toBeNull()
+  })
+
+  it('hides workspaces Orca no longer lists, keeps archived ones and the unresolved group', () => {
+    const groups = buildBoardWorkspaceGroups(
+      roots,
+      new Map([
+        ['main', place('folder:home', 'home')],
+        ['a', removedPlace('worktree:r::/w/gone', 'gone')],
+        ['b', place('worktree:r::/w/orca', 'orca')],
+        ['c', place('folder:old', 'old', true)],
+        ['nested', removedPlace('folder:star', 'star')]
+      ]),
+      { now: NOW }
+    )
+    expect(groups.map((group) => [group.key, group.section])).toEqual([
+      ['worktree:r::/w/orca', 'active'],
+      ['folder:old', 'history'],
+      [BOARD_UNRESOLVED_WORKSPACE, 'unresolved']
+    ])
+    expect(groups.find((group) => group.key === 'folder:old')?.workspace?.info?.archived).toBe(true)
   })
 
   it('drops workers the filter rejects, and groups left empty', () => {
@@ -191,13 +219,14 @@ describe('released workspaces', () => {
     expect(groups.find((group) => group.key === 'folder:old')?.section).toBe('history')
   })
 
-  it('does not fold a workspace the board cannot name', () => {
+  it('hides a released-status workspace that Orca no longer lists instead of folding it', () => {
     const groups = buildBoardWorkspaceGroups(
       roots,
-      new Map([['shipped', place('folder:shipped', 'shipped')]]),
+      new Map([['shipped', removedPlace('folder:shipped', 'shipped')]]),
       { now: NOW, statusOf }
     )
-    expect(groups.find((group) => group.key === 'folder:shipped')?.section).toBe('active')
+    expect(groups.map((group) => group.key)).toEqual([BOARD_UNRESOLVED_WORKSPACE])
+    expect(groups[0]?.entries.map((entry) => entry.node.id)).not.toContain('shipped')
   })
 })
 
