@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { ClipboardList, FileCode2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { getIntlLocale, i18n } from '@/i18n/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -22,7 +21,7 @@ import {
 } from './orchestration-board-dispatch-ledger'
 import { useBoardReviewChecklists } from './orchestration-board-review-checklists'
 import type { BoardWorkspaceInfo } from './orchestration-board-workspace'
-import { openReviewLocation } from './orchestration-board-review-open'
+import { openReviewFileInDrawer } from './orchestration-board-review-file-drawer-actions'
 
 const LEVEL_STYLE: Record<NonNullable<ReviewLevel> | 'none', string> = {
   P0: 'bg-destructive text-destructive-foreground',
@@ -110,11 +109,7 @@ function LocationLink({
       type="button"
       onClick={(event) => {
         event.stopPropagation()
-        void openReviewLocation(workspace, location).then((opened) => {
-          if (!opened) {
-            toast.error(text(`找不到 ${location.text}`, `Could not find ${location.text}`))
-          }
-        })
+        void openReviewFileInDrawer(workspace, location)
       }}
       title={`${location.path}${location.line ? `:${location.line}` : ''}`}
       className="inline-flex max-w-full cursor-pointer items-center gap-1 truncate rounded font-mono text-2xs text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
