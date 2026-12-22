@@ -9,6 +9,7 @@ import {
   refuseServerCallFromPeerRun
 } from './peer-run-access'
 import { restartResumedCallerHandle } from './restart-resumed-caller'
+import { refusePluginAddressClaim } from './plugin-address-claim'
 
 type ParsedParams<TSchema extends ZodType | null> = TSchema extends ZodType
   ? TSchema['_output']
@@ -81,6 +82,8 @@ export function checkOrchestrationAccess<P, G>(
   ctx: RpcContext
 ): { params: P; grant: G } {
   const caller = ctx.orchestrationCaller
+  // A paired Orca's frames never name a plugin either, so this holds for every caller.
+  refusePluginAddressClaim(access.caller && fieldValue(access.caller, params))
   if (caller?.kind !== 'peer') {
     refusePeerAddressClaim(access.caller && fieldValue(access.caller, params))
     refusePeerAddressClaim(access.callerPane && fieldValue(access.callerPane, params))

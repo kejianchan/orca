@@ -1,3 +1,7 @@
+import {
+  isPluginSender,
+  pluginRepliesRefusal
+} from '../../../../../../shared/orchestration/mailbox/plugin-sender'
 import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
 import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -174,6 +178,12 @@ export function resolveReplyRecipient(params: {
   terminalRecipient: TerminalAgentRecipient
 }): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
   const { runtime, db, originalFrom, originalRunId } = params
+  // A plugin receives no mail: say so, instead of looking for a terminal of that name.
+  if (isPluginSender(originalFrom)) {
+    throw new OrchestrationError('plugin_no_reply', pluginRepliesRefusal(originalFrom), {
+      effectsApplied: false
+    })
+  }
   const unchanged = { to: originalFrom, runId: originalRunId }
   if (originalFrom.startsWith('run:')) {
     return { to: originalFrom, runId: originalFrom.slice('run:'.length) }

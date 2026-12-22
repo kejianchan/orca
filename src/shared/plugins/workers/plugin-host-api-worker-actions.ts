@@ -3,6 +3,7 @@ import { PLUGIN_WORKSPACE_ACTIONS_API } from './plugin-host-api-workspace-method
 import { PLUGIN_APPEARANCE_API } from './plugin-host-api-appearance'
 import { PLUGIN_TERMINAL_ACTIONS_API } from './plugin-host-api-terminal-methods'
 import { PLUGIN_WORKSPACE_CREATE_API } from './plugin-host-api-workspace-create'
+import { PLUGIN_BOTS_API } from './plugin-host-api-bots-methods'
 import { PLUGIN_AUTOMATION_API } from './plugin-host-api-automation-methods'
 import { PLUGIN_AGENT_HISTORY_API } from './plugin-host-api-agent-history'
 import { PLUGIN_PROJECT_VISIBILITY_API } from './plugin-host-api-project-visibility'
@@ -17,5 +18,6 @@ export const PLUGIN_WORKER_ACTIONS_API = {
   ...PLUGIN_TERMINAL_ACTIONS_API,
   ...PLUGIN_WORKSPACE_CREATE_API,
   ...PLUGIN_AUTOMATION_API,
-  ...PLUGIN_AGENT_HISTORY_API
+  ...PLUGIN_AGENT_HISTORY_API,
+  ...PLUGIN_BOTS_API
 }

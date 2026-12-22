@@ -1,6 +1,7 @@
 // 业务规则：校验、新建 / 更新、逾期、筛选、排序。纯函数，不依赖 Node / Orca。
 import {
   LIMITS,
+  OWNER_NAME,
   PRIORITY_LABELS,
   isClosed,
   isTaskPriority,
@@ -27,10 +28,19 @@ export type StatusFilter = 'all' | 'open' | TaskStatus
 export type PriorityFilter = 'all' | TaskPriority
 export type SortKey = 'due' | 'priority' | 'updated'
 
+/** 指派筛选：全部 / 未指派 / 某个 Bot（用 assigneeFilterOf(bot) 生成）。 */
+export type AssigneeFilter = 'all' | 'unassigned' | `bot:${string}`
+
 export type TaskFilter = {
   status: StatusFilter
   priority: PriorityFilter
   keyword: string
+  /** 不传等同 'all'。 */
+  assignee?: AssigneeFilter
+}
+
+export function assigneeFilterOf(bot: string): AssigneeFilter {
+  return `bot:${bot}`
 }
 
 export type DueState = 'overdue' | 'today' | null
@@ -150,6 +160,9 @@ export function createTask(
     key: taskKey(context.seq),
     ...value,
     labels: [],
+    assignee: null,
+    assignHistory: [],
+    activity: [],
     createdAt: context.now,
     updatedAt: context.now
   }
@@ -167,11 +180,12 @@ export function toInput(task: Task): TaskInput {
   }
 }
 
-/** 合并补丁并校验；createdAt、key、id 不变，updatedAt 刷新。 */
+/** 合并补丁并校验；createdAt、key、id 不变，updatedAt 刷新；状态有变化时追加一条操作记录（操作人默认「主人」）。 */
 export function applyPatch(
   task: Task,
   patch: Partial<TaskInput>,
-  now: string
+  now: string,
+  actor: string = OWNER_NAME
 ): { ok: true; task: Task } | { ok: false; message: string } {
   const merged: Partial<TaskInput> = { ...toInput(task) }
   for (const [name, value] of Object.entries(patch ?? {})) {
@@ -184,7 +198,42 @@ export function applyPatch(
   if (!result.ok) {
     return result
   }
-  return { ok: true, task: { ...task, ...result.value, updatedAt: now } }
+  const next: Task = { ...task, ...result.value, updatedAt: now }
+  if (next.status !== task.status) {
+    next.activity = [
+      ...task.activity,
+      { at: now, by: actor, action: 'status', from: task.status, to: next.status, note: '' }
+    ]
+  }
+  return { ok: true, task: next }
+}
+
+/** 指派成功后的任务：记 assignee、追加历史与一条 assign 操作记录；仅「待处理」自动转「进行中」（写进该记录的 note）。 */
+export function applyAssign(
+  task: Task,
+  bot: string,
+  now: string,
+  actor: string = OWNER_NAME
+): Task {
+  const started = task.status === 'todo'
+  return {
+    ...task,
+    status: started ? 'doing' : task.status,
+    assignee: bot,
+    assignHistory: [...task.assignHistory, { bot, at: now }],
+    activity: [
+      ...task.activity,
+      {
+        at: now,
+        by: actor,
+        action: 'assign',
+        from: task.assignee,
+        to: bot,
+        note: started ? '状态由「待处理」自动转为「进行中」' : ''
+      }
+    ],
+    updatedAt: now
+  }
 }
 
 /** 逾期天数：截止日 < 今天且未关闭才有值（>=1），否则 0。 */
@@ -214,6 +263,14 @@ export function matchesFilter(task: Task, filter: TaskFilter): boolean {
     return false
   }
   if (filter.priority !== 'all' && task.priority !== filter.priority) {
+    return false
+  }
+  const assignee = filter.assignee ?? 'all'
+  if (assignee === 'unassigned') {
+    if (task.assignee !== null) {
+      return false
+    }
+  } else if (assignee !== 'all' && task.assignee !== assignee.slice('bot:'.length)) {
     return false
   }
   const keyword = filter.keyword.trim().toLowerCase()

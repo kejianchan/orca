@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { createTask, validateInput } from '../domain/task-rules'
+import { LOCK_SUFFIX } from './file-lock'
 import {
   DATA_DIR_ENV,
   StoreError,
@@ -38,7 +39,7 @@ function add(data: TaskFile, title: string): { data: TaskFile; result: string } 
 
 test('文件不存在时返回空数据，且不创建文件', async () => {
   const data = await store.read()
-  assert.deepEqual(data, { schemaVersion: 1, nextSeq: 1, tasks: [] })
+  assert.deepEqual(data, { schemaVersion: 2, nextSeq: 1, tasks: [] })
   await assert.rejects(readFile(store.filePath, 'utf8'))
 })
 
@@ -49,7 +50,7 @@ test('写入后可读回，缩进 JSON，目录自动创建，无遗留 .tmp', a
   assert.equal(data.tasks.length, 2)
   assert.equal(data.nextSeq, 3)
   const raw = JSON.parse(await readFile(store.filePath, 'utf8'))
-  assert.equal(raw.schemaVersion, 1)
+  assert.equal(raw.schemaVersion, 2)
   assert.equal(raw.tasks[1].key, 'T-2')
   const files = await readdir(store.dataDir)
   assert.ok(!files.includes('tasks.json.tmp'))
@@ -166,4 +167,98 @@ test('数据目录：各平台默认路径与环境变量覆盖', () => {
     resolveDataDir({ env: { [DATA_DIR_ENV]: '/tmp/x' }, platform: 'darwin', home: '/h' }),
     '/tmp/x'
   )
+})
+
+const V1_TASK = {
+  id: 'a',
+  key: 'T-1',
+  title: '旧任务',
+  source: '张三',
+  description: 'd',
+  priority: 'high',
+  status: 'doing',
+  planDate: null,
+  dueDate: '2026-12-30',
+  labels: ['x'],
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-02T00:00:00.000Z'
+}
+
+test('v1 数据迁移：补 assignee / assignHistory / activity 默认值，旧字段不丢，写回后是 v2', async () => {
+  await mkdir(store.dataDir, { recursive: true })
+  await writeFile(
+    store.filePath,
+    JSON.stringify({
+      schemaVersion: 1,
+      nextSeq: 2,
+      tasks: [V1_TASK, { ...V1_TASK, id: 'b', key: 'T-2' }]
+    }),
+    'utf8'
+  )
+  const data = await store.read()
+  assert.equal(data.schemaVersion, 2)
+  for (const t of data.tasks) {
+    assert.equal(t.assignee, null)
+    assert.deepEqual(t.assignHistory, [])
+    assert.deepEqual(t.activity, [])
+  }
+  assert.equal(data.tasks[0].title, '旧任务')
+  assert.deepEqual(data.tasks[0].labels, ['x'])
+  assert.equal(data.tasks[0].dueDate, '2026-12-30')
+  await store.transact((d) => ({ data: d, result: null }))
+  const onDisk = JSON.parse(await readFile(store.filePath, 'utf8'))
+  assert.equal(onDisk.schemaVersion, 2)
+  assert.equal(onDisk.tasks[1].assignee, null)
+})
+
+test('v2 数据里 assignee 等字段类型不对按损坏处理', async () => {
+  await mkdir(store.dataDir, { recursive: true })
+  await writeFile(
+    store.filePath,
+    JSON.stringify({
+      schemaVersion: 2,
+      nextSeq: 2,
+      tasks: [{ ...V1_TASK, assignee: 5, assignHistory: [], activity: [] }]
+    }),
+    'utf8'
+  )
+  await assert.rejects(
+    store.read(),
+    (e: unknown) => e instanceof StoreError && e.code === 'corrupt'
+  )
+})
+
+test('残留的过期锁（持锁进程已不存在）会被接管', async () => {
+  await mkdir(store.dataDir, { recursive: true })
+  const lock = `${store.filePath}${LOCK_SUFFIX}`
+  await writeFile(lock, JSON.stringify({ pid: 99999999, token: 'dead', at: Date.now() }), 'utf8')
+  assert.equal(await store.transact((d) => add(d, 'A')), 'T-1')
+  assert.ok(!(await readdir(store.dataDir)).includes('tasks.json.lock'))
+})
+
+test('残留的过期锁（锁龄超限、内容不完整）会被接管', async () => {
+  await mkdir(store.dataDir, { recursive: true })
+  const lock = `${store.filePath}${LOCK_SUFFIX}`
+  const old = createTaskFileStore({ dataDir: store.dataDir, lock: { staleMs: 50 } })
+  await writeFile(lock, JSON.stringify({ pid: 1, token: 'old', at: Date.now() - 60_000 }), 'utf8')
+  assert.equal(await old.transact((d) => add(d, 'A')), 'T-1')
+  await writeFile(lock, '{', 'utf8')
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(await old.transact((d) => add(d, 'B')), 'T-2')
+})
+
+test('锁被活着的进程持有：等待超时报错，不写盘', async () => {
+  await mkdir(store.dataDir, { recursive: true })
+  const lock = `${store.filePath}${LOCK_SUFFIX}`
+  await writeFile(lock, JSON.stringify({ pid: 1, token: 'live', at: Date.now() }), 'utf8')
+  const impatient = createTaskFileStore({
+    dataDir: store.dataDir,
+    lock: { waitMs: 150, isAlive: () => true }
+  })
+  await assert.rejects(
+    impatient.transact((d) => add(d, 'A')),
+    (e: unknown) => e instanceof StoreError && e.code === 'io' && e.message.includes('占用')
+  )
+  await assert.rejects(readFile(store.filePath, 'utf8'))
+  assert.ok((await readdir(store.dataDir)).includes('tasks.json.lock'))
 })

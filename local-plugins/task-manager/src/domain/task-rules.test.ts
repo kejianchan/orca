@@ -1,7 +1,10 @@
 import { assert, test } from 'orca/testing'
 import type { Task } from './task-model'
 import {
+  applyAssign,
   applyPatch,
+  assigneeFilterOf,
+  type AssigneeFilter,
   countDue,
   createTask,
   dueState,
@@ -25,6 +28,9 @@ function task(over: Partial<Task> = {}): Task {
     planDate: null,
     dueDate: null,
     labels: [],
+    assignee: null,
+    assignHistory: [],
+    activity: [],
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     ...over
@@ -188,4 +194,64 @@ test('排序：截止日期升序、空日期最后；优先级；最近更新',
 
 test('formatLocalDate 补零', () => {
   assert.equal(formatLocalDate(new Date(2026, 0, 5)), '2026-01-05')
+})
+
+test('筛选：按指派（全部 / 未指派 / 某个 Bot），默认全部', () => {
+  const tasks = [
+    task({ key: 'T-1', assignee: null }),
+    task({ key: 'T-2', assignee: 'Chen' }),
+    task({ key: 'T-3', assignee: 'Starting Bot' })
+  ]
+  const base = { status: 'all', priority: 'all', keyword: '' } as const
+  const keys = (assignee?: AssigneeFilter): string[] =>
+    filterTasks(tasks, { ...base, assignee }).map((t) => t.key)
+  assert.deepEqual(keys(undefined), ['T-1', 'T-2', 'T-3'])
+  assert.deepEqual(keys('all'), ['T-1', 'T-2', 'T-3'])
+  assert.deepEqual(keys('unassigned'), ['T-1'])
+  assert.deepEqual(keys(assigneeFilterOf('Chen')), ['T-2'])
+  assert.deepEqual(keys(assigneeFilterOf('Starting Bot')), ['T-3'])
+  assert.deepEqual(keys(assigneeFilterOf('不存在')), [])
+})
+
+test('applyPatch：状态变化记一条操作记录（默认操作人「主人」），其他修改不记', () => {
+  const t = task({ status: 'todo' })
+  const moved = applyPatch(t, { status: 'doing' }, '2026-12-22T01:00:00.000Z')
+  assert.ok(moved.ok)
+  if (moved.ok) {
+    assert.deepEqual(moved.task.activity, [
+      {
+        at: '2026-12-22T01:00:00.000Z',
+        by: '主人',
+        action: 'status',
+        from: 'todo',
+        to: 'doing',
+        note: ''
+      }
+    ])
+  }
+  const same = applyPatch(t, { title: '改名' }, '2026-12-22T01:00:00.000Z')
+  assert.ok(same.ok)
+  if (same.ok) {
+    assert.deepEqual(same.task.activity, [])
+  }
+})
+
+test('applyAssign：待处理转进行中，其他状态不动；历史与操作记录追加', () => {
+  const now = '2026-12-22T02:00:00.000Z'
+  const a = applyAssign(task({ status: 'todo' }), 'A', now)
+  assert.equal(a.status, 'doing')
+  assert.equal(a.assignee, 'A')
+  assert.deepEqual(a.assignHistory, [{ bot: 'A', at: now }])
+  assert.equal(a.activity.length, 1)
+  assert.equal(a.activity[0].action, 'assign')
+  assert.equal(a.activity[0].from, null)
+  assert.equal(a.activity[0].to, 'A')
+  assert.equal(a.updatedAt, now)
+  const r = applyAssign(task({ status: 'review' }), 'A', now)
+  assert.equal(r.status, 'review')
+  const again = applyAssign(a, 'B', '2026-12-22T03:00:00.000Z')
+  assert.equal(again.assignee, 'B')
+  assert.equal(again.assignHistory.length, 2)
+  assert.equal(again.activity[1].from, 'A')
+  assert.equal(again.status, 'doing')
 })

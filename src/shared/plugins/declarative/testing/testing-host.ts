@@ -71,6 +71,12 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'terminal.close': { closed: true },
   'automation.list': { automations: [], truncated: false },
   'agent.listSessions': { sessions: [], truncated: false },
+  // A bot took the handoff in a new chat; tests that need a refusal set `results['bots.handoff']`.
+  'bots.handoff': {
+    sent: true,
+    chatId: '00000000-0000-4000-8000-000000000001',
+    messageId: 'msg_test'
+  },
   // Orca's default size: the editor follows a 14 px terminal font, unzoomed (the family is platform-specific).
   'editor.readTypography': resolvePluginEditorTypography({ terminalFontSize: 14 }, 0)
 }

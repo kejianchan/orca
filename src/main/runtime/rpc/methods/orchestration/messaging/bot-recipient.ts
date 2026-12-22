@@ -172,6 +172,8 @@ export type ActingMail = {
    *  `cardless` when that computer left no card for it in the asking chat. */
   pairedSender?: PairedSender & { cardless?: true }
   pairedDevice?: boolean
+  /** Set by a plugin host's `bots.handoff` only: the plugin's display name; `from` is `plugin:<key>`. */
+  pluginName?: string
   params?: { type?: string }
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]

@@ -24,6 +24,8 @@ export type TaskSourceItem = {
   /** Jira 风格的优先级名称。 */
   priorityName: 'High' | 'Medium' | 'Low'
   reporter: { displayName: string } | null
+  /** 负责人：指派的 Bot（Linear `assignee { displayName }` / Jira 同名字段）。 */
+  assignee: { displayName: string } | null
   dueDate: string | null
   labels: string[]
   createdAt: string
@@ -54,6 +56,7 @@ export function toTaskSourceItem(task: Task): TaskSourceItem {
     priority: LINEAR_PRIORITY[task.priority],
     priorityName: JIRA_PRIORITY[task.priority],
     reporter: task.source ? { displayName: task.source } : null,
+    assignee: task.assignee ? { displayName: task.assignee } : null,
     dueDate: task.dueDate,
     labels: [...task.labels],
     createdAt: task.createdAt,

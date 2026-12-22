@@ -18,6 +18,9 @@ function task(over: Partial<Task> & Pick<Task, 'key' | 'title'>): Task {
     planDate: null,
     dueDate: null,
     labels: [],
+    assignee: null,
+    assignHistory: [],
+    activity: [],
     createdAt: new Date(now - 3 * DAY).toISOString(),
     updatedAt: new Date(now - DAY).toISOString(),
     ...over
@@ -69,7 +72,59 @@ const sample: Task[] = [
   })
 ]
 
-const withTasks = (tasks: Task[]) => ({ requests: { 'tasks.list': () => ({ tasks }) } })
+const bots = [
+  { name: 'Chen', agent: 'claude', specialty: '前端', paused: false },
+  { name: 'Starting Bot', agent: 'claude', specialty: '', paused: false },
+  { name: 'Dora', agent: 'codex', specialty: '', paused: true }
+]
+const iso = (offset: number): string => new Date(now + offset * DAY).toISOString()
+
+const assigned: Task[] = [
+  task({
+    key: 'T-1',
+    title: '订单导出支持 Excel',
+    source: '张三',
+    priority: 'high',
+    status: 'review',
+    dueDate: day(2),
+    assignee: 'Chen',
+    assignHistory: [
+      { bot: 'Dora', at: iso(-2.5) },
+      { bot: 'Chen', at: iso(-2) }
+    ],
+    activity: [
+      {
+        at: iso(-2.5),
+        by: '主人',
+        action: 'assign',
+        from: null,
+        to: 'Dora',
+        note: '状态由「待处理」自动转为「进行中」'
+      },
+      { at: iso(-2), by: '主人', action: 'assign', from: 'Dora', to: 'Chen', note: '' },
+      {
+        at: iso(-1),
+        by: 'Chen',
+        action: 'status',
+        from: 'todo',
+        to: 'review',
+        note: '导出已完成，请验收'
+      }
+    ]
+  }),
+  task({ key: 'T-2', title: '报表增加合计行', source: '李四', dueDate: day(1) }),
+  task({
+    key: 'T-3',
+    title: '登录页文案调整',
+    status: 'doing',
+    assignee: 'Dora',
+    assignHistory: [{ bot: 'Dora', at: iso(-1) }]
+  })
+]
+
+const withTasks = (tasks: Task[]) => ({
+  requests: { 'tasks.list': () => ({ tasks }), 'tasks.bots': () => ({ bots }) }
+})
 
 const blank = {
   id: null,
@@ -128,7 +183,52 @@ export default defineCheck({
   },
   删除确认态: {
     ...withTasks(sample),
-    persisted: { plugin: { deleteArm: { id: 'id-T-2', at: Date.now() } } }
+    persisted: {
+      plugin: { deleteArm: { id: 'id-T-2', at: Date.now() }, expanded: { 'id-T-2': true } }
+    }
+  },
+  已指派任务: withTasks(assigned),
+  Bot列表获取失败: {
+    requests: {
+      'tasks.list': () => ({ tasks: assigned }),
+      'tasks.bots': () => {
+        throw Object.assign(new Error('读取 Bot 列表失败，请确认 Orca 正在运行'), {
+          code: 'orca_unavailable'
+        })
+      }
+    }
+  },
+  旧版Orca: {
+    requests: {
+      'tasks.list': () => ({ tasks: assigned }),
+      'tasks.bots': () => {
+        throw Object.assign(new Error('当前 Orca 版本不支持指派，请更新 Orca'), {
+          code: 'orca_outdated'
+        })
+      }
+    }
+  },
+  Bot列表为空: {
+    requests: { 'tasks.list': () => ({ tasks: assigned }), 'tasks.bots': () => ({ bots: [] }) }
+  },
+  展开详情: {
+    ...withTasks(assigned),
+    persisted: { plugin: { 'filter.status': 'all', expanded: { 'id-T-1': true } } }
+  },
+  长名字Bot已指派: withTasks([
+    task({
+      key: 'T-1',
+      title: '订单导出支持 Excel、CSV，大于一万行时改走异步任务并邮件通知',
+      priority: 'high',
+      status: 'doing',
+      dueDate: day(-2),
+      assignee: 'Starting Bot',
+      assignHistory: [{ bot: 'Starting Bot', at: iso(-1) }]
+    })
+  ]),
+  指派给筛选: {
+    ...withTasks(assigned),
+    persisted: { plugin: { 'filter.status': 'all', 'filter.assignee': 'bot:Dora' } }
   },
   读取失败: {
     requests: {

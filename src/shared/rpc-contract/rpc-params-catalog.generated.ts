@@ -306,6 +306,7 @@ import {
   BotSessionStart,
   BotTakeOverParams
 } from './bots-params'
+import { BotPluginHandoff } from './bots-plugin-handoff-params'
 import {
   BotSharePartView,
   BotSharePrepare,
@@ -1628,6 +1629,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.offer.reservation': BotOfferKey,
   'bots.offer.reserve': BotRemoteOfferReserve,
   'bots.offer.settle': BotRemoteOfferReceipt,
+  'bots.pluginHandoff': BotPluginHandoff,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,

@@ -96,6 +96,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'bots:handoff':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.botsHandoff',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['bots:handoff']
+      )
     default:
       return fallback
   }
