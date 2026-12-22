@@ -1,0 +1,280 @@
+// 业务规则：校验、新建 / 更新、逾期、筛选、排序。纯函数，不依赖 Node / Orca。
+import {
+  LIMITS,
+  PRIORITY_LABELS,
+  isClosed,
+  isTaskPriority,
+  isTaskStatus,
+  type Task,
+  type TaskInput,
+  type TaskPriority,
+  type TaskStatus
+} from './task-model'
+
+export type ValidationResult = { ok: true; value: NormalizedInput } | { ok: false; message: string }
+
+export type NormalizedInput = {
+  title: string
+  source: string
+  description: string
+  priority: TaskPriority
+  status: TaskStatus
+  planDate: string | null
+  dueDate: string | null
+}
+
+export type StatusFilter = 'all' | 'open' | TaskStatus
+export type PriorityFilter = 'all' | TaskPriority
+export type SortKey = 'due' | 'priority' | 'updated'
+
+export type TaskFilter = {
+  status: StatusFilter
+  priority: PriorityFilter
+  keyword: string
+}
+
+export type DueState = 'overdue' | 'today' | null
+
+/** 本机日期 YYYY-MM-DD。 */
+export function formatLocalDate(date: Date): string {
+  const y = String(date.getFullYear()).padStart(4, '0')
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/** 是否为真实存在的 YYYY-MM-DD（2026-13-40 不合法）。 */
+export function isValidDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) {
+    return false
+  }
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const date = new Date(Date.UTC(y, m - 1, d))
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
+}
+
+function dayNumber(value: string): number {
+  const [y, m, d] = value.split('-').map(Number)
+  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000)
+}
+
+function normalizeDate(raw: unknown, label: string): { value: string | null } | { error: string } {
+  if (raw === undefined || raw === null) {
+    return { value: null }
+  }
+  if (typeof raw !== 'string') {
+    return { error: `${label}格式不对，请填 YYYY-MM-DD` }
+  }
+  const text = raw.trim()
+  if (text === '') {
+    return { value: null }
+  }
+  if (!isValidDate(text)) {
+    return { error: `${label}格式不对，请填 YYYY-MM-DD（如 2026-12-25）` }
+  }
+  return { value: text }
+}
+
+function text(raw: unknown): string {
+  return typeof raw === 'string' ? raw : ''
+}
+
+/** 校验并规整输入；失败返回中文提示，不抛错。 */
+export function validateInput(input: Partial<TaskInput> | null | undefined): ValidationResult {
+  const data = input ?? {}
+  const title = text(data.title).trim()
+  if (title === '') {
+    return { ok: false, message: '请填写标题' }
+  }
+  if (title.length > LIMITS.title) {
+    return { ok: false, message: `标题不能超过 ${LIMITS.title} 字` }
+  }
+  const source = text(data.source).trim()
+  if (source.length > LIMITS.source) {
+    return { ok: false, message: `来源不能超过 ${LIMITS.source} 字` }
+  }
+  const description = text(data.description)
+  if (description.length > LIMITS.description) {
+    return { ok: false, message: `描述不能超过 ${LIMITS.description} 字` }
+  }
+  const priority = data.priority ?? 'medium'
+  if (!isTaskPriority(priority)) {
+    return { ok: false, message: '优先级只能是 高 / 中 / 低' }
+  }
+  const status = data.status ?? 'todo'
+  if (!isTaskStatus(status)) {
+    return { ok: false, message: '状态不正确' }
+  }
+  const plan = normalizeDate(data.planDate, '计划日期')
+  if ('error' in plan) {
+    return { ok: false, message: plan.error }
+  }
+  const due = normalizeDate(data.dueDate, '截止日期')
+  if ('error' in due) {
+    return { ok: false, message: due.error }
+  }
+  if (plan.value && due.value && plan.value > due.value) {
+    return { ok: false, message: '计划日期不能晚于截止日期' }
+  }
+  return {
+    ok: true,
+    value: {
+      title,
+      source,
+      description,
+      priority,
+      status,
+      planDate: plan.value,
+      dueDate: due.value
+    }
+  }
+}
+
+export function taskKey(seq: number): string {
+  return `T-${seq}`
+}
+
+/** 从 key 取序号；非法返回 0。 */
+export function keySeq(key: string): number {
+  const match = /^T-(\d+)$/.exec(key)
+  return match ? Number(match[1]) : 0
+}
+
+export function createTask(
+  value: NormalizedInput,
+  context: { id: string; seq: number; now: string }
+): Task {
+  return {
+    id: context.id,
+    key: taskKey(context.seq),
+    ...value,
+    labels: [],
+    createdAt: context.now,
+    updatedAt: context.now
+  }
+}
+
+export function toInput(task: Task): TaskInput {
+  return {
+    title: task.title,
+    source: task.source,
+    description: task.description,
+    priority: task.priority,
+    status: task.status,
+    planDate: task.planDate,
+    dueDate: task.dueDate
+  }
+}
+
+/** 合并补丁并校验；createdAt、key、id 不变，updatedAt 刷新。 */
+export function applyPatch(
+  task: Task,
+  patch: Partial<TaskInput>,
+  now: string
+): { ok: true; task: Task } | { ok: false; message: string } {
+  const merged: Partial<TaskInput> = { ...toInput(task) }
+  for (const [name, value] of Object.entries(patch ?? {})) {
+    if (value !== undefined) {
+      ;(merged as Record<string, unknown>)[name] = value
+    }
+  }
+  const result = validateInput(merged)
+  if (!result.ok) {
+    return result
+  }
+  return { ok: true, task: { ...task, ...result.value, updatedAt: now } }
+}
+
+/** 逾期天数：截止日 < 今天且未关闭才有值（>=1），否则 0。 */
+export function overdueDays(task: Task, today: string): number {
+  if (!task.dueDate || isClosed(task.status) || task.dueDate >= today) {
+    return 0
+  }
+  return dayNumber(today) - dayNumber(task.dueDate)
+}
+
+export function dueState(task: Task, today: string): DueState {
+  if (!task.dueDate || isClosed(task.status)) {
+    return null
+  }
+  if (task.dueDate < today) {
+    return 'overdue'
+  }
+  return task.dueDate === today ? 'today' : null
+}
+
+export function matchesFilter(task: Task, filter: TaskFilter): boolean {
+  if (filter.status === 'open') {
+    if (isClosed(task.status)) {
+      return false
+    }
+  } else if (filter.status !== 'all' && task.status !== filter.status) {
+    return false
+  }
+  if (filter.priority !== 'all' && task.priority !== filter.priority) {
+    return false
+  }
+  const keyword = filter.keyword.trim().toLowerCase()
+  if (keyword !== '') {
+    return task.title.toLowerCase().includes(keyword) || task.source.toLowerCase().includes(keyword)
+  }
+  return true
+}
+
+export function filterTasks(tasks: readonly Task[], filter: TaskFilter): Task[] {
+  return tasks.filter((task) => matchesFilter(task, filter))
+}
+
+const PRIORITY_RANK: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2 }
+
+function compareDue(a: Task, b: Task): number {
+  if (a.dueDate === b.dueDate) {
+    return 0
+  }
+  if (a.dueDate === null) {
+    return 1
+  }
+  if (b.dueDate === null) {
+    return -1
+  }
+  return a.dueDate < b.dueDate ? -1 : 1
+}
+
+/** 返回新数组；同序时按编号升序，结果稳定。 */
+export function sortTasks(tasks: readonly Task[], sort: SortKey): Task[] {
+  const copy = [...tasks]
+  copy.sort((a, b) => {
+    let result = 0
+    if (sort === 'due') {
+      result = compareDue(a, b) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+    } else if (sort === 'priority') {
+      result = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || compareDue(a, b)
+    } else {
+      result = a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1
+    }
+    return result || keySeq(a.key) - keySeq(b.key)
+  })
+  return copy
+}
+
+export function countDue(
+  tasks: readonly Task[],
+  today: string
+): { overdue: number; today: number } {
+  let overdue = 0
+  let dueToday = 0
+  for (const task of tasks) {
+    const state = dueState(task, today)
+    if (state === 'overdue') {
+      overdue += 1
+    } else if (state === 'today') {
+      dueToday += 1
+    }
+  }
+  return { overdue, today: dueToday }
+}
+
+export function priorityLabel(priority: TaskPriority): string {
+  return PRIORITY_LABELS[priority]
+}
