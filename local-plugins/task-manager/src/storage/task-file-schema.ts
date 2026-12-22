@@ -1,0 +1,55 @@
+// 子任务与验收登记字段的校验：缺省合法，类型不对按文件损坏处理。bin/task.mjs 有同样的实现。
+import { isSubStage, isTaskStatus } from '../domain/task-model'
+import { isRecord } from '../type-guards'
+
+type Fields = Record<string, unknown>
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+const allStrings = (record: Fields, names: readonly string[]): boolean =>
+  names.every((name) => isString(record[name]))
+
+export function isListOf(value: unknown, check: (item: Fields) => boolean): boolean {
+  return Array.isArray(value) && value.every((item) => isRecord(item) && check(item))
+}
+
+function isAcceptance(value: unknown): boolean {
+  return (
+    value === null ||
+    (isRecord(value) &&
+      allStrings(value, ['ref', 'by', 'at']) &&
+      Array.isArray(value.products) &&
+      value.products.every(isString))
+  )
+}
+
+function isSubActivity(r: Fields): boolean {
+  return (
+    allStrings(r, ['at', 'by', 'to', 'note']) &&
+    ['create', 'assign', 'status', 'progress'].some((action) => action === r.action) &&
+    (r.from === null || isString(r.from))
+  )
+}
+
+function isSubTask(s: Fields): boolean {
+  return (
+    allStrings(s, ['id', 'key', 'title', 'description', 'createdAt', 'updatedAt']) &&
+    isTaskStatus(s.status) &&
+    (s.stage === null || isSubStage(s.stage)) &&
+    (s.assignee === null || isString(s.assignee)) &&
+    isListOf(s.assignHistory, (r) => allStrings(r, ['bot', 'at', 'chatId'])) &&
+    (s.progress === null ||
+      (isRecord(s.progress) && allStrings(s.progress, ['note', 'by', 'at']))) &&
+    Array.isArray(s.dispatches) &&
+    s.dispatches.every(isString) &&
+    isAcceptance(s.acceptance) &&
+    isListOf(s.activity, isSubActivity)
+  )
+}
+
+export function hasValidSubtaskFields(task: Fields): boolean {
+  return (
+    (task.nextSubSeq === undefined || typeof task.nextSubSeq === 'number') &&
+    (task.subtasks === undefined || isListOf(task.subtasks, isSubTask)) &&
+    (task.acceptance === undefined || isAcceptance(task.acceptance))
+  )
+}

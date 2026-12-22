@@ -14,6 +14,7 @@ import {
 import { keySeq } from '../domain/task-rules'
 import { isRecord } from '../type-guards'
 import { LOCK_SUFFIX, withLock, type LockOptions } from './file-lock'
+import { hasValidSubtaskFields, isListOf } from './task-file-schema'
 
 export const DATA_FILE = 'tasks.json'
 export const DATA_DIR_ENV = 'ORCA_TASK_MANAGER_DATA_DIR'
@@ -61,12 +62,12 @@ function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
-function isListOf(value: unknown, check: (item: Record<string, unknown>) => boolean): boolean {
-  return Array.isArray(value) && value.every((item) => isRecord(item) && check(item))
-}
-
 function isAssignRecord(r: Record<string, unknown>): boolean {
-  return typeof r.bot === 'string' && typeof r.at === 'string'
+  return (
+    typeof r.bot === 'string' &&
+    typeof r.at === 'string' &&
+    (r.chatId === undefined || typeof r.chatId === 'string')
+  )
 }
 
 function isActivityEntry(r: Record<string, unknown>): boolean {
@@ -101,7 +102,8 @@ function isTask(value: unknown): value is Task {
     isListOf(t.assignHistory, isAssignRecord) &&
     isListOf(t.activity, isActivityEntry) &&
     typeof t.createdAt === 'string' &&
-    typeof t.updatedAt === 'string'
+    typeof t.updatedAt === 'string' &&
+    hasValidSubtaskFields(t)
   )
 }
 
@@ -175,7 +177,8 @@ export function createTaskFileStore(options: {
   const dataDir = options.dataDir
   let lastWrittenText: string | null = null
   const filePath = join(dataDir, DATA_FILE)
-  const tmpPath = `${filePath}.tmp`
+  // 临时文件名带进程号：0.3.0 旧脚本固定写 tasks.json.tmp，撞名会写坏文件。
+  const tmpPath = `${filePath}.${process.pid}.tmp`
   const bakPath = `${filePath}.bak`
   const lockPath = `${filePath}${LOCK_SUFFIX}`
   let queue: Promise<unknown> = Promise.resolve()

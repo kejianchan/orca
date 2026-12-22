@@ -24,19 +24,66 @@ import { cancelForm, patchDraft, saveDraft, type Draft } from './panel-state'
 const STATUS_OPTIONS = TASK_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))
 const PRIORITY_OPTIONS = TASK_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))
 
+function FormActions({ draft }: { draft: Draft }) {
+  return (
+    <>
+      {draft.error ? (
+        <Callout tone="danger" icon="error">
+          <Text size="xs">{draft.error}</Text>
+        </Callout>
+      ) : null}
+      <Row gap="xs">
+        <Button onPress={() => void saveDraft()}>保存</Button>
+        <Button variant="outline" onPress={cancelForm}>
+          取消
+        </Button>
+      </Row>
+    </>
+  )
+}
+
+function TitleInput({ draft }: { draft: Draft }) {
+  return (
+    <Input
+      label="标题（必填）"
+      placeholder="一句话说明要做什么"
+      maxLength={200}
+      value={draft.title}
+      invalid={draft.error === '请填写标题'}
+      onChange={(value) => patchDraft({ title: value })}
+    />
+  )
+}
+
+function DescriptionInput({ draft }: { draft: Draft }) {
+  return (
+    <Textarea
+      label="描述"
+      placeholder="详细说明（支持 Markdown）"
+      rows={4}
+      maxLength={5000}
+      value={draft.description}
+      onChange={(value) => patchDraft({ description: value })}
+    />
+  )
+}
+
 export function FormView({ draft }: { draft: Draft }) {
+  if (draft.sub) {
+    return (
+      <Stack gap="sm">
+        <Heading level={2}>{draft.sub.subId === null ? '添加子任务' : '编辑子任务'}</Heading>
+        <TitleInput draft={draft} />
+        <DescriptionInput draft={draft} />
+        <FormActions draft={draft} />
+      </Stack>
+    )
+  }
   const editing = draft.id !== null
   return (
     <Stack gap="sm">
       <Heading level={2}>{editing ? '编辑任务' : '新建任务'}</Heading>
-      <Input
-        label="标题（必填）"
-        placeholder="一句话说明要做什么"
-        maxLength={200}
-        value={draft.title}
-        invalid={draft.error === '请填写标题'}
-        onChange={(value) => patchDraft({ title: value })}
-      />
+      <TitleInput draft={draft} />
       <Input
         label="来源"
         placeholder="谁提的 / 从哪来"
@@ -75,25 +122,8 @@ export function FormView({ draft }: { draft: Draft }) {
         invalid={draft.error.startsWith('截止日期')}
         onChange={(value) => patchDraft({ dueDate: value })}
       />
-      <Textarea
-        label="描述"
-        placeholder="详细说明（支持 Markdown）"
-        rows={4}
-        maxLength={5000}
-        value={draft.description}
-        onChange={(value) => patchDraft({ description: value })}
-      />
-      {draft.error ? (
-        <Callout tone="danger" icon="error">
-          <Text size="xs">{draft.error}</Text>
-        </Callout>
-      ) : null}
-      <Row gap="xs">
-        <Button onPress={() => void saveDraft()}>保存</Button>
-        <Button variant="outline" onPress={cancelForm}>
-          取消
-        </Button>
-      </Row>
+      <DescriptionInput draft={draft} />
+      <FormActions draft={draft} />
     </Stack>
   )
 }

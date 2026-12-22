@@ -1,4 +1,4 @@
-# Orca「任务管理」插件 SPEC（第一期 + 第二期：指派给 Bot 与状态回写）
+# Orca「任务管理」插件 SPEC（指派给 Bot、状态回写、子任务与开发进度）
 
 > 本文件由 `.plan/spec.md` 复制并按实际实现校正；与原 spec 的差异集中列在文末「实现与原 spec 的差异」。
 
@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.3.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.4.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -24,7 +24,7 @@
 - 文件：`~/Library/Application Support/orca/task-manager/tasks.json`（Orca 用户数据目录下、插件目录之外的独立子目录）。
   - 不放在 Orca 托管的 `plugins-data/local.task-manager/storage.json`：已核实卸载插件时 Orca 会删除该目录（`src/main/plugins/installation/plugin-removal.ts:51`），且单值上限 256 KiB。
   - 升级 Orca、同步上游、重装/卸载插件都不动这个文件。
-- 写入：先写 `tasks.json.tmp` 再原子 rename；每次写前把旧文件复制为 `tasks.json.bak`（保留 1 份）。读到损坏 JSON 时不覆盖，面板显示错误并提示从 .bak 恢复。
+- 写入：先写带进程号的临时文件再原子 rename；每次写前把旧文件复制为 `tasks.json.bak`（保留 1 份）。读到损坏 JSON 时不覆盖，面板显示错误并提示从 .bak 恢复。
 - 格式：
 
 ```json
@@ -226,3 +226,47 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 ### 筛选
 
 - `filterTasks` 的 `TaskFilter.assignee?`：`'all'`（默认）/ `'unassigned'` / `assigneeFilterOf(bot)`（即 `bot:<名字>`）。
+
+## 子任务与开发进度（0.4.0）
+
+### 数据
+
+- `schemaVersion` 仍为 2。任务新增可缺字段 `nextSubSeq`、`subtasks`、`acceptance`；`assignHistory[]` 新增 `chatId`。类型见 `src/domain/task-model.ts`。类型不对按文件损坏处理；登记内容类型对但格式不合格只拒绝验收。
+- 子任务操作记录的动作为 `create` / `assign` / `status` / `progress`，父任务仍只有 `assign` / `status`（旧版可读）。面板改阶段记一条 `progress`。
+
+### 请求
+
+`subtasks.create` / `update` / `delete` / `assign` / `link`、`tasks.progress`、`acceptance.run`，入参出参见 `src/protocol.ts`。
+
+### 规则
+
+- 子任务一层，最多 50 个，编号 `T-3.1` 起只增不减；状态可任意改；变为进行中时待处理的父任务开工（说明记「T-3.1 开工」）。
+- 指派成功才记录负责人、历史（含会话编号）与操作记录；父任务负责人不变；同一子任务指派中返回 `busy`，关闭的返回 `closed`。
+- 派发归类（自上而下）：手动关联 → 发起会话是子任务指派会话 → 上一条派发（`followUpDispatchId`）已归到子任务 → 发起会话是父任务指派会话（未归类）→ 不显示。
+- 派发状态：有验收记录或手动完成 `accepted`；完成且等主人且有续派 `handed_on`；`review` / `reply`；`done`；`failed`；`running`；其余 `unknown`。归类与状态里的续派取派发文件，缺时用 `worker-show` 的 `followUpOf` / `handedOnTo`；手动归类（含继承）且还不知道续派的已结束派发最多每分钟复查一次。
+- 验收：引用 `<QA仓库>@<SHA>:cases/<用例>`、产品 `<仓库>=<SHA>`；名称以小写字母或数字开头，用例名不含 `_`。终端命令把 Runner 克隆到临时目录、切到配置的 `sha` 后执行 `accept.mjs run`，取值全部单引号转义。结果只认引用与提交完全一致的，权威优先于 `_local`。
+
+### 文件
+
+`src/domain/subtask-rules.ts`、`dispatch-view.ts`、`acceptance.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`；`src/storage/task-file-schema.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）与 `bin/task-data.mjs`（数据层）。
+
+### 界面
+
+```
+卡片（仅有子任务时多一行进度条）：子任务 1/3 · 1 个待验收 / 子任务已全部完成，可确认任务
+展开区（描述、时间之后，指派历史之前）：
+  子任务（1/3）                [＋ 添加]
+  🟢 T-3.1 标题                      ›     负责人：单独指派的 Bot / 跟随 X / 未指派
+  未归类派发（n）   标题        [归到子任务 ▾]
+  验收  orca@1a2b3c4             [验收]     没登记时只写「Bot 还没登记验收用例」
+子任务详情（替换整个面板）：‹ 返回 T-3 / 刷新 → 标题、描述 → 状态与指派 →
+  [进度] 阶段条（仅进行中）、最近进展、派发、验收、更新于 HH:mm　[记录] 子任务操作记录
+  → 编辑 / 删除（二次确认）
+添加 / 编辑子任务：同一表单，只有标题与描述；草稿未保存时重开面板仍在。
+```
+
+- 面板可见时每 15 秒刷新任务列表，派发进度只读展开的卡片或打开的详情；隐藏时不发请求，重新可见后立即补一次；同一任务的进度读取不重叠。
+- 进度读取失败保留上次结果并提示「暂时取不到最新进度（上次 HH:mm）」；后台返回 `error` 时提示「部分进度暂时取不到」。
+- 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
+- 面板不提供修改阶段、取消手动归类的入口。
+- 界面文件：`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-acceptance.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`。

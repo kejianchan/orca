@@ -10,7 +10,9 @@
 - 筛选（状态默认「未完成」、优先级）、排序（截止日期 / 优先级 / 最近更新）、按标题或来源搜索；筛选与排序选项会被记住。
 - 删除需二次确认：展开卡片后，第一次点「删除」原地变成「确认删除」，3 秒内再点才会删。编辑、删除按钮在展开详情里。
 - 任务可指派给 Orca 里的 Bot：以插件身份（经宿主方法 `bots.handoff`，需要在安装时批准「给 Bot 发消息」权限，Orca 1.4.319 及以上）给它新开一个会话发 handoff，消息里带任务内容和状态回写命令；插件不接收回复，Bot 用回写命令汇报进展；Bot 干活时用命令回写状态，面板自动刷新（见下文）。
-- 与 Orca 的任务页、编排看板、工作区互不影响。
+- 一条任务可拆成最多 50 个子任务（`T-3.1`…，删除后不回收），各自有状态、阶段（方案 / 开发 / 测试 / 审查）和进展，可分别指派给不同的 Bot。
+- 按指派会话自动显示派出的 worker 的状态；代码提交后可从面板打开终端跑验收用例（见下文）。
+- 与 Orca 的任务页互不影响；派发记录只读，不改编排和工作区。
 
 ## 数据文件位置与备份
 
@@ -22,7 +24,7 @@
 | Windows | `%APPDATA%\orca\task-manager\tasks.json`                                |
 | 其他    | `$XDG_CONFIG_HOME/orca/task-manager/tasks.json`（默认 `~/.config/...`） |
 
-- 写入先写 `tasks.json.tmp` 再原子替换；每次写之前会把旧文件复制为 `tasks.json.bak`（只保留最近 1 份）。
+- 写入先写临时文件再原子替换；每次写之前会把旧文件复制为 `tasks.json.bak`（只保留最近 1 份）。
 - 如果文件被改坏（不是合法 JSON），面板会显示错误并拒绝写入，不会覆盖原文件。恢复方法：退出面板，把 `tasks.json.bak` 复制为 `tasks.json`。
 - 备份：直接复制 `tasks.json` 即可；迁移到另一台机器时把它放到对应目录。
 - 环境变量 `ORCA_TASK_MANAGER_DATA_DIR` 可改数据目录（开发 / 测试用）。
@@ -46,6 +48,43 @@ node bin/task.mjs --help
 - 命令与面板共用同一个 `tasks.json`，读-改-写都加文件锁（`tasks.json.lock`）；崩溃残留的锁超过 30 秒或持锁进程已不在会被自动接管。
 - 数据格式升到 `schemaVersion 2`：旧文件首次读写时自动补默认值，不丢数据；更旧版本的插件会拒绝读取新文件。
 
+## 子任务与开发进度
+
+- 子任务变为「进行中」时，待处理的父任务一起开工；子任务全部完成不改父任务状态。父任务或子任务已完成 / 已取消时不能指派，父任务关闭时不能添加子任务。
+- 按 Bot 筛选时，父任务或任一子任务指派给它都算命中；「未指派」要求全都没有指派。
+- 回写命令（状态由指派消息里的约定约束，命令本身不拦截）：
+
+```bash
+node bin/task.mjs add T-3 --title "标题" [--desc "描述"]
+node bin/task.mjs status T-3.1 review --note "已交付"
+node bin/task.mjs progress T-3.1 [--stage plan|dev|test|review] --note "一句话进展"
+node bin/task.mjs show T-3 [--json]
+node bin/task.mjs link T-3.1 --dispatch ctx_… [--remove]
+node bin/task.mjs acceptance T-3.1 --ref chen-qa@<40位SHA>:cases/<用例名> --product orca=<40位SHA>
+node bin/task.mjs acceptance T-3.1 --remove
+```
+
+脚本分两个文件（`task.mjs` 与 `task-data.mjs`），在指派前、面板新增或修改子任务时一起同步到 `<数据目录>/bin/`。
+
+- 派发进度读 Orca 用户数据目录的 `session-relations.json`（只读）和 `orca orchestration worker-show` / `task-list`；没有会话编号的老指派需手动关联。已结束派发的标题与报告路径缓存在 `<数据目录>/dispatch-cache.json`，可随时删除。
+
+## 面板验收
+
+代码提交到任务分支（不推送）→ Bot 用 `acceptance` 登记 → 在面板点「验收」→ 在打开的终端里输入确认码 → 面板显示结果。结果不改任务状态；Windows 暂不支持。
+
+需要先在 `~/.qa/runner.json` 放好配置（插件只读）：
+
+```json
+{
+  "source": "/绝对路径/Runner 所在 git 仓库（或 http(s) 地址）",
+  "sha": "Runner 版本的 40 位提交号",
+  "worktree": "打开终端的 Orca 工作区选择器",
+  "qaRepos": { "chen-qa": { "profile": "orca", "envFile": "~/.qa/chen.env" } }
+}
+```
+
+测试用环境变量：`ORCA_TASK_MANAGER_RELATIONS_FILE`、`ORCA_TASK_MANAGER_QA_DIR`、`ORCA_TASK_MANAGER_EVIDENCE_DIR`。
+
 ## 安装、更新、卸载
 
 插件会运行自己的 Node 代码，安装时 Orca 会列出权限清单，需要你确认后用 `--approve` 批准（每次文件有变化需要重新批准）。
@@ -66,7 +105,7 @@ orca plugin uninstall local.task-manager
 ## 开发
 
 ```bash
-npx tsc -p .                 # 类型检查
+orca plugin types .          # 生成类型，之后在 orca 根目录：node_modules/.bin/bun check -p local-plugins/task-manager/tsconfig.json
 orca plugin validate . --json
 orca plugin test . --json     # domain 规则、存储、worker、面板交互
 orca plugin check . --json    # 渲染 src/panel.check.ts 里的各状态

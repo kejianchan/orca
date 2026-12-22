@@ -1,18 +1,19 @@
 #!/usr/bin/env node
-// 任务状态回写命令：node bin/task.mjs status <T-n> <todo|doing|review|done|cancelled> [--note "..."] [--by "..."]
+// 任务回写命令：status / add / progress / show / acceptance / link（node bin/task.mjs --help）。
 //
-// 无构建步骤、无依赖，用系统 node（>=18）直接运行。与 Orca 插件 worker 读写同一个 tasks.json：
-// 数据目录解析、原子写（tmp + rename）、.bak、损坏保护、schemaVersion 检查、跨进程文件锁都与
-// src/storage/*.ts 保持一致（改那边时必须同步改这里；src/storage/task-cli.test.ts 有互通测试）。
-import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+// 无构建步骤、无依赖，用系统 node（>=18）直接运行；与 Orca 插件 worker 读写同一个 tasks.json。
 import { join } from 'node:path'
+import {
+  CliError,
+  DATA_DIR_ENV,
+  DATA_FILE,
+  STAGES,
+  STATUSES,
+  readData,
+  resolveDataDir,
+  transact
+} from './task-data.mjs'
 
-const SCHEMA_VERSION = 2
-const DATA_FILE = 'tasks.json'
-const DATA_DIR_ENV = 'ORCA_TASK_MANAGER_DATA_DIR'
-const STATUSES = ['todo', 'doing', 'review', 'done', 'cancelled']
-const PRIORITIES = ['high', 'medium', 'low']
 const STATUS_LABELS = {
   todo: '待处理',
   doing: '进行中',
@@ -20,285 +21,78 @@ const STATUS_LABELS = {
   done: '已完成',
   cancelled: '已取消'
 }
+const STAGE_LABELS = { plan: '方案', dev: '开发', test: '测试', review: '审查' }
 const NOTE_MAX = 500
 const ACTOR_MAX = 50
 const DEFAULT_ACTOR = '命令行'
-const LOCK_STALE_MS = 30_000
-const LOCK_WAIT_MS = 10_000
+const TITLE_MAX = 200
+const DESCRIPTION_MAX = 5000
+const MAX_SUBTASKS = 50
+// 标题只能一行（同 task-model.ts 的 singleLine）。
+// oxlint-disable-next-line no-control-regex -- 正是要替换控制字符
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
+const DISPATCH_ID = /^ctx_[A-Za-z0-9_-]{1,100}$/
+// 与 src/domain/acceptance.ts 一致。
+const ACCEPTANCE_REF = /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:cases\/[a-z0-9][a-z0-9-]*$/
+const PRODUCT = /^[a-z0-9][a-z0-9_-]*=[0-9a-f]{40}$/
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message)
-    this.exitCode = exitCode
-  }
-}
-
-const HELP = `任务状态回写命令（Orca「任务管理」插件）
+const HELP = `任务回写命令（Orca「任务管理」插件）
 
 用法：
-  node task.mjs status <编号> <状态> [--note "说明"] [--by "回写人"]
+  node task.mjs status <T-3 或 T-3.1> <状态> [--note "说明"] [--by "回写人"]
+  node task.mjs add <T-3> --title "标题" [--desc "描述"] [--by "回写人"]
+  node task.mjs progress <T-3.1> [--stage plan|dev|test|review] --note "说明" [--by "回写人"]
+  node task.mjs show <T-3> [--json]
+  node task.mjs acceptance <T-3 或 T-3.1> --ref <引用> --product <仓库>=<40位SHA> [--product …] [--by "回写人"]
+  node task.mjs acceptance <T-3 或 T-3.1> --remove
+  node task.mjs link <T-3.1> --dispatch <ctx_…> [--remove]
   node task.mjs --help
 
 参数：
-  <编号>   任务编号，如 T-3
-  <状态>   todo(待处理) | doing(进行中) | review(待验收) | done(已完成) | cancelled(已取消)
-  --note   本次变更的说明（可选，最多 ${NOTE_MAX} 字）
-  --by     回写人（可选，最多 ${ACTOR_MAX} 字）；缺省取环境变量 ORCA_TASK_BY，都没有则记为「${DEFAULT_ACTOR}」
+  <状态>     todo(待处理) | doing(进行中) | review(待验收) | done(已完成) | cancelled(已取消)
+  --note     说明（status 可省略，progress 必填，最多 ${NOTE_MAX} 字）
+  --by       回写人（可选，最多 ${ACTOR_MAX} 字）；缺省取环境变量 ORCA_TASK_BY，都没有则记为「${DEFAULT_ACTOR}」
+  --ref      验收引用：<QA仓库名>@<40位SHA>:cases/<用例名>
+  --product  待验收的提交，可写 1–5 个
 
 示例：
   node task.mjs status T-3 doing --note "开始处理" --by Chen
-  node task.mjs status T-3 review --note "已交付：订单导出支持 Excel"
+  node task.mjs progress T-3.1 --stage test --note "在跑交互测试" --by Chen
 
 数据文件：默认在 Orca 用户数据目录下的 task-manager/tasks.json，可用环境变量 ${DATA_DIR_ENV} 指定目录。
 退出码：0 成功；1 失败（编号不存在 / 数据损坏 / 版本过新 / 被占用等，原因见输出）；2 用法有误。
 `
 
-// ---------- 数据目录（同 resolveDataDir） ----------
-
-function resolveDataDir(env = process.env, platform = process.platform, home = homedir()) {
-  if (env[DATA_DIR_ENV]) {
-    return env[DATA_DIR_ENV]
-  }
-  if (platform === 'darwin') {
-    return join(home, 'Library', 'Application Support', 'orca', 'task-manager')
-  }
-  if (platform === 'win32') {
-    return join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'orca', 'task-manager')
-  }
-  return join(env.XDG_CONFIG_HOME || join(home, '.config'), 'orca', 'task-manager')
-}
-
-// ---------- 文件锁（同 src/storage/file-lock.ts） ----------
-
-const errorCode = (error) => error && error.code
-
-function isProcessAlive(pid) {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return errorCode(error) === 'EPERM'
-  }
-}
-
-async function readLock(path) {
-  let raw
-  try {
-    raw = await readFile(path, 'utf8')
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') {
-      return null
-    }
-    throw error
-  }
-  try {
-    const parsed = JSON.parse(raw)
-    if (
-      typeof parsed.pid === 'number' &&
-      typeof parsed.token === 'string' &&
-      typeof parsed.at === 'number'
-    ) {
-      return { info: parsed, raw }
-    }
-  } catch {
-    // 内容不完整：按文件时间判断。
-  }
-  return { info: null, raw }
-}
-
-async function isStale(path, held) {
-  if (held.info) {
-    return Date.now() - held.info.at > LOCK_STALE_MS || !isProcessAlive(held.info.pid)
-  }
-  try {
-    return Date.now() - (await stat(path)).mtimeMs > LOCK_STALE_MS
-  } catch {
-    return false
-  }
-}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-async function acquireLock(path) {
-  const deadline = Date.now() + LOCK_WAIT_MS
-  const token = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  const body = JSON.stringify({ pid: process.pid, token, at: Date.now() })
-  for (;;) {
-    try {
-      await writeFile(path, body, { encoding: 'utf8', flag: 'wx' })
-      return async () => {
-        const current = await readLock(path).catch(() => null)
-        if (current && current.info && current.info.token === token) {
-          await rm(path, { force: true })
-        }
-      }
-    } catch (error) {
-      if (errorCode(error) !== 'EEXIST') {
-        throw error
-      }
-    }
-    const held = await readLock(path)
-    if (held && (await isStale(path, held))) {
-      const again = await readLock(path)
-      if (again && again.raw === held.raw) {
-        await rm(path, { force: true })
-        continue
-      }
-    }
-    if (Date.now() >= deadline) {
-      throw new CliError(`数据文件正被其他进程占用，等待超时，请稍后重试（锁文件：${path}）`)
-    }
-    await sleep(25 + Math.floor(Math.random() * 25))
-  }
-}
-
-// ---------- 数据文件读写（同 src/storage/task-file-store.ts） ----------
-
-const keySeq = (key) => {
-  const match = /^T-(\d+)$/.exec(key)
-  return match ? Number(match[1]) : 0
-}
-
-const isList = (value, check) =>
-  Array.isArray(value) && value.every((item) => item && typeof item === 'object' && check(item))
-
-function isTask(t) {
-  if (!t || typeof t !== 'object') {
-    return false
-  }
-  const nullableDate = (v) => v === null || typeof v === 'string'
-  return (
-    typeof t.id === 'string' &&
-    typeof t.key === 'string' &&
-    typeof t.title === 'string' &&
-    typeof t.source === 'string' &&
-    typeof t.description === 'string' &&
-    PRIORITIES.includes(t.priority) &&
-    STATUSES.includes(t.status) &&
-    nullableDate(t.planDate) &&
-    nullableDate(t.dueDate) &&
-    Array.isArray(t.labels) &&
-    (t.assignee === null || typeof t.assignee === 'string') &&
-    isList(t.assignHistory, (r) => typeof r.bot === 'string' && typeof r.at === 'string') &&
-    isList(
-      t.activity,
-      (r) =>
-        typeof r.at === 'string' &&
-        typeof r.by === 'string' &&
-        (r.action === 'assign' || r.action === 'status') &&
-        (r.from === null || typeof r.from === 'string') &&
-        typeof r.to === 'string' &&
-        typeof r.note === 'string'
-    ) &&
-    typeof t.createdAt === 'string' &&
-    typeof t.updatedAt === 'string'
-  )
-}
-
-function migrate(raw) {
-  let current = raw
-  if (current.schemaVersion < 2) {
-    const tasks = Array.isArray(current.tasks)
-      ? current.tasks.map((task) =>
-          task && typeof task === 'object' && !Array.isArray(task)
-            ? { assignee: null, assignHistory: [], activity: [], ...task }
-            : task
-        )
-      : current.tasks
-    current = { ...current, schemaVersion: 2, tasks }
-  }
-  return current
-}
-
-function parseFile(text, path) {
-  const corrupt = (reason) =>
-    new CliError(
-      `任务数据文件已损坏（${reason}），为避免丢数据未做任何修改。可把同目录的 ${DATA_FILE}.bak 复制为 ${DATA_FILE} 恢复：${path}`
-    )
-  let raw
-  try {
-    raw = JSON.parse(text)
-  } catch {
-    throw corrupt('不是合法 JSON')
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw corrupt('格式不对')
-  }
-  if (typeof raw.schemaVersion !== 'number') {
-    throw corrupt('缺少 schemaVersion')
-  }
-  if (raw.schemaVersion > SCHEMA_VERSION) {
-    throw new CliError(
-      `任务数据文件来自更新版本（schemaVersion ${raw.schemaVersion}），请先更新「任务管理」插件`
-    )
-  }
-  const migrated = migrate(raw)
-  const tasks = migrated.tasks
-  if (!Array.isArray(tasks) || !tasks.every(isTask)) {
-    throw corrupt('任务列表格式不对')
-  }
-  const maxSeq = tasks.reduce((max, task) => Math.max(max, keySeq(task.key)), 0)
-  const nextSeq = typeof migrated.nextSeq === 'number' ? migrated.nextSeq : 1
-  return { schemaVersion: SCHEMA_VERSION, nextSeq: Math.max(nextSeq, maxSeq + 1), tasks }
-}
-
-async function transact(dataDir, fn) {
-  const filePath = join(dataDir, DATA_FILE)
-  const tmpPath = `${filePath}.tmp`
-  const bakPath = `${filePath}.bak`
-  try {
-    await mkdir(dataDir, { recursive: true })
-  } catch (error) {
-    throw new CliError(`写入任务数据失败：${error.message}`)
-  }
-  const release = await acquireLock(`${filePath}.lock`)
-  try {
-    let text
-    try {
-      text = await readFile(filePath, 'utf8')
-    } catch (error) {
-      if (errorCode(error) !== 'ENOENT') {
-        throw new CliError(`读取任务数据失败：${error.message}`)
-      }
-      throw new CliError(`还没有任务数据文件（${filePath}），请先在「任务管理」面板里创建任务`)
-    }
-    const current = parseFile(text, filePath)
-    const outcome = fn(current)
-    if (outcome.data === null) {
-      return outcome.result
-    }
-    try {
-      await copyFile(filePath, bakPath)
-      await writeFile(tmpPath, `${JSON.stringify(outcome.data, null, 2)}\n`, 'utf8')
-      await rename(tmpPath, filePath)
-    } catch (error) {
-      throw new CliError(`写入任务数据失败：${error.message}`)
-    }
-    return outcome.result
-  } finally {
-    await release()
-  }
-}
-
 // ---------- 命令 ----------
+
+const VALUE_OPTIONS = ['note', 'by', 'title', 'desc', 'stage', 'ref', 'product', 'dispatch']
+const FLAGS = ['remove', 'json']
 
 function parseArgs(argv) {
   const positional = []
   const options = {}
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
+    const eq = arg.indexOf('=')
+    const name = arg.startsWith('--') ? arg.slice(2, eq === -1 ? undefined : eq) : ''
     if (arg === '--help' || arg === '-h') {
       options.help = true
-    } else if (arg === '--note' || arg === '--by') {
-      const value = argv[i + 1]
+    } else if (VALUE_OPTIONS.includes(name)) {
+      let value = arg.slice(eq + 1)
+      if (eq === -1) {
+        value = argv[i + 1]
+        i += 1
+      }
       if (value === undefined) {
         throw new CliError(`参数 ${arg} 缺少内容。用 --help 查看用法`, 2)
       }
-      options[arg.slice(2)] = value
-      i += 1
-    } else if (arg.startsWith('--note=') || arg.startsWith('--by=')) {
-      const eq = arg.indexOf('=')
-      options[arg.slice(2, eq)] = arg.slice(eq + 1)
+      if (name === 'product') {
+        options.product = [...(options.product ?? []), value]
+      } else {
+        options[name] = value
+      }
+    } else if (eq === -1 && FLAGS.includes(name)) {
+      options[name] = true
     } else if (arg.startsWith('-') && arg.length > 1) {
       throw new CliError(`不认识的参数：${arg}。用 --help 查看用法`, 2)
     } else {
@@ -308,53 +102,333 @@ function parseArgs(argv) {
   return { positional, options }
 }
 
-async function runStatus(positional, options, env) {
-  if (positional.length !== 3) {
-    throw new CliError(
-      '用法：node task.mjs status <编号> <状态> [--note "说明"] [--by "回写人"]（--help 查看详情）',
-      2
-    )
-  }
-  const key = positional[1].toUpperCase()
-  const status = positional[2]
-  if (!/^T-\d+$/.test(key)) {
-    throw new CliError(`任务编号格式不对：${positional[1]}（应为 T-1、T-2…）`, 2)
-  }
-  if (!STATUSES.includes(status)) {
-    throw new CliError(`状态不正确：${status}。可用状态：${STATUSES.join(' / ')}`, 2)
-  }
-  const note = (options.note ?? '').trim()
-  if (note.length > NOTE_MAX) {
-    throw new CliError(`说明不能超过 ${NOTE_MAX} 字（当前 ${note.length} 字）`, 2)
-  }
+const usage = (message) => new CliError(message, 2)
+const print = (line) => process.stdout.write(`${line}\n`)
+const isClosed = (status) => status === 'done' || status === 'cancelled'
+
+function actorOf(options, env) {
   const by = (options.by ?? env.ORCA_TASK_BY ?? '').trim() || DEFAULT_ACTOR
   if (by.length > ACTOR_MAX) {
-    throw new CliError(`回写人不能超过 ${ACTOR_MAX} 字`, 2)
+    throw usage(`回写人不能超过 ${ACTOR_MAX} 字`)
   }
+  return by
+}
+
+function noteOf(options) {
+  const note = (options.note ?? '').trim()
+  if (note.length > NOTE_MAX) {
+    throw usage(`说明不能超过 ${NOTE_MAX} 字（当前 ${note.length} 字）`)
+  }
+  return note
+}
+
+/** 解析编号；kind：'task' 只要父任务，'sub' 只要子任务，'any' 都行。 */
+function keyOf(command, raw, kind) {
+  const key = (raw ?? '').toUpperCase()
+  if (!/^T-\d+(\.\d+)?$/.test(key)) {
+    throw usage(`任务编号格式不对：${raw}（应为 T-1、T-2…，子任务如 T-1.1）`)
+  }
+  if (kind === 'sub' && !key.includes('.')) {
+    throw usage(`${command} 需要子任务编号（如 ${key}.1），${key} 是父任务`)
+  }
+  if (kind === 'task' && key.includes('.')) {
+    throw usage(`${command} 需要任务编号（如 ${key.split('.')[0]}），${key} 是子任务`)
+  }
+  return key
+}
+
+/** item 是编号指向的那一条（任务或子任务）。 */
+function find(data, key) {
+  const task = data.tasks.find((t) => t.key === key.split('.')[0])
+  if (!task) {
+    throw new CliError(`找不到任务 ${key.split('.')[0]}，请核对编号`)
+  }
+  const item = key.includes('.') ? (task.subtasks ?? []).find((s) => s.key === key) : task
+  if (!item) {
+    throw new CliError(`找不到子任务 ${key}，请核对编号`)
+  }
+  return { task, item }
+}
+
+const withTask = (data, task) => ({
+  ...data,
+  tasks: data.tasks.map((t) => (t.id === task.id ? task : t))
+})
+
+/** 写回任务或子任务；子任务变为 doing 且父任务待处理时，父任务一并开工。 */
+function replaceItem(task, before, after, by) {
+  if (before === task) {
+    return after
+  }
+  const now = after.updatedAt
+  const next = {
+    ...task,
+    subtasks: task.subtasks.map((s) => (s.id === after.id ? after : s)),
+    updatedAt: now
+  }
+  if (before.status !== 'doing' && after.status === 'doing' && task.status === 'todo') {
+    const note = `${after.key} 开工`
+    next.status = 'doing'
+    next.activity = [
+      ...task.activity,
+      { at: now, by, action: 'status', from: 'todo', to: 'doing', note }
+    ]
+  }
+  return next
+}
+
+async function runStatus([, rawKey, status], options, env) {
+  const key = keyOf('status', rawKey, 'any')
+  if (!STATUSES.includes(status)) {
+    throw usage(`状态不正确：${status}。可用状态：${STATUSES.join(' / ')}`)
+  }
+  const note = noteOf(options)
+  const by = actorOf(options, env)
   const result = await transact(resolveDataDir(env), (data) => {
-    const current = data.tasks.find((t) => t.key === key)
-    if (!current) {
-      throw new CliError(`找不到任务 ${key}，请核对编号`)
-    }
-    if (current.status === status) {
-      return { data: null, result: { unchanged: true, task: current } }
+    const { task, item } = find(data, key)
+    if (item.status === status) {
+      return { data: null, result: { unchanged: true, item } }
     }
     const now = new Date().toISOString()
-    const next = {
-      ...current,
-      status,
-      updatedAt: now,
-      activity: [
-        ...current.activity,
-        { at: now, by, action: 'status', from: current.status, to: status, note }
-      ]
-    }
+    const entry = { at: now, by, action: 'status', from: item.status, to: status, note }
+    const after = { ...item, status, updatedAt: now, activity: [...item.activity, entry] }
     return {
-      data: { ...data, tasks: data.tasks.map((t) => (t.id === current.id ? next : t)) },
-      result: { unchanged: false, task: next, from: current.status }
+      data: withTask(data, replaceItem(task, item, after, by)),
+      result: { unchanged: false, item: after, from: item.status }
     }
   })
-  return result
+  const { item } = result
+  const label = `${item.key}「${item.title}」`
+  if (result.unchanged) {
+    const kind = key.includes('.') ? '子任务' : '任务'
+    print(`${kind} ${label}已经是「${STATUS_LABELS[item.status]}」，无需更新`)
+  } else {
+    print(
+      `已更新 ${label}：${STATUS_LABELS[result.from]} → ${STATUS_LABELS[item.status]}（回写人：${by}${note ? `；说明：${note}` : ''}）`
+    )
+  }
+}
+
+async function runAdd([, rawKey], options, env) {
+  const key = keyOf('add', rawKey, 'task')
+  const title = (options.title ?? '').replace(CONTROL_CHARS, ' ').trim()
+  const description = options.desc ?? ''
+  if (title === '') {
+    throw usage('请用 --title 填写标题')
+  }
+  if (title.length > TITLE_MAX) {
+    throw usage(`标题不能超过 ${TITLE_MAX} 字`)
+  }
+  if (description.length > DESCRIPTION_MAX) {
+    throw usage(`描述不能超过 ${DESCRIPTION_MAX} 字`)
+  }
+  const by = actorOf(options, env)
+  const sub = await transact(resolveDataDir(env), (data) => {
+    const { task } = find(data, key)
+    if (isClosed(task.status)) {
+      throw new CliError('任务已完成或已取消，请先改回进行中')
+    }
+    const subtasks = task.subtasks ?? []
+    if (subtasks.length >= MAX_SUBTASKS) {
+      throw new CliError(`一条任务最多 ${MAX_SUBTASKS} 个子任务`)
+    }
+    const seq = subtasks.reduce(
+      (max, s) => Math.max(max, Number(/\.(\d+)$/.exec(s.key)?.[1] ?? 0) + 1),
+      task.nextSubSeq ?? 1
+    )
+    const now = new Date().toISOString()
+    const created = {
+      id: `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      key: `${task.key}.${seq}`,
+      title,
+      description,
+      status: 'todo',
+      stage: null,
+      assignee: null,
+      assignHistory: [],
+      progress: null,
+      dispatches: [],
+      acceptance: null,
+      activity: [{ at: now, by, action: 'create', from: null, to: 'todo', note: '' }],
+      createdAt: now,
+      updatedAt: now
+    }
+    const next = { ...task, nextSubSeq: seq + 1, subtasks: [...subtasks, created], updatedAt: now }
+    return { data: withTask(data, next), result: created }
+  })
+  print(`已添加子任务 ${sub.key}「${sub.title}」（回写人：${by}）`)
+}
+
+async function runProgress([, rawKey], options, env) {
+  const key = keyOf('progress', rawKey, 'sub')
+  const { stage } = options
+  if (stage !== undefined && !STAGES.includes(stage)) {
+    throw usage(`阶段不正确：${stage}。可用阶段：${STAGES.join(' / ')}`)
+  }
+  const note = noteOf(options)
+  if (note === '') {
+    throw usage('请用 --note 写一句进展说明')
+  }
+  const by = actorOf(options, env)
+  const sub = await transact(resolveDataDir(env), (data) => {
+    const { task, item } = find(data, key)
+    const now = new Date().toISOString()
+    const next = stage ?? item.stage
+    const entry = { at: now, by, action: 'progress', from: item.stage, to: next ?? '', note }
+    const after = {
+      ...item,
+      stage: next,
+      progress: { note, by, at: now },
+      activity: [...item.activity, entry],
+      updatedAt: now
+    }
+    return { data: withTask(data, replaceItem(task, item, after, by)), result: after }
+  })
+  print(
+    `已记录 ${sub.key}「${sub.title}」的进展：阶段 ${STAGE_LABELS[sub.stage] ?? '未设置'}；说明：${note}（回写人：${by}）`
+  )
+}
+
+function describeTask(task) {
+  const acceptance = (a, pad) => (a ? [`${pad}验收用例：${a.ref}（${a.products.join(' ')}）`] : [])
+  const lines = [
+    `${task.key}「${task.title}」 ${STATUS_LABELS[task.status]}`,
+    `负责人：${task.assignee ?? '未指派'}`,
+    `描述：${task.description || '（无）'}`,
+    ...acceptance(task.acceptance, ''),
+    `子任务（${(task.subtasks ?? []).length}）：`
+  ]
+  for (const s of task.subtasks ?? []) {
+    const owner = s.assignee ?? (task.assignee ? `跟随父任务（${task.assignee}）` : '未指派')
+    const stage = s.stage ? ` · 阶段：${STAGE_LABELS[s.stage]}` : ''
+    lines.push(`${s.key}「${s.title}」 ${STATUS_LABELS[s.status]}${stage} · 负责人：${owner}`)
+    if (s.description) {
+      lines.push(`  描述：${s.description}`)
+    }
+    if (s.progress) {
+      lines.push(`  进展：${s.progress.note}（${s.progress.by}，${s.progress.at}）`)
+    }
+    if (s.dispatches.length > 0) {
+      lines.push(`  关联派发：${s.dispatches.join(' ')}`)
+    }
+    lines.push(...acceptance(s.acceptance, '  '))
+  }
+  return lines.join('\n')
+}
+
+async function runShow([, rawKey], options, env) {
+  const key = keyOf('show', rawKey, 'task')
+  // 只读：写入是原子替换，不需要加锁。
+  const { task } = find(await readData(join(resolveDataDir(env), DATA_FILE)), key)
+  print(options.json ? JSON.stringify(task, null, 2) : describeTask(task))
+}
+
+async function runAcceptance([, rawKey], options, env) {
+  const key = keyOf('acceptance', rawKey, 'any')
+  const { ref, product: products = [], remove } = options
+  if (remove) {
+    if (ref !== undefined || products.length > 0) {
+      throw usage('--remove 不能和 --ref / --product 一起用')
+    }
+  } else {
+    if (!ref || !ACCEPTANCE_REF.test(ref)) {
+      throw usage(
+        '--ref 格式应为 <QA仓库名>@<40位SHA>:cases/<用例名>（小写字母、数字、-、_，以字母或数字开头；用例名不能含 _）'
+      )
+    }
+    if (products.length < 1 || products.length > 5 || !products.every((p) => PRODUCT.test(p))) {
+      throw usage('--product 需要 1–5 个 <仓库名>=<40位小写SHA>')
+    }
+  }
+  const by = actorOf(options, env)
+  const changed = await transact(resolveDataDir(env), (data) => {
+    const { task, item } = find(data, key)
+    if (remove && !item.acceptance) {
+      return { data: null, result: false }
+    }
+    const now = new Date().toISOString()
+    const acceptance = remove ? null : { ref, products, by, at: now }
+    const after = { ...item, acceptance, updatedAt: now }
+    return { data: withTask(data, replaceItem(task, item, after, by)), result: true }
+  })
+  if (!remove) {
+    print(`已登记 ${key} 的验收用例（回写人：${by}）：${ref}`)
+  } else {
+    print(changed ? `已取消 ${key} 的验收用例登记` : `${key} 没有登记验收用例，无需取消`)
+  }
+}
+
+async function runLink([, rawKey], options, env) {
+  const key = keyOf('link', rawKey, 'sub')
+  const { dispatch, remove } = options
+  if (!dispatch || !DISPATCH_ID.test(dispatch)) {
+    throw usage('请用 --dispatch 给出派发编号（ctx_…）')
+  }
+  const changed = await transact(resolveDataDir(env), (data) => {
+    const target = find(data, key).item
+    const now = new Date().toISOString()
+    let touched = false
+    // 一条派发只属于一个子任务：关联时从其他子任务移除。
+    const tasks = data.tasks.map((task) => {
+      let hit = false
+      const subtasks = task.subtasks?.map((s) => {
+        const has = s.dispatches.includes(dispatch)
+        const wanted = remove ? has && s.id !== target.id : s.id === target.id
+        if (has === wanted) {
+          return s
+        }
+        hit = true
+        const dispatches = wanted
+          ? [...s.dispatches, dispatch]
+          : s.dispatches.filter((id) => id !== dispatch)
+        return { ...s, dispatches, updatedAt: now }
+      })
+      touched ||= hit
+      return hit ? { ...task, subtasks, updatedAt: now } : task
+    })
+    return { data: touched ? { ...data, tasks } : null, result: touched }
+  })
+  if (remove) {
+    print(
+      changed ? `已取消派发 ${dispatch} 与 ${key} 的关联` : `${key} 没有关联 ${dispatch}，无需取消`
+    )
+  } else {
+    print(changed ? `已把派发 ${dispatch} 关联到 ${key}` : `派发 ${dispatch} 已经关联在 ${key}`)
+  }
+}
+
+const COMMANDS = {
+  status: {
+    run: runStatus,
+    args: 3,
+    options: ['note', 'by'],
+    usage: 'status <编号> <状态> [--note "说明"] [--by "回写人"]'
+  },
+  add: {
+    run: runAdd,
+    args: 2,
+    options: ['title', 'desc', 'by'],
+    usage: 'add <编号> --title "标题" [--desc "描述"] [--by "回写人"]'
+  },
+  progress: {
+    run: runProgress,
+    args: 2,
+    options: ['stage', 'note', 'by'],
+    usage: 'progress <子任务编号> [--stage plan|dev|test|review] --note "说明" [--by "回写人"]'
+  },
+  show: { run: runShow, args: 2, options: ['json'], usage: 'show <编号> [--json]' },
+  acceptance: {
+    run: runAcceptance,
+    args: 2,
+    options: ['ref', 'product', 'by', 'remove'],
+    usage: 'acceptance <编号> --ref <引用> --product <仓库>=<SHA> [--by "回写人"] | --remove'
+  },
+  link: {
+    run: runLink,
+    args: 2,
+    options: ['dispatch', 'remove'],
+    usage: 'link <子任务编号> --dispatch <ctx_…> [--remove]'
+  }
 }
 
 async function main(argv, env) {
@@ -363,21 +437,21 @@ async function main(argv, env) {
     process.stdout.write(HELP)
     return positional.length === 0 && !options.help ? 2 : 0
   }
-  if (positional[0] !== 'status') {
-    throw new CliError(`不认识的命令：${positional[0]}。目前只支持 status（--help 查看用法）`, 2)
-  }
-  const result = await runStatus(positional, options, env)
-  const task = result.task
-  if (result.unchanged) {
-    process.stdout.write(
-      `任务 ${task.key}「${task.title}」已经是「${STATUS_LABELS[task.status]}」，无需更新\n`
-    )
-  } else {
-    const last = task.activity.at(-1)
-    process.stdout.write(
-      `已更新 ${task.key}「${task.title}」：${STATUS_LABELS[result.from]} → ${STATUS_LABELS[task.status]}（回写人：${last.by}${last.note ? `；说明：${last.note}` : ''}）\n`
+  const name = positional[0]
+  if (!Object.hasOwn(COMMANDS, name)) {
+    throw usage(
+      `不认识的命令：${name}。支持 ${Object.keys(COMMANDS).join(' / ')}（--help 查看用法）`
     )
   }
+  const command = COMMANDS[name]
+  const extra = Object.keys(options).find((option) => !command.options.includes(option))
+  if (extra) {
+    throw usage(`不认识的参数：--${extra}。用 --help 查看用法`)
+  }
+  if (positional.length !== command.args) {
+    throw usage(`用法：node task.mjs ${command.usage}（--help 查看详情）`)
+  }
+  await command.run(positional, options, env)
   return 0
 }
 

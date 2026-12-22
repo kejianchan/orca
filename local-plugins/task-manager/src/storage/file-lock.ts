@@ -2,8 +2,9 @@
 // 协议（bin/task.mjs 里有一份等价实现，两边必须一致）：
 //   - 加锁：用 flag 'wx' 独占创建锁文件，内容 {"pid":…,"token":"…","at":毫秒时间戳}。
 //   - 过期：持锁进程已不存在（kill -0 报 ESRCH），或锁龄超过 LOCK_STALE_MS，视为残留锁，可接管。
-//   - 接管：重新读锁、确认仍是刚才判定过期的那把，再删除后重新抢。
-//   - 解锁：只删自己的锁（token 一致）。
+//   - 删锁（接管和解锁同一条路）：先独占创建该锁专属的标记 <锁>.takeover-<token>-<n>，拿到后重读、
+//     确认仍是那把锁才删。持标记的进程挂了就用下一个 n；标记从不在争抢中删除。
+//   - 解锁只删自己的锁（token 一致）。
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { errorCode, isRecord } from '../type-guards'
 
@@ -86,6 +87,44 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+/** 删掉仍是 seen 的那把锁；同一把锁同时只有一方能删，不会误删后来者的新锁。 */
+async function removeLock(
+  path: string,
+  seen: { info: LockInfo | null; raw: string },
+  options: LockOptions
+): Promise<boolean> {
+  const id = (seen.info?.token ?? 'unreadable').replace(/[^\w-]/g, '_').slice(0, 80)
+  const markers: string[] = []
+  for (;;) {
+    const marker = `${path}.takeover-${id}-${markers.length}`
+    markers.push(marker)
+    try {
+      const owner: LockInfo = { pid: process.pid, token: id, at: Date.now() }
+      await writeFile(marker, JSON.stringify(owner), { encoding: 'utf8', flag: 'wx' })
+      break
+    } catch (error) {
+      if (errorCode(error) !== 'EEXIST') {
+        throw error
+      }
+    }
+    const taken = await readLock(marker)
+    if (!taken || !(await isStale(marker, taken, options))) {
+      return false
+    }
+  }
+  try {
+    const again = await readLock(path)
+    // 内容读不出的锁无法按 token 区分，删前再确认它确实过期。
+    if (again?.raw !== seen.raw || (!again.info && !(await isStale(path, again, options)))) {
+      return false
+    }
+    await rm(path, { force: true })
+    return true
+  } finally {
+    await Promise.all(markers.map((marker) => rm(marker, { force: true })))
+  }
+}
+
 /** 加锁，返回解锁函数。 */
 export async function acquireLock(
   path: string,
@@ -100,7 +139,7 @@ export async function acquireLock(
       return async () => {
         const current = await readLock(path).catch(() => null)
         if (current?.info?.token === token) {
-          await rm(path, { force: true })
+          await removeLock(path, current, options)
         }
       }
     } catch (error) {
@@ -109,12 +148,8 @@ export async function acquireLock(
       }
     }
     const held = await readLock(path)
-    if (held && (await isStale(path, held, options))) {
-      const again = await readLock(path)
-      if (again && again.raw === held.raw) {
-        await rm(path, { force: true })
-        continue
-      }
+    if (held && (await isStale(path, held, options)) && (await removeLock(path, held, options))) {
+      continue
     }
     if (Date.now() >= deadline) {
       throw new LockTimeoutError(path)

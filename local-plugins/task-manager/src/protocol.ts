@@ -1,5 +1,23 @@
 // 面板 <-> worker 请求契约：src/panel.tsx 与 src/worker.ts 都读它。
-import type { Task, TaskInput, TaskStatus } from './domain/task-model'
+import type { SubStage, Task, TaskInput, TaskProgress, TaskStatus } from './domain/task-model'
+
+export type {
+  AcceptanceRef,
+  AcceptanceResult,
+  DispatchState,
+  DispatchView,
+  SubActivity,
+  SubStage,
+  SubTask,
+  TaskProgress
+} from './domain/task-model'
+
+export type SubTaskPatch = {
+  title?: string
+  description?: string
+  status?: TaskStatus
+  stage?: SubStage | null
+}
 
 /** 可指派的 Bot（来自 `orca bot list`）。 */
 export type BotInfo = {
@@ -41,6 +59,28 @@ declare module 'orca' {
      * 可重新指派给同一或别的 Bot，历史保留。
      */
     'tasks.assign': { input: { id: string; bot: string }; output: Task }
+    'subtasks.create': {
+      input: { taskId: string; title: string; description?: string }
+      output: Task
+    }
+    'subtasks.update': {
+      input: { taskId: string; subId: string; patch: SubTaskPatch }
+      output: Task
+    }
+    'subtasks.delete': { input: { taskId: string; subId: string }; output: Task }
+    /** 失败 code 同 tasks.assign，另有 'closed'。 */
+    'subtasks.assign': { input: { taskId: string; subId: string; bot: string }; output: Task }
+    /** subId 为 null = 取消手动关联，恢复自动归类。 */
+    'subtasks.link': {
+      input: { taskId: string; dispatchId: string; subId: string | null }
+      output: Task
+    }
+    'tasks.progress': { input: { taskId: string }; output: TaskProgress }
+    /** 成功只表示终端已打开；confirmPrefix 是主人要输入的 12 位。subId 为 null = 任务本身。 */
+    'acceptance.run': {
+      input: { taskId: string; subId: string | null }
+      output: { confirmPrefix: string }
+    }
   }
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declare module 声明合并只对 interface 生效
   interface PluginPanelEvents {
