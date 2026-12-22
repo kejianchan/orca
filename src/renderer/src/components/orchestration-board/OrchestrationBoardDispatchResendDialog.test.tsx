@@ -24,6 +24,7 @@ const { OrchestrationBoardDispatchResendDialog } =
   await import('./OrchestrationBoardDispatchResendDialog')
 const { toast } = await import('sonner')
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: a partial dispatch record fixture stands in for the full shape.
 const base = {
   id: 'bd_1',
   at: 1,
@@ -42,6 +43,7 @@ afterEach(() => {
 })
 
 function mount(record: BoardDispatchRecord): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the window.api stub covers just the calls the dialog makes.
   ;(window as unknown as { api: unknown }).api = {
     aiVault: {
       listReviewChecklists: vi.fn().mockResolvedValue({ homeDir: '/Users/x' }),

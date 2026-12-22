@@ -51,6 +51,10 @@ export function resolveDataDir(
   return join(env.XDG_CONFIG_HOME || join(home, '.config'), 'orca', 'task-manager')
 }
 
+function isNotFound(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
 function isTask(value: unknown): value is Task {
   if (!value || typeof value !== 'object') {
     return false
@@ -134,7 +138,7 @@ export function createTaskFileStore(options: { dataDir: string }): TaskFileStore
     try {
       text = await readFile(filePath, 'utf8')
     } catch (error) {
-      if ((error as Error & { code?: string }).code === 'ENOENT') {
+      if (isNotFound(error)) {
         return emptyTaskFile()
       }
       throw new StoreError('io', `读取任务数据失败：${(error as Error).message}`)
@@ -148,7 +152,7 @@ export function createTaskFileStore(options: { dataDir: string }): TaskFileStore
       try {
         await copyFile(filePath, bakPath)
       } catch (error) {
-        if ((error as Error & { code?: string }).code !== 'ENOENT') {
+        if (!isNotFound(error)) {
           throw error
         }
       }

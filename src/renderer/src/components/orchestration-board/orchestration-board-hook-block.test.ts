@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
 import { hookBlockNotifiedText, hookBlockTooltip } from './orchestration-board-hook-block'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: a minimal translate stub stands in for the i18n TFunction.
 const t = ((_key: string, fallback: string, vars?: Record<string, string>) =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => vars?.[k] ?? '')) as never
 

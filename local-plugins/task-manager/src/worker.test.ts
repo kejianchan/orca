@@ -65,15 +65,18 @@ test('新建：默认中 / 待处理，key 递增，推送 tasks.changed，写�
 
 test('校验失败：code invalid + 中文提示，不写盘', async () => {
   await assert.rejects(w().request('tasks.create', { title: '' }), (e: unknown) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     const err = e as { code?: string; message: string }
     return err.code === 'invalid' && err.message.includes('请填写标题')
   })
   await assert.rejects(
     w().request('tasks.create', { title: 'x', dueDate: '2026-13-40' }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => (e as { code?: string }).code === 'invalid'
   )
   await assert.rejects(
     w().request('tasks.create', { title: 'x', planDate: '2026-12-26', dueDate: '2026-12-25' }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => (e as { code?: string }).code === 'invalid'
   )
   await assert.rejects(readFile(join(dir, 'tasks.json'), 'utf8'))
@@ -94,10 +97,12 @@ test('更新：刷新 updatedAt，createdAt 不变；不存在的 id 报 not_fou
   assert.equal(u.title, '订单导出')
   await assert.rejects(
     w().request('tasks.update', { id: 'nope', patch: { title: 'x' } }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => (e as { code?: string }).code === 'not_found'
   )
   await assert.rejects(
     w().request('tasks.update', { id: t.id, patch: { title: ' ' } }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => (e as { code?: string }).code === 'invalid'
   )
 })
@@ -108,13 +113,16 @@ test('改状态与删除', async () => {
   assert.equal(s.status, 'doing')
   assert.notEqual(s.updatedAt, undefined)
   await assert.rejects(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     w().request('tasks.setStatus', { id: t.id, status: 'x' as never }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => (e as { code?: string }).code === 'invalid'
   )
   assert.deepEqual(await w().request('tasks.delete', { id: t.id }), { ok: true })
   assert.deepEqual((await w().request('tasks.list')).tasks, [])
   await assert.rejects(
     w().request('tasks.delete', { id: t.id }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => (e as { code?: string }).code === 'not_found'
   )
   const next = await w().request('tasks.create', { title: 'B' })
@@ -129,6 +137,7 @@ test('数据文件损坏：list 返回错误提示，写操作被拒绝且文件
   assert.ok(listed.error?.includes('损坏'))
   await assert.rejects(
     w().request('tasks.create', { title: 'x' }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => (e as { code?: string }).code === 'corrupt'
   )
   assert.equal(await readFile(join(dir, 'tasks.json'), 'utf8'), 'garbage')

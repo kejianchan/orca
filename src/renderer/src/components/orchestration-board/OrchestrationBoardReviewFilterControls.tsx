@@ -47,7 +47,15 @@ export function ReviewFilterControls({
 }): React.JSX.Element {
   return (
     <>
-      <Select value={status} onValueChange={(value) => onStatus(value as BoardReviewStatusFilter)}>
+      <Select
+        value={status}
+        onValueChange={(value) => {
+          const next = REVIEW_STATUS_FILTERS.find((filter) => filter === value)
+          if (next) {
+            onStatus(next)
+          }
+        }}
+      >
         <SelectTrigger
           size="sm"
           density="compact"

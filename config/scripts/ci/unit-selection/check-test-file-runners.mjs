@@ -62,6 +62,16 @@ const NON_UNIT_TEST_RUNNERS = [
     mirrors: ["'tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-notices-benchmark.ts'"]
   },
   {
+    name: 'task-manager plugin (orca plugin test, run from local-plugins/task-manager)',
+    manual: true,
+    include: [
+      'local-plugins/task-manager/src/**/*.test.ts',
+      'local-plugins/task-manager/src/**/*.test.tsx'
+    ],
+    sources: ['local-plugins/task-manager/README.md'],
+    mirrors: ['orca plugin test .']
+  },
+  {
     name: 'mobile',
     include: ['mobile/src/**/*.test.ts', 'mobile/src/**/*.test.tsx', 'mobile/scripts/**/*.test.ts'],
     sources: ['mobile/vitest.config.ts'],

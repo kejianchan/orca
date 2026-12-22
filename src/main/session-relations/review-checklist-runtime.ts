@@ -94,11 +94,15 @@ function prependCliDirToChildEnv(
   env.ORCA_CLI_COMMAND = launcher
 }
 
+function fieldOf(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+}
+
 function sessionIdOfLaunch(stdout: string): string | null {
   try {
-    const parsed = JSON.parse(stdout) as { result?: Record<string, unknown> }
-    const result = parsed.result ?? {}
-    const sessionId = result.sessionId ?? (result.outcome as { sessionId?: unknown })?.sessionId
+    const result = fieldOf(JSON.parse(stdout), 'result')
+    const sessionId =
+      fieldOf(result, 'sessionId') ?? fieldOf(fieldOf(result, 'outcome'), 'sessionId')
     return typeof sessionId === 'string' ? sessionId : null
   } catch {
     return null

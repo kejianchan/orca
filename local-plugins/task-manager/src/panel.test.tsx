@@ -76,6 +76,7 @@ afterEach(async () => {
 
 async function open(tasks: Task[] = [], persisted?: Record<string, unknown>) {
   const fake = fakeWorker(tasks)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the in-memory fake implements only the requests this test uses; the host mock type wants the full map.
   const host = mockHost({ requests: fake.requests as never })
   panel = await mount(panelModule, {
     host,
@@ -232,9 +233,11 @@ test('筛选与排序选项记住（persist: plugin）', async () => {
 
 test('worker 推送 tasks.changed 后面板刷新', async () => {
   const fake = fakeWorker([])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the in-memory fake implements only the requests this test uses; the host mock type wants the full map.
   const host = mockHost({ requests: fake.requests as never })
   panel = await mount(panelModule, { host })
   assert.ok(shown(panel, '还没有任务，点『新建』登记第一条'))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake handler is invoked with a partial input on purpose.
   fake.requests['tasks.create']({ title: '别处新建的' } as never)
   await panel.post('tasks.changed', { count: 1 })
   assert.ok(panel.find({ text: '别处新建的' }))
@@ -242,6 +245,7 @@ test('worker 推送 tasks.changed 后面板刷新', async () => {
 
 test('数据文件损坏时显示错误与重试，不显示空状态', async () => {
   const host = mockHost({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only implements tasks.list; the host mock type wants the full map.
     requests: { 'tasks.list': () => ({ tasks: [], error: '任务数据文件已损坏' }) } as never
   })
   panel = await mount(panelModule, { host })

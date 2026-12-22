@@ -70,11 +70,11 @@ export const STATUS_CATEGORY: Record<TaskStatus, StateCategory> = {
 export const LIMITS = { title: 200, source: 50, description: 5000 } as const
 
 export function isTaskStatus(value: unknown): value is TaskStatus {
-  return typeof value === 'string' && (TASK_STATUSES as readonly string[]).includes(value)
+  return typeof value === 'string' && TASK_STATUSES.some((status) => status === value)
 }
 
 export function isTaskPriority(value: unknown): value is TaskPriority {
-  return typeof value === 'string' && (TASK_PRIORITIES as readonly string[]).includes(value)
+  return typeof value === 'string' && TASK_PRIORITIES.some((priority) => priority === value)
 }
 
 /** 「已完成 / 已取消」：不再计逾期，也不算「未完成」。 */

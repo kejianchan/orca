@@ -36,7 +36,9 @@ export function installHookBlockEscalation(
       }
       const sent = db.insertMessage({
         ...mail,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the escalation only builds mails with the orchestration message type literals; the shared mail shape just types them as string.
         type: mail.type as MessageType,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same as type; priority is one of the orchestration priority literals or absent.
         priority: mail.priority as MessagePriority | undefined
       })
       runtime.notifyMessageArrived(sent.to_handle, sent.type)

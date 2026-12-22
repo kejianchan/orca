@@ -180,6 +180,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca orchestration accept --dispatch <dispatch_id> [--note <text>] [--undo] [--from <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'note', 'undo', 'from'],
+    booleanFlags: ['undo'],
     identityFlagRoles: { from: 'caller' },
     notes: [
       'Only a completed Dispatch whose worker_done carried --awaiting review or --awaiting reply qualifies; a reply-awaiting one is recorded as answered.',

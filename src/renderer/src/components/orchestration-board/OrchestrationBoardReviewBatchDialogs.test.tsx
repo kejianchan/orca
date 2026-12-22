@@ -25,6 +25,7 @@ it('lists not-found and unselectable ids and keeps the box open', () => {
     '/h/reviews/2026-12-15/dev_a-TODO.md'
   )
   const all = buildBoardReviewEntries(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: a partial checklist fixture stands in for the full file shape.
     { checklist } as unknown as ReviewChecklistFile,
     undefined,
     new Map()

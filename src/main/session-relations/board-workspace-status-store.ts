@@ -43,7 +43,7 @@ export function parseBoardWorkspaceStatuses(
   if (typeof parsed !== 'object' || parsed === null) {
     return null
   }
-  const statuses = (parsed as { statuses?: unknown }).statuses
+  const statuses = 'statuses' in parsed ? parsed.statuses : undefined
   if (typeof statuses !== 'object' || statuses === null || Array.isArray(statuses)) {
     return null
   }

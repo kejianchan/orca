@@ -49,12 +49,14 @@ export function FormView({ draft }: { draft: Draft }) {
         orientation="horizontal"
         value={draft.priority}
         options={PRIORITY_OPTIONS}
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are built from TASK_PRIORITIES, so the emitted value is always a TaskPriority.
         onChange={(value) => patchDraft({ priority: value as TaskPriority })}
       />
       <Select
         label="状态"
         value={draft.status}
         options={STATUS_OPTIONS}
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are built from TASK_STATUSES, so the emitted value is always a TaskStatus.
         onChange={(value) => patchDraft({ status: value as TaskStatus })}
       />
       <Input

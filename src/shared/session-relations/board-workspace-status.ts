@@ -25,9 +25,7 @@ export type BoardWorkspaceStatusRecord = {
 export type BoardWorkspaceStatusMap = Record<string, BoardWorkspaceStatusRecord>
 
 export function isBoardWorkspaceStatusId(value: unknown): value is BoardWorkspaceStatusId {
-  return (
-    typeof value === 'string' && (BOARD_WORKSPACE_STATUS_IDS as readonly string[]).includes(value)
-  )
+  return typeof value === 'string' && BOARD_WORKSPACE_STATUS_IDS.some((id) => id === value)
 }
 
 /** Statuses a new dispatch moves back to in progress; "pending release" is the user's and stays. */

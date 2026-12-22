@@ -176,6 +176,7 @@ export function applyPatch(
   const merged: Partial<TaskInput> = { ...toInput(task) }
   for (const [name, value] of Object.entries(patch ?? {})) {
     if (value !== undefined) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: name comes from Object.entries(patch), which only yields TaskInput keys; the value is validated right after by validateInput.
       ;(merged as Record<string, unknown>)[name] = value
     }
   }

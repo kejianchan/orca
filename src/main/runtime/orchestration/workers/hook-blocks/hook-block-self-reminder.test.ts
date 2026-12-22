@@ -120,6 +120,7 @@ it('reminds a blocked worker through its dispatch mailbox, once per task, withou
     inputKind: 'task-notification',
     reminded: {
       to: `dispatch:${dispatchId}`,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the reminder fixture is known to have an id.
       messageId: (reminder as { id: string }).id
     }
   })
@@ -173,6 +174,7 @@ it('does not remind for other kinds of block or for a copied notice', async () =
 it('does not escalate or remind again when the reminder itself is blocked', async () => {
   const { store, run } = escalation()
   await run(blocked(WORKER, { taskNotification: { taskId: 'bq1' } }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the reminder fixtures are known to have ids.
   const [reminder] = reminders() as { id: string }[]
   const told = notified.length
   await run(

@@ -41,7 +41,7 @@ export async function resolveReviewFile(
   const name = location.path.split('/').at(-1) ?? location.path
   const listed = await window.api.fs
     .listFiles({ rootPath: root, nameFilter: name, maxResults: 200 })
-    .catch(() => [] as string[])
+    .catch((): string[] => [])
   const picked = pickReviewCandidate(listed, location.path)
   if (!picked) {
     return null

@@ -23,6 +23,7 @@ const TEXT = `# 审查
 
 function entries() {
   const checklist = parseReviewChecklist(TEXT, '/h/reviews/2026-12-15/dev_a-TODO.md')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: a partial checklist fixture stands in for the full file shape.
   const file = { checklist } as unknown as ReviewChecklistFile
   return buildBoardReviewEntries(file, undefined, new Map())
 }

@@ -61,12 +61,11 @@ function parseEntry(raw: unknown): ReviewEntryBoardRecord | null {
   const dispatches = Array.isArray(value.dispatches)
     ? value.dispatches.flatMap((dispatch) => parseDispatch(dispatch) ?? [])
     : []
-  const wontfix =
-    typeof value.wontfix === 'object' &&
-    value.wontfix !== null &&
-    typeof (value.wontfix as { at?: unknown }).at === 'number'
-      ? { at: (value.wontfix as { at: number }).at }
+  const wontfixAt =
+    typeof value.wontfix === 'object' && value.wontfix !== null && 'at' in value.wontfix
+      ? value.wontfix.at
       : null
+  const wontfix = typeof wontfixAt === 'number' ? { at: wontfixAt } : null
   return { fingerprint: value.fingerprint, dispatches, wontfix }
 }
 
@@ -79,8 +78,8 @@ export function parseReviewBoardState(text: string): ReviewBoardState | null {
     return null
   }
   const workspaces =
-    typeof parsed === 'object' && parsed !== null
-      ? (parsed as { workspaces?: unknown }).workspaces
+    typeof parsed === 'object' && parsed !== null && 'workspaces' in parsed
+      ? parsed.workspaces
       : null
   if (typeof workspaces !== 'object' || workspaces === null || Array.isArray(workspaces)) {
     return null

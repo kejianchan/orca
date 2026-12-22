@@ -48,7 +48,7 @@ describe('installDispatchWorkspaceReopen', () => {
       getWorktreeMeta: () => ({ workspaceStatus: 'completed' }),
       getFolderWorkspaces: () => []
     }
-    // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: a structural fake of the runtime and store slices used.
+    // oxlint-disable-next-line typescript/no-explicit-any, typescript/consistent-type-assertions -- SAFETY: a structural fake of the runtime and store slices used.
     installDispatchWorkspaceReopen(runtime as any, store as any, board)
     emit('d1')
     await vi.waitFor(async () => {
@@ -68,7 +68,7 @@ describe('installDispatchWorkspaceReopen', () => {
     await board.set('r1::/ws/a', 'pending-release', 'board', 1)
     const { runtime, emit, listeners } = fakeRuntime('r1::/ws/a')
     const store = { getWorktreeMeta: () => undefined, getFolderWorkspaces: () => [] }
-    // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: a structural fake of the runtime and store slices used.
+    // oxlint-disable-next-line typescript/no-explicit-any, typescript/consistent-type-assertions -- SAFETY: a structural fake of the runtime and store slices used.
     const stop = installDispatchWorkspaceReopen(runtime as any, store as any, board)
     const read = vi.spyOn(board, 'get')
     emit('d1')

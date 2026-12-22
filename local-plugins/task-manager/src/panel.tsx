@@ -124,6 +124,7 @@ function StatusControl({ task }: { task: Task }) {
           labelHidden
           value={task.status}
           options={STATUS_DOT_OPTIONS}
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are built from TASK_STATUSES, so the emitted value is always a TaskStatus.
           onChange={(value) => void changeStatus(task.id, value as TaskStatus)}
         />
       </Box>
@@ -312,6 +313,7 @@ function ListView() {
           labelHidden
           value={status}
           options={STATUS_FILTER_OPTIONS}
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are STATUS_FILTER_OPTIONS, so the emitted value is always a StatusFilter.
           onChange={(value) => set(statusFilterAtom, value as StatusFilter)}
         />
         <Select
@@ -319,6 +321,7 @@ function ListView() {
           labelHidden
           value={priority}
           options={PRIORITY_FILTER_OPTIONS}
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are PRIORITY_FILTER_OPTIONS, so the emitted value is always a PriorityFilter.
           onChange={(value) => set(priorityFilterAtom, value as PriorityFilter)}
         />
         <Select
@@ -326,6 +329,7 @@ function ListView() {
           labelHidden
           value={sort}
           options={SORT_OPTIONS}
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are SORT_OPTIONS, so the emitted value is always a SortKey.
           onChange={(value) => set(sortAtom, value as SortKey)}
         />
       </Row>

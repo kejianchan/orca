@@ -73,7 +73,9 @@ test('计划日期晚于截止日期不通过，相等通过', () => {
 })
 
 test('非法优先级与状态被拒绝', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test deliberately passes a value outside the union to exercise validation.
   assert.equal(validateInput({ title: 'x', priority: 'urgent' as never }).ok, false)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test deliberately passes a value outside the union to exercise validation.
   assert.equal(validateInput({ title: 'x', status: 'wip' as never }).ok, false)
 })
 
