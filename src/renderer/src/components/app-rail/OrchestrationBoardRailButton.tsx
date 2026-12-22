@@ -1,6 +1,7 @@
 import React from 'react'
 import { Network } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -23,10 +24,23 @@ export function selectOrchestrationBoardRail(
   return state.activeView === 'orchestrationBoard' ? 'active' : 'shown'
 }
 
+/** `slots` is the rail space the button takes, so the rail folds destinations around it. */
+export function useBoardRail(): { shown: boolean; active: boolean; slots: number } {
+  const rail = useAppStoreFields(['settings', 'activeView'] as const, selectOrchestrationBoardRail)
+  return { shown: rail !== 'hidden', active: rail === 'active', slots: rail === 'hidden' ? 0 : 1 }
+}
+
 /** Opens the experimental Orchestration Board; the rail shows it only while that experiment is on. */
-export function OrchestrationBoardRailButton({ tabStop }: { tabStop: boolean }): React.JSX.Element {
+export function OrchestrationBoardRailButton({
+  tabStop
+}: {
+  tabStop: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const active = useAppStore((s) => s.activeView === 'orchestrationBoard')
+  const { shown, active } = useBoardRail()
+  if (!shown) {
+    return null
+  }
   const label = t('orchestrationBoard.title', 'Orchestration Board')
   return (
     <RailItem tooltip={label}>

@@ -1,7 +1,7 @@
 import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
 import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { MessageRow, QuestionRow } from '../../../../orchestration/db/orchestration-records'
+import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -16,7 +16,11 @@ import {
   stripMutationReplayNudge
 } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import { exposeMessage } from './mailbox-message-receipt'
-import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
+import {
+  recordReceiptBeforeNudge,
+  recordReceiptForPostCommitNudge,
+  replayMutationNudge
+} from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { resolveCheckedReplyRecipient } from './reply-follow-up'
@@ -30,10 +34,12 @@ import {
   reportFollowUpAction
 } from '../../../../orchestration/workers/reports/report-follow-up-action'
 import {
-  formatClosedQuestionReplyRefusal,
-  formatFinishedReportReplyRefusal
+  formatFinishedReportReplyRefusal,
+  formatFinishedSenderReplyRefusal
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { unacceptedAwaiting } from '../../../../../session-relations/session-relation-accept'
+import { refuseClosedQuestion } from './closed-question-reply-refusal'
+import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
@@ -44,6 +50,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { withDeliveryHoldWarning } from './send-delivery-hold'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -75,6 +82,18 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (access.kind === 'helper' || access.kind === 'run') {
       refuseClosedQuestion(db, access.question)
     }
+    const answerWithHold = <T>(
+      receipt: T,
+      question: { message_id: string; dispatch_id: string },
+      duplicate: boolean
+    ) => {
+      const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        deliverQuestionAnswer(runtime, question)
+      )
+      const taken = recorded.nudge()
+      const target = `dispatch:${question.dispatch_id}`
+      return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, taken || duplicate)
+    }
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.answerQuestion({
@@ -92,11 +111,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      return recordReceiptBeforeNudge(
-        recordMutationReceipt,
-        { ...answered, message: exposeMessage(answered.message) },
-        () => deliverQuestionAnswer(runtime, question)
-      )
+      const receipt = { ...answered, message: exposeMessage(answered.message) }
+      return answerWithHold(receipt, question, answered.duplicate)
     }
     if (access.kind === 'run') {
       const { question, run } = access
@@ -140,9 +156,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           { kind: 'federation', runId: run.id }
         )
       }
-      return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-        deliverQuestionAnswer(runtime, question)
-      )
+      return answerWithHold(receipt, question, answered.duplicate)
     }
 
     const peerRoute = db.getPeerMailMessage(original.id)
@@ -180,11 +194,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         { effectsApplied: false, followUp, ...(awaiting ? { awaiting } : {}) }
       )
     }
-    const recipient = resolveCheckedReplyRecipient(runtime, db, original, {
-      from: params.from,
-      caller: sessionCallerOf(orchestrationCaller),
-      terminalRecipient
-    })
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, () =>
+      resolveCheckedReplyRecipient(runtime, db, original, {
+        from: params.from,
+        caller: sessionCallerOf(orchestrationCaller),
+        terminalRecipient
+      })
+    )
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,
@@ -229,33 +245,37 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       message: exposeMessage(reply),
       ...(warnings.length > 0 ? { warnings } : {})
     }
-    return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
+    const takenByWaiter = runtime.hasMessageWaiterFor(reply.to_handle, reply.type)
+    const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
       runtime.notifyMessageArrived(reply.to_handle, reply.type)
     )
+    return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }
 })
 
-/**
- * A question its worker asked before the Dispatch finished was closed with it, so an answer would reach nobody. Says
- * what to do instead: give the worker more work, or record the user's acceptance when the report waits on it.
- */
-function refuseClosedQuestion(db: OrchestrationDb, question: QuestionRow): void {
-  if (question.status !== 'closed') {
-    return
-  }
-  const dispatchId = question.dispatch_id
-  const followUp = reportFollowUpAction(db, dispatchId)
-  const awaiting = unacceptedAwaiting(db, dispatchId)
-  throw new OrchestrationError(
-    'dispatch_inactive',
-    formatClosedQuestionReplyRefusal(question.message_id, dispatchId, followUp, awaiting),
-    {
-      effectsApplied: false,
-      dispatchId,
-      ...(followUp ? { followUp } : {}),
-      ...(awaiting ? { awaiting } : {})
+// Mail an ended worker sent before closing (question, escalation) names a gone terminal: say the worker ended.
+function refuseFinishedSenderOnUnreachable<T>(
+  db: OrchestrationDb,
+  original: MessageRow,
+  resolve: () => T
+): T {
+  try {
+    return resolve()
+  } catch (error) {
+    if (!(error instanceof OrchestrationError) || error.code !== 'terminal_not_found') {
+      throw error
     }
-  )
+    const senderDispatchId = readMessageSenderDispatch(db, original.id)?.dispatchId
+    const followUp = senderDispatchId ? reportFollowUpAction(db, senderDispatchId) : undefined
+    if (!senderDispatchId || !followUp) {
+      throw error
+    }
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      formatFinishedSenderReplyRefusal(senderDispatchId, followUp),
+      { effectsApplied: false, followUp }
+    )
+  }
 }
 
 // The answer turn awaited: a bare sender may have taken another Orca's Task meanwhile, wherever it routed.

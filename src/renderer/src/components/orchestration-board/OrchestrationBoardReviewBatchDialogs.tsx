@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { i18n } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -84,7 +84,10 @@ export function ReviewIdPickDialog({
           autoFocus
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="R-0093, R-0094"
+          placeholder={translate(
+            'orchestrationBoard.reviewDialogs.idsPlaceholder',
+            'R-0093, R-0094'
+          )}
           aria-label={text('审查条目编号', 'Review entry ids')}
         />
         {problems.length > 0 ? (

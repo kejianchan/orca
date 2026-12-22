@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Blocks,
@@ -10,6 +11,7 @@ import {
   Smartphone
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
@@ -26,10 +28,7 @@ import {
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
-import {
-  OrchestrationBoardRailButton,
-  selectOrchestrationBoardRail
-} from './OrchestrationBoardRailButton'
+import { OrchestrationBoardRailButton, useBoardRail } from './OrchestrationBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
@@ -71,10 +70,13 @@ export function AppRail({
   const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
-  const settingsActive = useAppStore((s) => s.activeView === 'settings')
-  const boardRail = useAppStore(selectOrchestrationBoardRail)
-  const orchestrationBoardShown = boardRail !== 'hidden'
-  const workspaceBoardAvailable = useAppStore((s) => isWorkspaceBoardAvailable(s.settings))
+  const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
+  const orchestrationBoard = useBoardRail()
+  const skillsPageAvailable = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skillsPageAvailable === true
+  )
+  const workspaceBoardAvailable = useAppStoreKey('settings', isWorkspaceBoardAvailable)
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -112,7 +114,7 @@ export function AppRail({
         // Leaving or entering Workspaces adds or frees Reveal current's slot, which can swap More and Customize
         // (e.g. picking a folded page from More), so it is sampled like a Customize change.
         const shownChanged =
-          state.settings !== prev.settings &&
+          (state.settings !== prev.settings || state.appRailPreview !== prev.appRailPreview) &&
           selectShownRailDestinationsKey(state) !== selectShownRailDestinationsKey(prev)
         // Opening or closing the list (Mod+B) on Workspaces adds or frees that slot too. Elsewhere the list toggle moves
         // nothing on the rail, so it is not sampled (an unconsumed sample could later pull focus back to the rail).
@@ -136,15 +138,11 @@ export function AppRail({
   const revealCurrentShown = workspacesActive && listVisible
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
-  const fixedExtraSlots = [
-    activityInbox,
-    orchestrationBoardShown,
-    revealCurrentShown,
-    workspaceBoardShown
-  ].filter(Boolean).length
+  const fixedExtraSlots =
+    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
-    Math.max(0, capacity - fixedExtraSlots)
+    Math.max(0, capacity - fixedExtraSlots - orchestrationBoard.slots)
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
@@ -153,21 +151,20 @@ export function AppRail({
   const renderedItems: AppRailItemId[] = [
     'workspaces',
     ...(activityInbox ? (['activity'] as const) : []),
-    ...(orchestrationBoardShown ? (['orchestrationBoard'] as const) : []),
+    ...(orchestrationBoard.shown ? (['orchestrationBoard'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
     'account'
   ]
-  const shownCurrentDestination =
-    currentDestination && shownDestinations.includes(currentDestination) ? currentDestination : null
   const activeItem = railActiveItem({
     workspacesActive,
     activityActive,
-    orchestrationBoardActive: boardRail === 'active',
+    orchestrationBoardActive: orchestrationBoard.active,
     settingsActive,
-    currentDestination: shownCurrentDestination,
+    currentDestination,
+    shownDestinations,
     railDestinations
   })
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
@@ -279,9 +276,8 @@ export function AppRail({
     }
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
-  // Every page but Workspaces, in rail order, shown or not.
   const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
-    (id) => id !== 'plugins' || !isWebClientLocation()
+    (id) => (id !== 'plugins' || !isWebClientLocation()) && (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,
     label: destinationLabel(id),
@@ -298,7 +294,7 @@ export function AppRail({
     separatorBefore: true,
     onToggle: () => {
       trackAppRailAutoHideToggled(!autoHide, 'customize_menu')
-      void useAppStore.getState().updateSettings({ appRailAutoHide: !autoHide })
+      appStoreActions.updateAppRailPreferences({ appRailAutoHide: !autoHide })
     }
   })
   const openSettings = (): void => useAppStore.getState().openSettingsPage()
@@ -339,7 +335,13 @@ export function AppRail({
   }
 
   return (
-    <AppRailFrame autoHide={autoHide} label={navigationLabel} style={style}>
+    // The list and the Settings nav share the rail's color, so only they need its divider.
+    <AppRailFrame
+      autoHide={autoHide}
+      divider={listVisible || settingsActive}
+      label={navigationLabel}
+      style={style}
+    >
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}
       <div
         ref={attachToolbar}
@@ -385,9 +387,7 @@ export function AppRail({
               onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
             />
           ) : null}
-          {orchestrationBoardShown ? (
-            <OrchestrationBoardRailButton tabStop={tabStopItem === 'orchestrationBoard'} />
-          ) : null}
+          <OrchestrationBoardRailButton tabStop={tabStopItem === 'orchestrationBoard'} />
           {railDestinations.map((id) => (
             <RailItem key={id} tooltip={destinationLabel(id)}>
               <AppRailButton

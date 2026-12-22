@@ -14,8 +14,9 @@ const state = vi.hoisted(() => {
 })
 const sendMessageToAgent = vi.hoisted(() => vi.fn())
 
-vi.mock('@/store/index', () => ({
-  useAppStore: (select: (value: typeof state) => unknown) => select(state)
+vi.mock('@/store/use-app-store-keys', () => ({
+  useAppStoreFields: (_keys: readonly string[], select: (value: typeof state) => unknown) =>
+    select(state)
 }))
 vi.mock('@/lib/agent-session/messaging/agent-message-send', () => ({ sendMessageToAgent }))
 vi.mock('@/i18n/i18n', () => ({

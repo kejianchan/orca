@@ -31,13 +31,11 @@ import type { Automation } from '../../../../shared/automations/automation-defin
 import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
-import {
-  unacceptedLinkedDispatches,
-  type UnacceptedDispatch
-} from '../../../session-relations/session-relation-unaccepted'
-import { formatAcceptNext } from '../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
+import { linkedUnaccepted, withUnacceptedDispatches } from './bots-items-close-unaccepted'
 import {
   parseWritableItemLink,
   resolveItem,
@@ -98,6 +96,31 @@ const SET = defineMethod({
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
         : {}
+    // The chat's open async question rides this ask, so the owner's answer here settles it there.
+    const chat = ask
+      ? getStructuredAgentSessionHost()?.readStatusSummary(writer.sessionId)
+      : undefined
+    const awaited = chat?.awaitsAnswer && chat.awaitsQuestion?.itemId
+    const chatQuestion = awaited
+      ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
+      : {}
+    let suppressSlackOriginCard: true | undefined
+    if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
+      const slackOrigin = await store.itemSlackOrigin(item.uid)
+      if (
+        slackOrigin &&
+        writer.actor.chatId === item.chatId &&
+        (await shouldSuppressSlackOriginAsk(
+          context.runtime,
+          context.runtime.getOrchestrationDb(),
+          writer.sessionId,
+          writer.actor.chatId,
+          slackOrigin
+        ))
+      ) {
+        suppressSlackOriginCard = true
+      }
+    }
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -112,7 +135,9 @@ const SET = defineMethod({
       comment,
       ask,
       images,
-      ...asked
+      ...asked,
+      ...chatQuestion,
+      ...(suppressSlackOriginCard ? { suppressSlackOriginCard } : {})
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
@@ -199,36 +224,7 @@ async function closeBotItem(
       (error: unknown) => console.warn('[bots] could not close finished task chat', error)
     )
   }
-  return unaccepted.length > 0
-    ? {
-        ...result,
-        unacceptedDispatches: unaccepted,
-        next: unaccepted
-          .map((entry) => formatAcceptNext(entry.dispatchId, entry.awaiting))
-          .join(' ')
-      }
-    : result
-}
-
-/**
- * Closing an item done does not accept its workers' results: the item is the bot's, the acceptance the user's. Lists
- * the linked dispatches still waiting on review or a reply so the receipt can name the accept step. Best-effort.
- */
-async function linkedUnaccepted(
-  context: RpcContext,
-  itemUid: string
-): Promise<UnacceptedDispatch[]> {
-  try {
-    const links = await context.runtime.botItems.store().links(itemUid)
-    const dispatchIds = links.filter((link) => link.kind === 'dispatch').map((link) => link.ref)
-    if (dispatchIds.length === 0) {
-      return []
-    }
-    return unacceptedLinkedDispatches(context.runtime.getOrchestrationDb(), dispatchIds)
-  } catch (error) {
-    console.warn('[bots] could not read linked dispatch acceptance:', error)
-    return []
-  }
+  return withUnacceptedDispatches(result, unaccepted)
 }
 
 const DONE = defineMethod({

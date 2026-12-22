@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import {
   BOARD_DISPATCH_BLOCKED_CHANNEL,
   type BoardDispatchBlockedEvent
@@ -57,19 +57,11 @@ export async function attachSessionHookBlocks(
 /** Pushes a refresh to every window whenever a hook block appears, merges or is dismissed. */
 export function installSessionHookBlockBroadcast(store: BoardHookBlockStore): () => void {
   return store.onChange(() => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send(SESSION_HOOK_BLOCKS_CHANGED_CHANNEL)
-      }
-    }
+    getRuntimeDesktopSurface().sendToRenderers?.(SESSION_HOOK_BLOCKS_CHANGED_CHANNEL, undefined)
   })
 }
 
 /** Tells every window a dispatch it sent was blocked, so the owner sees a banner. */
 export function broadcastBoardDispatchBlocked(event: BoardDispatchBlockedEvent): void {
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send(BOARD_DISPATCH_BLOCKED_CHANNEL, event)
-    }
-  }
+  getRuntimeDesktopSurface().sendToRenderers?.(BOARD_DISPATCH_BLOCKED_CHANNEL, event)
 }

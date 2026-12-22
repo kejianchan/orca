@@ -29,7 +29,7 @@ function fakeRuntime(worktreeId: string) {
   return { runtime, emit, listeners }
 }
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+const yieldOnce = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('installDispatchWorkspaceReopen', () => {
   let dir: string
@@ -51,8 +51,10 @@ describe('installDispatchWorkspaceReopen', () => {
     // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: a structural fake of the runtime and store slices used.
     installDispatchWorkspaceReopen(runtime as any, store as any, board)
     emit('d1')
-    await settle()
-    expect((await board.get('r1::/ws/a'))?.status).toBe('in-progress')
+    await vi.waitFor(async () => {
+      expect((await board.get('r1::/ws/a'))?.status).toBe('in-progress')
+      expect(runtime.updateManagedWorktreeMeta).toHaveBeenCalledTimes(1)
+    })
     expect((await board.get('r1::/ws/a'))?.source).toBe('dispatch')
     expect(runtime.updateManagedWorktreeMeta).toHaveBeenCalledWith(
       'id:r1::/ws/a',
@@ -68,8 +70,11 @@ describe('installDispatchWorkspaceReopen', () => {
     const store = { getWorktreeMeta: () => undefined, getFolderWorkspaces: () => [] }
     // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: a structural fake of the runtime and store slices used.
     const stop = installDispatchWorkspaceReopen(runtime as any, store as any, board)
+    const read = vi.spyOn(board, 'get')
     emit('d1')
-    await settle()
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
+    await read.mock.results[0]?.value
+    await yieldOnce()
     expect(await board.get('r1::/ws/a')).toEqual({
       status: 'pending-release',
       updatedAt: 1,

@@ -1,3 +1,4 @@
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ReviewBoardState,
@@ -78,11 +79,13 @@ export function BoardReviewChecklistsProvider({
 
   useEffect(() => {
     mountedRef.current = true
-    void load()
-    const timer = window.setInterval(() => void load(), REVIEW_POLL_MS)
+    const stopPolling = installWindowVisibilityInterval({
+      run: () => void load(),
+      intervalMs: REVIEW_POLL_MS
+    })
     return () => {
       mountedRef.current = false
-      window.clearInterval(timer)
+      stopPolling()
     }
   }, [load])
 

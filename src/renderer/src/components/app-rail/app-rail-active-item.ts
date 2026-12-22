@@ -7,8 +7,9 @@ export function railActiveItem(state: {
   activityActive: boolean
   orchestrationBoardActive: boolean
   settingsActive: boolean
-  /** The open destination page, when it is one the rail shows at all. */
   currentDestination: AppRailDestinationId | null
+  /** Every destination the rail shows or folds; a hidden current destination lights nothing. */
+  shownDestinations: readonly AppRailDestinationId[]
   railDestinations: readonly AppRailDestinationId[]
 }): AppRailItemId | null {
   if (state.workspacesActive) {
@@ -20,7 +21,7 @@ export function railActiveItem(state: {
   if (state.orchestrationBoardActive) {
     return 'orchestrationBoard'
   }
-  if (state.currentDestination) {
+  if (state.currentDestination && state.shownDestinations.includes(state.currentDestination)) {
     return state.railDestinations.includes(state.currentDestination)
       ? state.currentDestination
       : 'more'

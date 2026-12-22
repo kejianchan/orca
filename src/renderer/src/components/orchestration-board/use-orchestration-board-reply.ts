@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
@@ -27,7 +27,7 @@ export function useOrchestrationBoardReply(
   parent: BoardNode | null
 ): OrchestrationBoardReply {
   // The selector answers with a string so tab changes elsewhere do not re-render the drawer.
-  const targetKey = useAppStore((state) => {
+  const targetKey = useAppStoreFields(['unifiedTabsByWorktree', 'tabsByWorktree'], (state) => {
     const found = resolveBoardReplyTarget(node, parent, state)
     return found ? JSON.stringify(found) : null
   })

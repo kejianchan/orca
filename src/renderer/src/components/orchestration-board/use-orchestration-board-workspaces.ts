@@ -1,8 +1,7 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepos } from '@/store/repos/use-repository-catalog'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { BoardRoot } from './orchestration-board-model'
 import {
   buildBoardWorkspaceCatalog,
@@ -14,8 +13,8 @@ import {
 /** The renderer's workspaces by board key, rebuilt whenever worktrees, folders, repos or project groups change. */
 export function useBoardWorkspaceCatalog(): BoardWorkspaceCatalog {
   const worktrees = useAllWorktrees()
-  const folders = useAppStore(selectFolderWorkspaces)
-  const projectGroups = useAppStore((state) => state.projectGroups)
+  const folders = useAppStoreKey('folderWorkspaces')
+  const projectGroups = useAppStoreKey('projectGroups')
   const repos = useRepos()
   return useMemo(
     () =>

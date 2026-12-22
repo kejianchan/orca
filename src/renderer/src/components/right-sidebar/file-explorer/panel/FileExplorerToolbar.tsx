@@ -37,6 +37,8 @@ type FileExplorerToolbarProps = {
   showGitIgnoredFilesToggle: boolean
   showGitIgnoredFiles: boolean
   onToggleGitIgnoredFiles: () => void
+  compactFolders: boolean
+  onCompactFoldersChange: (checked: boolean) => void
   showDotfiles: boolean
   onToggleDotfiles: () => void
   searchOpen: boolean
@@ -71,6 +73,8 @@ export function FileExplorerToolbar({
   showGitIgnoredFilesToggle,
   showGitIgnoredFiles,
   onToggleGitIgnoredFiles,
+  compactFolders,
+  onCompactFoldersChange,
   showDotfiles,
   onToggleDotfiles,
   searchOpen,
@@ -81,7 +85,11 @@ export function FileExplorerToolbar({
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
-  const searchShortcut = useOptionalShortcutLabel('sidebar.search.toggle')
+  const panelSearchShortcut = useOptionalShortcutLabel('page.search')
+  const globalSearchShortcut = useOptionalShortcutLabel('sidebar.search.toggle')
+  const searchShortcuts = [panelSearchShortcut, globalSearchShortcut].filter(
+    (label, index, all): label is string => Boolean(label) && all.indexOf(label) === index
+  )
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
   return (
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
@@ -112,7 +120,9 @@ export function FileExplorerToolbar({
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
-          {searchShortcut ? `${searchLabel} (${searchShortcut})` : searchLabel}
+          {searchShortcuts.length > 0
+            ? `${searchLabel} (${searchShortcuts.join(' / ')})`
+            : searchLabel}
         </TooltipContent>
       </Tooltip>
       <Tooltip>
@@ -207,6 +217,15 @@ export function FileExplorerToolbar({
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="min-w-[12rem]">
+          <DropdownMenuCheckboxItem
+            checked={compactFolders}
+            onCheckedChange={onCompactFoldersChange}
+          >
+            {t(
+              'auto.components.right.sidebar.FileExplorerToolbar.compactFolders',
+              'Compact Folders'
+            )}
+          </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem checked={showDotfiles} onCheckedChange={onToggleDotfiles}>
             {t('auto.components.right.sidebar.FileExplorerToolbar.78f133232c', 'Show Dotfiles')}
             {toggleDotfilesShortcut ? (

@@ -3,8 +3,11 @@
 // chat on the bot (or its Home Chat) with the message as the owner's turn — so no other session's orchestration
 // identity is borrowed. A worker is a new agent chat in the workspace, started through this app's own CLI.
 import { randomUUID } from 'node:crypto'
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
 import { homedir } from 'node:os'
+import { delimiter, dirname } from 'node:path'
+import { readInheritedPath } from '../ipc/pty/host-env/path'
+import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { ReviewLinkedItem, ReviewLinkedItemsReader } from './review-checklist-scan'
@@ -50,26 +53,45 @@ function commentText(data: Record<string, unknown>): string | null {
 }
 
 /** Runs this app's own CLI, as the app's chat children reach it; rejects with its error output. */
-function runAppCli(
+async function runAppCli(
   launcher: string,
   env: Record<string, string>,
   args: readonly string[]
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      launcher,
-      [...args],
-      { env, cwd: homedir(), timeout: CLI_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
-      (error, stdout, stderr) => {
-        if (error) {
-          const detail = `${stderr || ''}${stdout || ''}`.trim()
-          reject(new Error(detail || error.message))
-          return
-        }
-        resolve(stdout)
-      }
-    )
+  const result = await runProcess({
+    program: launcher,
+    args,
+    env,
+    cwd: homedir(),
+    timeoutMs: CLI_TIMEOUT_MS,
+    maxOutputBytes: 4 * 1024 * 1024
   })
+  if (result.timedOut || result.code !== 0) {
+    const detail = `${result.stderr}${result.stdout}`.trim()
+    const reason = result.timedOut
+      ? `the app CLI timed out after ${CLI_TIMEOUT_MS}ms`
+      : `the app CLI exited with code ${result.code}`
+    throw new Error(detail || reason)
+  }
+  return result.stdout
+}
+
+/** The child reaches this app's CLI as its terminals do: the launcher's folder leads PATH and the CLI's own variables name it. */
+function prependCliDirToChildEnv(
+  env: Record<string, string>,
+  launcher: string,
+  userDataPath: string
+): void {
+  const binDir = dirname(launcher)
+  const inheritedEntries = readInheritedPath(env)
+    .split(delimiter)
+    .filter((entry) => entry.length > 0 && entry !== binDir)
+  env[resolvePathEnvKey(env, process.platform)] = [binDir, ...inheritedEntries].join(delimiter)
+  if (process.platform !== 'win32') {
+    env.ORCA_CLI_BIN_DIR = binDir
+  }
+  env.ORCA_USER_DATA_PATH = userDataPath
+  env.ORCA_CLI_COMMAND = launcher
 }
 
 function sessionIdOfLaunch(stdout: string): string | null {
@@ -159,21 +181,18 @@ export function runtimeReviewChecklistSource(
       return { sessionId }
     },
     launchWorker: async ({ workspaceId, agent, text }) => {
-      const { prependOrcaCliDirToChildPath } = await import('../cli/launchers/orca-cli-child-path')
+      const { thisAppOrcaCliLauncher } = await import('../cli/launchers/this-app-orca-cli-launcher')
       const env: Record<string, string> = {}
       for (const [key, value] of Object.entries(process.env)) {
         if (typeof value === 'string' && !key.startsWith('ORCA_')) {
           env[key] = value
         }
       }
-      const launcher = prependOrcaCliDirToChildPath(env, {
-        isPackaged: cli.isPackaged,
-        userDataPath: cli.userDataPath,
-        resourcesPath: process.resourcesPath ?? null
-      })
+      const launcher = thisAppOrcaCliLauncher(cli.userDataPath)
       if (!launcher) {
         throw new Error("This app's CLI could not be found.")
       }
+      prependCliDirToChildEnv(env, launcher, cli.userDataPath)
       const stdout = await runAppCli(launcher, env, [
         'agent',
         'launch',

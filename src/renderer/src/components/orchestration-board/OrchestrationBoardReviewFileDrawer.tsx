@@ -9,7 +9,7 @@ import { editorShortcutMatches } from '@/components/editor/commands/editor-short
 import { isMonacoFindWidgetOpen } from '@/components/editor/monaco/monaco-find-widget'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   drawerText,
   loadDrawerTab,
@@ -57,7 +57,7 @@ function initialWidth(): number {
 
 export function OrchestrationBoardReviewFileDrawer(): React.JSX.Element | null {
   const { open, tabs, activeId, conflict } = useDrawerState()
-  const openFiles = useAppStore((s) => s.openFiles)
+  const openFiles = useAppStoreKey('openFiles')
   const [prompt, setPrompt] = useState<LeavePrompt | null>(null)
   const [width, setWidth] = useState(initialWidth)
   const contentRef = useRef<HTMLDivElement | null>(null)

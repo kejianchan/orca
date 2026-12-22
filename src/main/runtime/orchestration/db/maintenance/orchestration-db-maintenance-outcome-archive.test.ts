@@ -118,6 +118,7 @@ describe('keeping dispatch outcomes before retention', () => {
       nobodyIsLive,
       undefined,
       undefined,
+      undefined,
       beforeRetire
     )
   }
@@ -263,6 +264,7 @@ describe('keeping dispatch outcomes before retention', () => {
       db,
       () => false,
       nobodyIsLive,
+      undefined,
       undefined,
       undefined,
       () => archiveSettledDispatchOutcomes(db, store)

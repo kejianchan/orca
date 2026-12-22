@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { ChevronRight, CircleAlert, GitBranch, Link, Loader2, RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -46,7 +47,7 @@ const ROW_INDENT = 16
 const ROW_PADDING = 8
 
 export default function BotProjectExplorerPanel(): React.JSX.Element | null {
-  const workspaceId = useAppStore((s) => s.activeWorktreeId)
+  const workspaceId = useAppStoreKey('activeWorktreeId')
   const bot = useBotForWorkspace(workspaceId)
   return bot ? (
     <BotProjectExplorer key={bot.id} bot={bot} workspaceId={workspaceId ?? null} />
@@ -61,10 +62,10 @@ export function BotProjectExplorer({
   workspaceId: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const project = useAppStore((s) =>
-    bot.projectId ? (s.projects.find((entry) => entry.id === bot.projectId) ?? null) : null
+  const project = useAppStoreKey('projects', (projects) =>
+    bot.projectId ? (projects.find((entry) => entry.id === bot.projectId) ?? null) : null
   )
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const layout = useMemo(
     () => (project ? buildBotProjectExplorerLayout(project, repos) : null),
     [project, repos]

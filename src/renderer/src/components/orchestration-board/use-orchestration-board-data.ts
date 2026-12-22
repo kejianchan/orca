@@ -1,3 +1,4 @@
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAiVaultSessionRefresh } from '../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -91,19 +92,23 @@ export function useOrchestrationBoardData(): {
 
   useEffect(() => {
     mountedRef.current = true
-    void loadRelations()
-    const timer = window.setInterval(() => void loadRelations(), RELATION_POLL_MS)
+    const stopPolling = installWindowVisibilityInterval({
+      run: () => void loadRelations(),
+      intervalMs: RELATION_POLL_MS
+    })
     const unsubscribe = window.api.aiVault.onSessionHookBlocksChanged(() => void loadRelations())
     return () => {
       mountedRef.current = false
-      window.clearInterval(timer)
+      stopPolling()
       unsubscribe()
     }
   }, [loadRelations])
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
-    return () => window.clearInterval(timer)
+    return installWindowVisibilityInterval({
+      run: () => setNow(Date.now()),
+      intervalMs: CLOCK_TICK_MS
+    })
   }, [])
 
   const roots = useMemo(

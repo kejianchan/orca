@@ -9,6 +9,7 @@ import {
 } from './worker-done-authority'
 import { reportAwaiting } from './worker-report-awaiting'
 import { isSessionRelationAwaiting } from '../../../../../shared/session-relations/session-relation-types'
+import { parseObjectPayload } from '../../../rpc/methods/orchestration/messaging/message-payload'
 
 /** The sender the home's relay import stores a federated Dispatch's reports under. */
 export function isFederatedRelaySender(
@@ -54,24 +55,6 @@ export type LifecycleRejectionResult = {
 type LogFn = (msg: string) => void
 
 const noopLog: LogFn = () => {}
-
-function parseObjectPayload(msg: MessageRow, onInvalidJson: () => void): Record<string, unknown> {
-  if (!msg.payload) {
-    return {}
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(msg.payload)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
-    }
-    onInvalidJson()
-    return {}
-  } catch {
-    onInvalidJson()
-    return {}
-  }
-}
 
 function getPersistedLifecycleRejection(
   payload: Record<string, unknown>
@@ -124,7 +107,7 @@ function reconcileHeartbeatMessage(
     return { action: 'ignored' }
   }
 
-  const payload = parseObjectPayload(msg, () => {
+  const payload = parseObjectPayload(msg.payload, () => {
     onLog(`Heartbeat from ${msg.from_handle} has invalid JSON payload; ignored`)
   })
   const persistedRejection = getPersistedLifecycleRejection(payload)
@@ -167,7 +150,7 @@ function reconcileWorkerDoneMessage(
   onLog(`Worker done: ${msg.from_handle} — ${msg.subject}`)
 
   let invalidPayload = false
-  const payload = parseObjectPayload(msg, () => {
+  const payload = parseObjectPayload(msg.payload, () => {
     invalidPayload = true
     onLog(`Warning: invalid payload in worker_done from ${msg.from_handle}`)
   })

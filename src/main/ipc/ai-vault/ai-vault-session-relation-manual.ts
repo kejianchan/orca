@@ -1,4 +1,3 @@
-import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
 import type {
@@ -24,18 +23,18 @@ import {
  * The Orchestration Board's manual writes: "mark as completed" / undo, which writes only the permanent relation record,
  * and picking a workspace's board status, which writes only the board's own status file.
  */
-export function registerSessionRelationManualStateHandler(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerSessionRelationManualStateHandler(
+  ipc: IpcHandleRegistrar,
+  getUserDataPath: () => string
+): void {
   ipc.handle(
     'aiVault:setSessionRelationManualState',
     (_event, args: unknown): Promise<SessionRelationManualStateResult> =>
       isBoardWorkspaceStatusArgs(args)
-        ? setBoardWorkspaceStatusFromBoard(
-            getBoardWorkspaceStatusStore(app.getPath('userData')),
-            args
-          )
+        ? setBoardWorkspaceStatusFromBoard(getBoardWorkspaceStatusStore(getUserDataPath()), args)
         : setSessionRelationManualCompleted(
             getSessionRelationDispatchDb(),
-            getSessionRelationStore(app.getPath('userData')),
+            getSessionRelationStore(getUserDataPath()),
             args
           )
   )
@@ -45,7 +44,10 @@ export function registerSessionRelationManualStateHandler(ipc: IpcHandleRegistra
  * The Orchestration Board's Accept / undo for a finished dispatch that waited on review or a reply. The person at the
  * board is the user, so no Run is checked; the dispatch's real state is re-read before anything is written.
  */
-export function registerSessionRelationAcceptHandler(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerSessionRelationAcceptHandler(
+  ipc: IpcHandleRegistrar,
+  getUserDataPath: () => string
+): void {
   ipc.handle(
     'aiVault:acceptSessionRelationDispatch',
     async (_event, args: unknown): Promise<SessionRelationAcceptResult> => {
@@ -55,7 +57,7 @@ export function registerSessionRelationAcceptHandler(ipc: IpcHandleRegistrar = i
       }
       return acceptSessionRelationDispatch(
         getSessionRelationDispatchDb(),
-        getSessionRelationStore(app.getPath('userData')),
+        getSessionRelationStore(getUserDataPath()),
         { ...parsed, by: 'board', source: 'board' }
       )
     }
@@ -63,11 +65,14 @@ export function registerSessionRelationAcceptHandler(ipc: IpcHandleRegistrar = i
 }
 
 /** The Orchestration Board's dismiss of a session's hook block; writes only the board's own hook block file. */
-export function registerSessionHookBlockClearHandler(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerSessionHookBlockClearHandler(
+  ipc: IpcHandleRegistrar,
+  getUserDataPath: () => string
+): void {
   ipc.handle(
     'aiVault:clearSessionHookBlock',
     async (_event, sessionId: unknown): Promise<SessionHookBlockClearResult> => {
-      const store = getBoardHookBlockStore(app.getPath('userData'))
+      const store = getBoardHookBlockStore(getUserDataPath())
       await store.ready
       // The board sends a provider session id; the store is keyed by the Orca session id. Either is accepted.
       return {

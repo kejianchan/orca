@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import { i18n } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
@@ -234,7 +234,10 @@ export function OrchestrationBoardReviewDispatchDialog({
               onValueChange={(value) => setKind(value === 'worker' ? 'worker' : 'bot')}
               layout="inline"
             >
-              <Choice value="bot" label="Bot" />
+              <Choice
+                value="bot"
+                label={translate('orchestrationBoard.reviewDialogs.dispatchBot', 'Bot')}
+              />
               <Choice
                 value="worker"
                 label={text('每个工作区起一个 worker', 'One new agent per workspace')}
@@ -249,11 +252,17 @@ export function OrchestrationBoardReviewDispatchDialog({
                 layout="inline"
               >
                 <Choice value="new" label={text('Bot 新会话', 'New chat')} />
-                <Choice value="home" label="Home Chat" />
+                <Choice
+                  value="home"
+                  label={translate(
+                    'orchestrationBoard.reviewDialogs.dispatchHomeChat',
+                    'Home Chat'
+                  )}
+                />
               </RadioGroup>
             </Field>
           ) : (
-            <Field label="Agent">
+            <Field label={translate('orchestrationBoard.reviewDialogs.dispatchAgent', 'Agent')}>
               <Select value={agent} onValueChange={setAgent}>
                 <SelectTrigger size="sm" className="w-32">
                   <SelectValue />

@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { OAuthUsageError } from '../providers/claude/claude-oauth-usage-error'
 import { fetchClaudeOAuthUsage } from '../providers/claude/claude-oauth-usage-request'
+import { clearClaudeUsageAdmissionForTests } from '../providers/claude/claude-usage-admission'
+import { setClaudeUsageAdmissionRandomForTests } from '../providers/claude/claude-usage-holds'
 import { RateLimitService } from './rate-limit-service'
 
 const credentials = vi.hoisted(() => ({
@@ -40,13 +42,14 @@ vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: asy
 const start = Date.parse('2026-11-28T12:00:00Z')
 
 afterEach(() => {
+  clearClaudeUsageAdmissionForTests()
   vi.useRealTimers()
   vi.mocked(fetchClaudeOAuthUsage).mockReset()
   credentials.token = 'expired-token'
   credentials.expiresAt = Date.parse('2026-11-28T11:00:00Z')
 })
 
-it('does not re-send an inactive account token the usage server rejected', async () => {
+it('holds a rejected inactive token across opens, force, and hours until credentials rotate', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(start)
   vi.mocked(fetchClaudeOAuthUsage).mockRejectedValue(
@@ -63,44 +66,104 @@ it('does not re-send an inactive account token the usage server rejected', async
   const { inactiveClaudeAccounts } = await service.getState()
   expect(inactiveClaudeAccounts[0]?.rateLimits?.usageMetadata?.failureKind).toBe('stale-token')
 
-  // A wrongly stored expiry still gets one try an hour, far below the 429 trigger.
-  vi.setSystemTime(start + 3_600_000)
+  // Force and >1h elapsed do not re-send an unchanged 401 token.
+  vi.setSystemTime(start + 180_000)
+  await service.fetchInactiveClaudeAccountsOnOpen(false, true)
+  vi.setSystemTime(start + 3_780_000)
   await service.fetchInactiveClaudeAccountsOnOpen()
-  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
 
   credentials.token = 'refreshed-token'
-  vi.setSystemTime(start + 3_661_000)
+  vi.setSystemTime(start + 3_841_000)
   await service.fetchInactiveClaudeAccountsOnOpen()
-  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(3)
-  expect(vi.mocked(fetchClaudeOAuthUsage).mock.calls[2]?.[0]).toBe('refreshed-token')
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(fetchClaudeOAuthUsage).mock.calls[1]?.[0]).toBe('refreshed-token')
 })
 
-it.each([
-  [
-    'a server error',
-    new OAuthUsageError('OAuth API returned 500', 500, false),
-    credentials.expiresAt
-  ],
-  [
-    'a missing scope',
-    new OAuthUsageError('requires user:profile scope', 403, true),
-    credentials.expiresAt
-  ],
-  [
-    'a 401 before the stored expiry',
-    new OAuthUsageError('OAuth API returned 401', 401, true),
-    start + 3_600_000
-  ]
-])('keeps re-sending an inactive account token after %s', async (_label, error, expiresAt) => {
+it('retries 5xx server errors while holding 403 missing-scope and unexpired 401 until token change', async () => {
   vi.useFakeTimers()
-  credentials.expiresAt = expiresAt
-  vi.mocked(fetchClaudeOAuthUsage).mockRejectedValue(error)
   const service = new RateLimitService()
   service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
 
+  vi.mocked(fetchClaudeOAuthUsage).mockRejectedValue(
+    new OAuthUsageError('OAuth API returned 500', 500, false)
+  )
   for (let pass = 0; pass < 2; pass++) {
     vi.setSystemTime(start + pass * 61_000)
     await service.fetchInactiveClaudeAccountsOnOpen()
   }
   expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
+
+  for (const [error, expiresAt] of [
+    [new OAuthUsageError('requires user:profile scope', 403, true), credentials.expiresAt] as const,
+    [new OAuthUsageError('OAuth API returned 401', 401, true), start + 3_600_000] as const
+  ]) {
+    clearClaudeUsageAdmissionForTests()
+    vi.mocked(fetchClaudeOAuthUsage).mockReset().mockRejectedValue(error)
+    credentials.expiresAt = expiresAt
+    const sub = new RateLimitService()
+    sub.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
+    for (let pass = 0; pass < 2; pass++) {
+      vi.setSystemTime(start + (pass + 10) * 61_000)
+      await sub.fetchInactiveClaudeAccountsOnOpen(false, pass === 1)
+    }
+    expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
+  }
+})
+
+it('honors 429 holds across force until retryAtMs expires and coalesces concurrent forced refreshes', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  setClaudeUsageAdmissionRandomForTests(() => 0)
+  const service = new RateLimitService()
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
+
+  vi.mocked(fetchClaudeOAuthUsage).mockRejectedValueOnce(
+    new OAuthUsageError('Claude usage is rate limited right now.', 429, true, 300_000)
+  )
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
+
+  // Both non-forced and forced refreshes honor the active 429 hold.
+  vi.setSystemTime(start + 61_000)
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  await service.fetchInactiveClaudeAccountsOnOpen(false, true)
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
+
+  // Once the 429 hold expires, a fresh read proceeds.
+  vi.setSystemTime(start + 300_001)
+  vi.mocked(fetchClaudeOAuthUsage).mockResolvedValueOnce({
+    provider: 'claude',
+    session: { usedPercent: 40, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: start + 300_001,
+    error: null,
+    status: 'ok'
+  })
+  await service.fetchInactiveClaudeAccountsOnOpen(false, true)
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
+  expect(
+    (await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.session?.usedPercent
+  ).toBe(40)
+
+  // Forced refresh arriving mid-non-forced pass shares the active flight and reuses its result within 10s.
+  const nonForcedPass = Promise.withResolvers<Awaited<ReturnType<typeof fetchClaudeOAuthUsage>>>()
+  vi.mocked(fetchClaudeOAuthUsage).mockImplementationOnce(() => nonForcedPass.promise)
+  vi.setSystemTime(start + 362_000)
+  const regular = service.fetchInactiveClaudeAccountsOnOpen(false, false)
+  const forced1 = service.fetchInactiveClaudeAccountsOnOpen(false, true)
+  const forced2 = service.fetchInactiveClaudeAccountsOnOpen(false, true)
+  nonForcedPass.resolve({
+    provider: 'claude',
+    session: { usedPercent: 10, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: start + 362_500,
+    error: null,
+    status: 'ok'
+  })
+  await Promise.all([regular, forced1, forced2])
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(3)
+  expect(
+    (await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.session?.usedPercent
+  ).toBe(10)
 })

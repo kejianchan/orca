@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import AiVaultPanel from './AiVaultPanel'
 import type { AiVaultPanelHandle } from '../scope/ai-vault-panel-handle'
 import { useAiVaultSearchFocusRequest } from '../search/use-ai-vault-search-focus-request'
@@ -20,8 +21,10 @@ export default function AiVaultSidebarPanel({
       onFocusSearchHandled()
     }
   }, [focusSearch, onFocusSearchHandled])
-  const openBoard = useAppStore((s) =>
-    s.settings?.experimentalSessionManager === true ? s.openOrchestrationBoardPage : undefined
+  const openBoard = useAppStoreKey('settings', (settings) =>
+    settings?.experimentalSessionManager === true
+      ? appStoreActions.openOrchestrationBoardPage
+      : undefined
   )
   return <AiVaultPanel ref={panelRef} onOpenOrchestrationBoard={openBoard} />
 }

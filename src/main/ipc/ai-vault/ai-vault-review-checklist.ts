@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   BoardDispatchDismissResult,
@@ -25,7 +24,7 @@ import { resendBoardDispatch } from '../../session-relations/review-checklist-se
  * imported from a reviewer bot's files) with the board's own records about their entries, dispatching entries to a
  * bot or a new agent, and the owner's "won't fix".
  */
-export function registerReviewChecklistHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerReviewChecklistHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('aiVault:listReviewChecklists', (): Promise<ReviewChecklistsResult> =>
     readReviewBoard(
       getReviewChecklistDb(),

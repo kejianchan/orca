@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, EyeOff, Network, Search, X } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
@@ -74,7 +74,7 @@ function BoardRefreshButton({
 /** Full-screen board of orchestrated sessions: who dispatched whom, and how each dispatch stands. */
 export default function OrchestrationBoardPage(): React.JSX.Element {
   const t = useTranslate()
-  const closePage = useAppStore((s) => s.closeOrchestrationBoardPage)
+  const closePage = appStoreActions.closeOrchestrationBoardPage
   const { roots, sessions, workspaceStatuses, now, loading, error, refresh } =
     useOrchestrationBoardData()
   const actions = useOrchestrationBoardSessionActions(sessions)

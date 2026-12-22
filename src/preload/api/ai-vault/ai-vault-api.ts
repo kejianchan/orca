@@ -54,6 +54,7 @@ import type {
   ExecutionHostScope
 } from '../../../shared/execution-host/execution-host'
 import type {
+  AiVaultScanPartialSessionsUpdate,
   AiVaultScanProgress,
   AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
@@ -118,4 +119,7 @@ export type AiVaultApi = {
   /** The local scan entry for a request key, if it is still retained. */
   getScanProgress: (scanKey: string) => Promise<AiVaultScanProgress | null>
   onScanProgress: (callback: (update: AiVaultScanProgressUpdate) => void) => () => void
+  onScanPartialSessions?: (
+    callback: (update: AiVaultScanPartialSessionsUpdate) => void
+  ) => () => void
 }

@@ -1,18 +1,19 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store/index'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { useRepos } from '@/store/repos/use-repository-catalog'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useRepos } from '@/store/repos/use-repository-catalog'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { useAiVaultPanelWorkspace } from '../right-sidebar/ai-vault/scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelSessionResume } from '../right-sidebar/ai-vault/session-actions/use-ai-vault-panel-session-resume'
+import { useAiVaultOriginalPaneActions } from '../right-sidebar/ai-vault/session-actions/ai-vault-original-pane-actions'
 import { useAiVaultSessionLaunchActions } from '../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions'
 import { revealAiVaultSessionPath } from '../right-sidebar/ai-vault/session-actions/ai-vault-session-path-actions'
 import type { BoardNode } from './orchestration-board-model'
@@ -33,7 +34,15 @@ export function useOrchestrationBoardSessionActions(
   const { workspaceId, worktree } = useAiVaultPanelWorkspace(undefined)
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
-  const resumeTargetState = useAppStore(
+  const resumeTargetState = useAppStoreFields(
+    [
+      'projects',
+      'settings',
+      'folderWorkspaces',
+      'projectGroups',
+      'repos',
+      'worktreesByRepo'
+    ] as const,
     useShallow((state) => ({
       projects: state.projects,
       settings: state.settings,
@@ -43,13 +52,15 @@ export function useOrchestrationBoardSessionActions(
       worktreesByRepo: selectWorktreesByRepo(state)
     }))
   )
-  const agentCmdOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
+  const agentCmdOverrides = useAppStoreKey('settings', (settings) => settings?.agentCmdOverrides)
+  const { getSessionPaneOwnerWorkspaceId } = useAiVaultOriginalPaneActions()
   const { getSessionResumeState } = useAiVaultPanelSessionResume({
     sessions,
     repos,
     allWorktrees,
     workspaceId,
-    resumeTargetState
+    resumeTargetState,
+    getSessionPaneOwnerWorkspaceId
   })
   const launch = useAiVaultSessionLaunchActions({
     activeWorktree: worktree ?? null,
