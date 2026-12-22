@@ -207,8 +207,9 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
         </Tab>
         <Tab value="records" label="记录">
           <Stack gap="xs">
-            {sub.activity.map((entry, index) => (
-              <Text key={`${entry.at}|${index}`} size="xs" muted>
+            {sub.activity.map((entry) => (
+              // 记录只追加；同一时刻的多条（如同时改状态和阶段）靠动作与前后值区分。
+              <Text key={`${entry.at}|${entry.action}|${entry.from}|${entry.to}`} size="xs" muted>
                 {recordText(entry)}
               </Text>
             ))}
