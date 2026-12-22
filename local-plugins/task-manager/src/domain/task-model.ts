@@ -5,6 +5,23 @@ export type TaskStatus = 'todo' | 'doing' | 'review' | 'done' | 'cancelled'
 /** 对齐 Linear `state.type` 的状态分类。 */
 export type StateCategory = 'unstarted' | 'started' | 'completed' | 'canceled'
 
+/** 一次指派：发给了哪个 Bot、什么时候。 */
+export type AssignRecord = { bot: string; at: string }
+
+/** 操作记录的动作类型：assign 指派；status 改状态。 */
+export type ActivityAction = 'assign' | 'status'
+
+/** 一条操作记录。status：from/to 是状态值（todo…）；assign：from 是原负责 Bot（无则 null），to 是新 Bot。 */
+export type ActivityEntry = {
+  at: string
+  /** 操作人：面板操作记「主人」，回写命令记 Bot 名或「命令行」。 */
+  by: string
+  action: ActivityAction
+  from: string | null
+  to: string
+  note: string
+}
+
 export type Task = {
   id: string
   /** 人类可读编号 T-1、T-2…，删除不回收。 */
@@ -19,6 +36,12 @@ export type Task = {
   dueDate: string | null
   /** 第一期不在界面编辑，预留。 */
   labels: string[]
+  /** 当前指派的 Bot 名；未指派为 null。 */
+  assignee: string | null
+  /** 历次指派，按时间先后追加；重新指派保留历史。 */
+  assignHistory: AssignRecord[]
+  /** 操作记录（指派、改状态），按时间先后追加。 */
+  activity: ActivityEntry[]
   createdAt: string
   updatedAt: string
 }
@@ -40,7 +63,7 @@ export type TaskFile = {
   tasks: Task[]
 }
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 export const TASK_STATUSES: readonly TaskStatus[] = ['todo', 'doing', 'review', 'done', 'cancelled']
 export const TASK_PRIORITIES: readonly TaskPriority[] = ['high', 'medium', 'low']
@@ -67,7 +90,10 @@ export const STATUS_CATEGORY: Record<TaskStatus, StateCategory> = {
   cancelled: 'canceled'
 }
 
-export const LIMITS = { title: 200, source: 50, description: 5000 } as const
+/** 面板操作时记入操作记录的操作人。 */
+export const OWNER_NAME = '主人'
+
+export const LIMITS = { title: 200, source: 50, description: 5000, note: 500, actor: 50 } as const
 
 export function isTaskStatus(value: unknown): value is TaskStatus {
   return typeof value === 'string' && TASK_STATUSES.some((status) => status === value)

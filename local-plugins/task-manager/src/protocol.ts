@@ -1,6 +1,17 @@
 // 面板 <-> worker 请求契约：src/panel.tsx 与 src/worker.ts 都读它。
 import type { Task, TaskInput, TaskStatus } from './domain/task-model'
 
+/** 可指派的 Bot（来自 `orca bot list`）。 */
+export type BotInfo = {
+  name: string
+  /** 底层 agent，如 claude / codex；取不到为空串。 */
+  agent: string
+  /** Bot 的用途说明，可能为空串。 */
+  specialty: string
+  /** 已暂停的 Bot：Orca 会拒绝给它发消息（指派报 bot_paused），面板建议标注或禁用。 */
+  paused: boolean
+}
+
 declare module 'orca' {
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declare module 声明合并只对 interface 生效
   interface PluginRequests {
@@ -10,6 +21,26 @@ declare module 'orca' {
     'tasks.update': { input: { id: string; patch: Partial<TaskInput> }; output: Task }
     'tasks.setStatus': { input: { id: string; status: TaskStatus }; output: Task }
     'tasks.delete': { input: { id: string }; output: { ok: true } }
+    /**
+     * 实时读取 `orca bot list`；读取失败抛 code 'orca_unavailable' + 中文 message。
+     * 本机 Orca 太旧、没有给 Bot 发消息的宿主方法（bots.handoff，Orca >= 1.4.319）时抛
+     * code 'orca_outdated'，message 为「当前 Orca 版本不支持指派，请更新 Orca」，
+     * 面板应提示更新 Orca 并禁用指派；其余任务功能不受影响。
+     */
+    'tasks.bots': { output: { bots: BotInfo[] } }
+    /**
+     * 给 Bot 新开会话发 handoff。成功：assignee=bot、追加 assignHistory 与 activity，
+     * 「待处理」自动转「进行中」，返回更新后的 Task，并推送 tasks.changed。
+     * 经宿主方法 bots.handoff 发送，发件人是插件本身（plugin:local.task-manager），不依赖终端或会话。
+     * 失败时不改任何数据，message 是简短中文，原始原因写插件日志。失败 code：
+     * 'orca_outdated'（当前 Orca 版本不支持指派，请更新 Orca）、'bot_not_found'（发送失败：找不到这个 Bot）、
+     * 'bot_paused'（发送失败：Bot 已暂停）、'bots_disabled'（发送失败：Bot 功能已关闭）、
+     * 'capability_denied'（发送失败：没有权限，请在 Orca 里给插件开启「给 Bot 发消息」）、
+     * 'send_failed'（发送失败：Orca 没能完成发送，其他原因）；
+     * 另有 Bot 名为空 'invalid'、任务不存在 'not_found'、同一任务正在指派 'busy'、回写脚本准备失败 'cli_install_failed'。
+     * 可重新指派给同一或别的 Bot，历史保留。
+     */
+    'tasks.assign': { input: { id: string; bot: string }; output: Task }
   }
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declare module 声明合并只对 interface 生效
   interface PluginPanelEvents {

@@ -1,4 +1,4 @@
-# Orca「任务管理」插件 SPEC（第一期，已按实际实现校正）
+# Orca「任务管理」插件 SPEC（第一期 + 第二期：指派给 Bot 与状态回写）
 
 > 本文件由 `.plan/spec.md` 复制并按实际实现校正；与原 spec 的差异集中列在文末「实现与原 spec 的差异」。
 
@@ -7,9 +7,9 @@
 ## 1. 形态
 
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
-- 源码目录：`orca/local-plugins/task-manager/`（本分支纯新增目录，不改 Orca 任何原有文件）。
+- 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities 仅 `storage:own`（备用，不作主存储）。engines.orca `>=1.4.246`（本机 1.4.214-local 构建在插件宿主内按最新 schema 版本计，已实测可加载）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.3.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -29,7 +29,7 @@
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "nextSeq": 13,
   "tasks": [
     {
@@ -43,6 +43,18 @@
       "planDate": "2026-12-20 或 null",
       "dueDate": "2026-12-25 或 null",
       "labels": [],
+      "assignee": "Chen 或 null",
+      "assignHistory": [{ "bot": "Chen", "at": "2026-12-22T07:00:00.000Z" }],
+      "activity": [
+        {
+          "at": "2026-12-22T07:00:00.000Z",
+          "by": "主人",
+          "action": "assign | status",
+          "from": "旧值或 null",
+          "to": "新值",
+          "note": ""
+        }
+      ],
       "createdAt": "2026-12-22T06:30:00.000Z",
       "updatedAt": "2026-12-22T06:30:00.000Z"
     }
@@ -51,11 +63,12 @@
 ```
 
 - 字段说明：`key` 为人类可读编号（T-1、T-2…，按 nextSeq 递增，删除不回收），对齐任务页 Linear `identifier` / Jira `key`；`labels` 第一期不在界面编辑，预留；时间用 ISO 字符串（同 Jira `createdAt/updatedAt`）。
+- 第二期新增字段（schemaVersion 2）：`assignee` 当前指派的 Bot 名（未指派 null）；`assignHistory` 历次指派（bot、at），重新指派只追加不覆盖；`activity` 操作记录（at 时间、by 操作人、action `assign` / `status`、from → to、note）。`status` 记录的 from/to 是状态值（todo…），`assign` 记录的 from 是原 Bot（无则 null）、to 是新 Bot。
 - 状态与分类（对齐 Linear `state.type`）：todo 待处理→unstarted；doing 进行中→started；review 待验收→started；done 已完成→completed；cancelled 已取消→canceled。「未完成」= unstarted + started。
 
 - 数据目录：macOS 用 `~/Library/Application Support/orca/task-manager/`；Windows 用 `%APPDATA%/orca/task-manager/`；其他平台用 `$XDG_CONFIG_HOME`（默认 `~/.config`）`/orca/task-manager/`。环境变量 `ORCA_TASK_MANAGER_DATA_DIR` 可覆盖（测试用临时目录就靠它；store 本身也接受注入 `dataDir`）。
-- 并发：同一进程内的读-改-写串行执行；`nextSeq` 偏小时按已有 key 最大值修正。
-- `schemaVersion` 比插件新时拒绝读写并提示更新插件；迁移入口 `migrate()` 目前为空操作。
+- 并发：同一进程内的读-改-写串行执行；跨进程（worker 与 `bin/task.mjs`）用文件锁（见第 10 节）；`nextSeq` 偏小时按已有 key 最大值修正。
+- `schemaVersion` 比插件新时拒绝读写并提示更新插件；`migrate()` 逐级升级旧数据：v1 → v2 给每条任务补 `assignee: null`、`assignHistory: []`、`activity: []`，旧字段不丢；写回后文件即为 v2。
 
 ## 3. 业务规则
 
@@ -64,7 +77,7 @@
 - 日期格式 `YYYY-MM-DD`，可空；格式不对或计划日期晚于截止日期时提示且不保存。
 - 逾期：截止日期 < 今天（本机日期），且状态不是「已完成 / 已取消」→ 红色「逾期 N 天」标记；截止日为今天显示「今天到期」。
 - 改状态、编辑都刷新 updatedAt；createdAt 不变。
-- 删除需二次确认（按钮变为「确认删除」，3 秒内再按一次才删）。
+- 删除需二次确认（展开详情里的「删除」原地变为「确认删除」，3 秒内再按一次才删）。
 - 筛选：状态（全部 / 未完成〔默认〕/ 各状态）、优先级（全部 / 高 / 中 / 低）；关键字搜索标题与来源。
 - 排序：截止日期升序（默认，无截止日期排最后）/ 优先级 / 最近更新。
 - 筛选与排序选项记住（面板 atom persist: plugin）。搜索关键字不记。
@@ -80,8 +93,13 @@
 | `tasks.update`                                              | `{ id, patch: Partial<TaskInput> }` | `Task`                              |
 | `tasks.setStatus`                                           | `{ id, status }`                    | `Task`                              |
 | `tasks.delete`                                              | `{ id }`                            | `{ ok: true }`                      |
+| `tasks.bots`                                                | 无                                  | `{ bots: BotInfo[] }`               |
+| `tasks.assign`                                              | `{ id, bot }`                       | `Task`                              |
 | 推送 `tasks.changed`                                        | `{ count }`                         | 所有打开的面板刷新                  |
 | 校验失败抛 `code: 'invalid'` + 中文 message，面板就地显示。 |
+
+- `BotInfo = { name, agent, specialty, paused }`（来自 `orca bot list`）。`tasks.bots` 读取失败抛 `code: 'orca_unavailable'`；本机 Orca 没有宿主方法 `bots.handoff`（旧版）时抛 `code: 'orca_outdated'`、message「当前 Orca 版本不支持指派，请更新 Orca」，供面板提示更新并禁用指派（其余任务功能照常）；`tasks.assign` 发送失败（任务未改动）按原因抛不同 code，message 均为简短中文：`orca_outdated`「当前 Orca 版本不支持指派，请更新 Orca」、`bot_not_found`「发送失败：找不到这个 Bot」、`bot_paused`「发送失败：Bot 已暂停」、`bots_disabled`「发送失败：Bot 功能已关闭」、`capability_denied`「发送失败：没有权限，请在 Orca 里给插件开启「给 Bot 发消息」」、`send_failed`「发送失败：Orca 没能完成发送」（其他原因）；原始原因只写插件日志（`orca.log`）。Bot 名为空 `invalid`，任务不存在 `not_found`，同一任务正在指派 `busy`，回写脚本准备失败 `cli_install_failed`。
+- 面板经 `tasks.setStatus` / `tasks.update` 改状态时，worker 记一条 `activity`，操作人为「主人」。
 
 ## 5. 界面草图（右侧边栏面板，窄屏纵向布局；v2 紧凑版）
 
@@ -91,14 +109,24 @@
 │ [搜索标题 / 来源                      ]  │
 │ 共 12 条  逾期 2  今天到期 1             │   ← 逾期/今天到期为 0 时不显示
 ├────────────────────────────────────┤
-│ 高 订单导出支持 Excel   [逾期 2 天] [⌄] │   ← 标题行：彩色优先级(高红/中橙/低灰)+加粗标题+到期徽标+展开图标
-│ T-1 · 来源 张三 · 计划 12-18 → 截止 12-20 · 更新 12-22 14:53 │  ← 元信息行，编号弱化，空项不显示
-│ [🔵 进行中 ▾] [→]            [✎] [🗑]  │   ← 操作行：状态浮层下拉 + 推进到下一状态 + 编辑/删除
+│ 高 订单导出支持 Excel   [逾期 2 天] [⌄] │   ← 标题行：彩色优先级 + 16px 加粗标题 + 到期徽标 + 展开图标
+│ T-1 · 张三 · 截止 12-20                 │   ← 元信息行：一行、弱化，放不下省略；不含更新时间
+│ [🔵 进行中 ▾] [→]      [Starting Bot ▾] │   ← 操作行：只有「状态 + 推进」和「指派」两个控件，永不换行
 └────────────────────────────────────┘
-展开时描述（Markdown）与创建 / 更新时间显示在元信息行下方。
+选中 Bot 待发时（状态与推进让位，这一行只放指派）：
+│ [Starting Bot ▾] [派给] [×]             │   ← 「派给」悬停提示「派给 Starting Bot」；发送中显示「发送中…」
+展开详情（编辑 / 删除在这里）：
+│ 描述（Markdown）                         │
+│ 创建 12-19 10:00 · 更新 12-22 15:28      │
+│ 已指派 Starting Bot · 12-22 15:30        │
+│ 指派历史（n）/ 操作记录（含 Bot 回写）    │
+│ [✎ 编辑] [🗑 删除]                       │   ← 「删除」原地变「确认删除」（同宽），3 秒内再按才删
+发送失败：操作行下多一行红色错误，选择保留，可直接重试。
 状态下拉（Select 浮层，选项前带彩色圆点）：⚪待处理 🔵进行中 🟡待验收 🟢已完成 ⚫已取消；
 推进按钮：待处理→进行中→待验收→已完成，已完成 / 已取消不显示。
-删除：图标 → 变成红色「确认删除」按钮，3 秒内再按才删。
+指派下拉：占位「指派」；已指派时直接显示当前 Bot（不再单独占一行「已指派 X」）；选项为 Bot 列表（已暂停的标注「（已暂停）」），
+已指派任务多一项「重新发送给 X」（X 为当前 Bot）。选中只是待发，点「派给」才发送，× 取消并恢复显示当前 Bot。
+Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用（占位「获取失败」/「暂无 Bot」）并给刷新按钮。
 
 新建 / 编辑（同一面板内切换成表单，取消返回列表）
 ┌ 新建任务 ───────────────────────────┐
@@ -117,8 +145,10 @@
 
 ## 6. 代码分层（为接入任务页做准备）
 
-- `src/domain/`：纯 TS，无 Node / Orca 依赖。`task-model.ts`（类型、状态/优先级常量与中文名、分类映射）、`task-rules.ts`（校验、新建/更新、逾期计算、筛选、排序）、`task-source-adapter.ts`（把 Task 映射成任务页通用 issue 形状，见第 7 节）。
-- `src/storage/task-file-store.ts`：Node fs 读写 tasks.json（原子写、.bak、损坏保护、schemaVersion 迁移入口）。
+- `src/domain/`：纯 TS，无 Node / Orca 依赖（第二期新增 `assign-message.ts`：指派消息正文；`task-rules.ts` 增 `applyAssign`、`filterTasks` 的 `assignee` 条件）。`task-model.ts`（类型、状态/优先级常量与中文名、分类映射）、`task-rules.ts`（校验、新建/更新、逾期计算、筛选、排序）、`task-source-adapter.ts`（把 Task 映射成任务页通用 issue 形状，见第 7 节）。
+- `src/storage/task-file-store.ts`：Node fs 读写 tasks.json（原子写、.bak、损坏保护、schemaVersion 迁移、跨进程文件锁 `file-lock.ts`）；`task-file-watcher.ts` 监听外部改动。
+- `src/integration/orca-cli.ts`：定位并调用 orca 命令行（只读 Bot 列表），经可注入的 `RunOrca`；`src/integration/orca-host-handoff.ts`：经宿主方法 `bots.handoff` 给 Bot 发 handoff，并把宿主的拒绝原因翻成中文提示。
+- `bin/task.mjs`：状态回写命令（无依赖，独立实现同一套数据格式与规则）；`src/integration/cli-installer.ts` 把它同步到 `<数据目录>/bin/task.mjs`。
 - `src/worker.ts`：只做注册 `tasks.*` 处理器 → 调 domain + storage → 推送 `tasks.changed`。
 - `src/panel.tsx`（及拆出的子组件文件）：只通过 `plugin.request('tasks.*')` 访问数据，不直接读写存储；筛选、排序、逾期统计调用 `domain/task-rules.ts` 的纯函数（面板可 import 相对文件）。
 
@@ -138,13 +168,14 @@
    | status + 中文名 | state { id, name, type: unstarted/started/completed/canceled } / status |
    | priority high/medium/low | priority：Linear 数值 2/3/4；Jira 名称 High/Medium/Low |
    | source | reporter.displayName |
+   | assignee | assignee.displayName（Linear `assignee { displayName }` / Jira 同名字段；未指派为 null） |
    | dueDate | dueDate |
    | planDate | startDate（任务页暂无，放 metadata） |
    | labels | labels |
    | createdAt / updatedAt | createdAt / updatedAt |
    | — | url：无（本地任务无外链） |
 
-## 8. 不涉及
+## 8. 不涉及（第一期）
 
 - 不改 Orca 原有任何文件；不碰编排看板、工作区、分支目录；不做与 TASK.md / 看板的关联。
 - 不做提醒通知、导入导出、多人同步（留给后续期）。
@@ -154,4 +185,44 @@
 - 面板的表单草稿（`draft`）、卡片展开（`expanded`）、删除确认（`deleteArm`）也用 `persist: 'plugin'` 的 atom 保存：组件面板没有别的方式在 `orca plugin check` 场景里预置这些状态。后果：未保存的表单重开面板仍在；删除确认带时间戳，超过 3 秒即失效（不会被误确认）。
 - 新增 `src/panel-state.ts`、`src/node-shim.d.ts`；数据目录支持环境变量覆盖。
 - 无日期选择器：日期用文本框填 `YYYY-MM-DD`。
-- 界面 v2：筛选下拉隐藏标签、选项文字自带含义（如「全部优先级」）；优先级用彩色文字而非徽标；卡片状态改为浮层 Select（选项带彩色圆点 emoji，Box 限宽 124）加「推进到下一状态」图标按钮（v3 撤掉了 v2 的原位展开状态条与 `statusMenu` atom）；卡片三行：标题行（优先级 + 标题 + 到期徽标 + 展开图标）→ 元信息行（编号开头）→ 操作行；编辑 / 删除为图标按钮；统计行中逾期、今天到期为 0 时不显示；卡片元信息合并为一行，空项不显示。
+- 界面 v4（极简卡片，第二期）：折叠态操作行只有「状态 + 推进」和「指派」；编辑 / 删除（带文字的按钮）、更新时间、指派时间、指派历史、操作记录都在展开详情里；元信息一行省略、不含更新时间；标题 16px。指派流程：下拉选 Bot（可随时改选）→ 「派给」才发送、× 取消；待发 / 发送中状态与推进让位；全局只有一张卡片处于待发；发送失败保留选择。Bot 列表面板打开时预取缓存（`tasks.bots`），重开面板才刷新；待发选择、发送中、错误、Bot 列表都不持久化。
+  - 宽度预算（以右侧栏 360px 为参照，源码依据：`PluginDeclarativeView` 容器 `p-3` 左右各 12 且 `scrollbar-gutter: stable`〔`scrollbar-sleek` 槽最多 12〕→ 面板内容区 ≈ 360 - 24 - 12 = 324；卡片 `border` 2 + `paddingX sm` 左右各 8 → 卡片内可用 ≈ 306，再留约 8 的余量按 298 算）：状态下拉 Box 116 + 推进 24 + 间距 4 + 4 + Bot 下拉上限 150 = 298。Select 触发器固定 `h-8 text-sm px-3`、值单行省略，Box 宽度 = 文字宽 + 内边距 24 + 边框 2 + 文字与箭头间距 8 + 箭头 16 + 余量 8，夹在 84–150 之间；比 Starting Bot 更长的名字用省略号。
+  - 已指派后无法再选「同一个」Bot 触发重发（Select 选同值不触发 onChange），所以下拉里单独放「重新发送给 X」项。
+- 界面 v2：筛选下拉隐藏标签、选项文字自带含义（如「全部优先级」）；优先级用彩色文字而非徽标；卡片状态改为浮层 Select（选项带彩色圆点 emoji，v4 起 Box 限宽 116）加「推进到下一状态」图标按钮（v3 撤掉了 v2 的原位展开状态条与 `statusMenu` atom）；卡片三行：标题行（优先级 + 标题 + 到期徽标 + 展开图标）→ 元信息行（编号开头）→ 操作行；编辑 / 删除为图标按钮；统计行中逾期、今天到期为 0 时不显示；卡片元信息合并为一行，空项不显示。
+
+## 10. 指派与回写（第二期）
+
+### 指派（`tasks.assign { id, bot }`）
+
+1. 读任务，生成 handoff 消息：主题 `任务 T-n：标题`；正文含编号、标题、来源、优先级、计划日期、截止日期、描述，末尾写明状态回写方法（开工 `doing`、交付 `review`〔待验收〕、主人验收通过后 `done`〔已完成〕），命令形如 `node '<数据目录>/bin/task.mjs' status T-n doing --note "…" --by '<Bot 名>'`。路径是固定位置而不是插件安装目录：安装目录带内容哈希（`plugins/local.task-manager/<哈希>/`），每次重装都会变，已发给 Bot 的消息会失效。每次指派前（不在 worker 激活时，避免 `orca plugin test / check` 写到真实数据目录），把插件目录（`import.meta.url` 上两级）里的 `bin/task.mjs` 复制到 `<数据目录>/bin/task.mjs`（内容不同才覆盖，tmp + rename）；复制失败则抛 `cli_install_failed`，不发送、不改数据。路径用单引号包裹以容纳空格。
+2. 调宿主方法 `bots.handoff { bot, title: <主题>, body: <正文> }`（需 capability `bots:handoff`），给该 Bot 新开会话并投递 handoff。**不再用 `orca orchestration send`**：命令行发送要靠调用方的终端或会话身份，worker 没有（环境变量被收窄），CLI 会隐式借用焦点工作区的活动终端，Orca 重启后直接报错。发件人由 Orca 按调用方插件确定为 `plugin:local.task-manager`，插件不传也不能传；Bot 读到的发件人是「plugin "任务管理" (local.task-manager)」，不会显示成主人的指令。先用 `orca.host.has('bots.handoff')` 判断宿主有没有该方法，没有则直接报 `orca_outdated`（不准备脚本、不改数据）。
+   - 回复：插件不收信。投递的信里没有 `[Reply:]` 提示，并声明「插件不接收回复」；正文开头写「此消息由任务管理插件发送，插件不接收回复，进展请用下面的回写命令」。Bot 若仍对它 reply，Orca 会拒绝并说明（`plugin_no_reply`：「plugin:… is a plugin, and a plugin does not receive replies, so no reply was sent…」），不会把回复投进别人的信箱；请求结束的通知按「发件人已不在」安静处理（不给插件、也不给别人发信）。
+3. 成功后才写数据：`assignee=bot`、`assignHistory` 追加（bot、时间）、`activity` 追加一条 `assign`；状态为「待处理」时改「进行中」（写进该条记录的 note），其他状态不动；推送 `tasks.changed`。
+4. 发送失败：不改任何数据，按原因抛第 4 节列出的 code 与简短中文（原始原因写日志）。消息已发出但落盘失败时，错误文案会明说「已发给 Bot，但记录指派失败」。
+5. 可重新指派给别的（或同一）Bot，历史保留。
+
+- 读 Bot 列表仍用 orca 命令行（`orca bot list` 不需要终端或会话身份）。orca 命令行定位（worker 环境变量被收窄，GUI 启动时 PATH 里可能没有 orca），依次尝试：宿主可执行文件同级的 `../Resources/bin/orca`（App 包内）→ PATH 中的 `orca` → 常见安装位置（`/Applications/Orca.app/…`、`~/Applications/Orca.app/…`、`/usr/local/bin/orca` 等）。都找不到时报「找不到 orca 命令行工具」。
+- `tasks.bots`：先判断宿主有没有 `bots.handoff`（没有报 `orca_outdated`）；有则实时执行 `orca bot list --json`，取 `result.bots[]` 的 name / agent / specialty / paused。已暂停的 Bot 现在发不出去（宿主答 `bot-paused`），面板应标注或禁用。
+- 读 Bot 列表经可注入的 `RunOrca`（`worker.ts` 的 `setWorkerDeps`，仅测试用），测试不会真的执行 orca；发送走宿主方法，测试用 `orca/testing` 的 `mockHost`（可配 `results['bots.handoff']`、`capabilities`），断言指派时不调用命令行、清空终端/会话环境变量后仍照常发送。
+
+### 回写命令（`bin/task.mjs`）
+
+- `node bin/task.mjs status <T-n> <todo|doing|review|done|cancelled> [--note "…"] [--by "…"]`；`--help` 查看用法。
+- 回写人：`--by`，缺省取环境变量 `ORCA_TASK_BY`，再缺省记「命令行」。旧状态与新状态相同时不改动、不记录。
+- 记入该任务 `activity`（时间、回写人、`status`、旧 → 新、note）并刷新 `updatedAt`。
+- 数据目录解析（含 `ORCA_TASK_MANAGER_DATA_DIR`）、原子写 + `.bak`、损坏保护、schemaVersion 检查与 worker 一致；v1 文件由命令迁移后写回 v2。数据文件不存在时不创建，提示先在面板创建任务。
+- 退出码：0 成功；1 失败（编号不存在 / 文件损坏 / 版本过新 / 被占用 / 写入失败）；2 用法有误（参数缺失、状态非法、编号格式不对）。错误信息输出到 stderr，均为中文。
+
+### 文件锁
+
+- 锁文件 `tasks.json.lock`，`wx` 独占创建，内容 `{pid, token, at}`；worker 与命令行的读-改-写都先拿锁（worker 同进程内仍先排队）。
+- 残留锁判定：持锁 pid 已不存在、或锁龄超过 30 秒、或内容不完整且文件超过 30 秒，视为过期；接管时重读确认仍是同一把再删除重抢。解锁只删自己的锁。等待超过 10 秒报「数据文件正被其他进程占用」。
+- 已知局限：两个进程同时接管同一把过期锁存在毫秒级竞争窗口（先重读比对缩小，但不是内核级原子）；跨机器共享目录（网络盘）不保证 pid 判断有效，靠锁龄兜底。
+
+### 监听外部改动
+
+- worker 监听数据目录中的 `tasks.json`（目录监听，因为写入用 rename 替换文件），去抖 120ms 后比对内容：与自己最近一次写入、或上次已推送内容相同则跳过（自己的写入不会重复推送，也不会形成循环），否则推送 `tasks.changed`。数据目录尚不存在时，首次写入后再开始监听。
+
+### 筛选
+
+- `filterTasks` 的 `TaskFilter.assignee?`：`'all'`（默认）/ `'unassigned'` / `assigneeFilterOf(bot)`（即 `bot:<名字>`）。

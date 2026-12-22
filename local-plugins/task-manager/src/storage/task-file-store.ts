@@ -12,6 +12,8 @@ import {
   type TaskFile
 } from '../domain/task-model'
 import { keySeq } from '../domain/task-rules'
+import { isRecord } from '../type-guards'
+import { LOCK_SUFFIX, withLock, type LockOptions } from './file-lock'
 
 export const DATA_FILE = 'tasks.json'
 export const DATA_DIR_ENV = 'ORCA_TASK_MANAGER_DATA_DIR'
@@ -51,15 +53,38 @@ export function resolveDataDir(
   return join(env.XDG_CONFIG_HOME || join(home, '.config'), 'orca', 'task-manager')
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
+function isListOf(value: unknown, check: (item: Record<string, unknown>) => boolean): boolean {
+  return Array.isArray(value) && value.every((item) => isRecord(item) && check(item))
+}
+
+function isAssignRecord(r: Record<string, unknown>): boolean {
+  return typeof r.bot === 'string' && typeof r.at === 'string'
+}
+
+function isActivityEntry(r: Record<string, unknown>): boolean {
+  return (
+    typeof r.at === 'string' &&
+    typeof r.by === 'string' &&
+    (r.action === 'assign' || r.action === 'status') &&
+    (r.from === null || typeof r.from === 'string') &&
+    typeof r.to === 'string' &&
+    typeof r.note === 'string'
+  )
+}
+
 function isTask(value: unknown): value is Task {
-  if (!value || typeof value !== 'object') {
+  if (!isRecord(value)) {
     return false
   }
-  const t = value as Record<string, unknown>
+  const t = value
   const nullableDate = (v: unknown): boolean => v === null || typeof v === 'string'
   return (
     typeof t.id === 'string' &&
@@ -72,14 +97,27 @@ function isTask(value: unknown): value is Task {
     nullableDate(t.planDate) &&
     nullableDate(t.dueDate) &&
     Array.isArray(t.labels) &&
+    (t.assignee === null || typeof t.assignee === 'string') &&
+    isListOf(t.assignHistory, isAssignRecord) &&
+    isListOf(t.activity, isActivityEntry) &&
     typeof t.createdAt === 'string' &&
     typeof t.updatedAt === 'string'
   )
 }
 
-/** schemaVersion 迁移入口：目前只有 v1，未来在这里按版本逐级升级。 */
+/** schemaVersion 迁移入口：逐级升级到当前版本；不丢字段，只补默认值。 */
 export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
-  return raw
+  let current = raw
+  if (typeof current.schemaVersion === 'number' && current.schemaVersion < 2) {
+    // v1 -> v2：任务新增 assignee / assignHistory / activity。
+    const tasks = Array.isArray(current.tasks)
+      ? current.tasks.map((task: unknown) =>
+          isRecord(task) ? { assignee: null, assignHistory: [], activity: [], ...task } : task
+        )
+      : current.tasks
+    current = { ...current, schemaVersion: 2, tasks }
+  }
+  return current
 }
 
 function parseFile(text: string, path: string): TaskFile {
@@ -94,10 +132,10 @@ function parseFile(text: string, path: string): TaskFile {
   } catch {
     throw corrupt('不是合法 JSON')
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     throw corrupt('格式不对')
   }
-  const obj = raw as Record<string, unknown>
+  const obj = raw
   if (typeof obj.schemaVersion !== 'number') {
     throw corrupt('缺少 schemaVersion')
   }
@@ -120,30 +158,42 @@ function parseFile(text: string, path: string): TaskFile {
 export type TaskFileStore = {
   readonly dataDir: string
   readonly filePath: string
+  /** 本进程最近一次写入的文件全文（监听外部修改时用来识别自己的写入）。 */
+  readonly lastWrittenText: string | null
+  /** 文件原文；不存在返回 null。 */
+  readRaw(): Promise<string | null>
   /** 读取当前数据；文件不存在返回空数据；损坏抛 StoreError('corrupt')。 */
   read(): Promise<TaskFile>
-  /** 串行化的读-改-写：fn 返回新数据与结果；fn 抛错则不写盘。 */
+  /** 串行化的读-改-写（进程内排队 + 跨进程文件锁）：fn 返回新数据与结果；fn 抛错则不写盘。 */
   transact<T>(fn: (data: TaskFile) => { data: TaskFile; result: T }): Promise<T>
 }
 
-export function createTaskFileStore(options: { dataDir: string }): TaskFileStore {
+export function createTaskFileStore(options: {
+  dataDir: string
+  lock?: LockOptions
+}): TaskFileStore {
   const dataDir = options.dataDir
+  let lastWrittenText: string | null = null
   const filePath = join(dataDir, DATA_FILE)
   const tmpPath = `${filePath}.tmp`
   const bakPath = `${filePath}.bak`
+  const lockPath = `${filePath}${LOCK_SUFFIX}`
   let queue: Promise<unknown> = Promise.resolve()
 
-  async function read(): Promise<TaskFile> {
-    let text: string
+  async function readRaw(): Promise<string | null> {
     try {
-      text = await readFile(filePath, 'utf8')
+      return await readFile(filePath, 'utf8')
     } catch (error) {
       if (isNotFound(error)) {
-        return emptyTaskFile()
+        return null
       }
-      throw new StoreError('io', `读取任务数据失败：${(error as Error).message}`)
+      throw new StoreError('io', `读取任务数据失败：${errorMessage(error)}`)
     }
-    return parseFile(text, filePath)
+  }
+
+  async function read(): Promise<TaskFile> {
+    const text = await readRaw()
+    return text === null ? emptyTaskFile() : parseFile(text, filePath)
   }
 
   async function write(data: TaskFile): Promise<void> {
@@ -156,24 +206,53 @@ export function createTaskFileStore(options: { dataDir: string }): TaskFileStore
           throw error
         }
       }
-      await writeFile(tmpPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+      const text = `${JSON.stringify(data, null, 2)}\n`
+      await writeFile(tmpPath, text, 'utf8')
       await rename(tmpPath, filePath)
+      lastWrittenText = text
     } catch (error) {
-      throw new StoreError('io', `写入任务数据失败：${(error as Error).message}`)
+      throw new StoreError('io', `写入任务数据失败：${errorMessage(error)}`)
     }
   }
 
   function transact<T>(fn: (data: TaskFile) => { data: TaskFile; result: T }): Promise<T> {
     const run = async (): Promise<T> => {
-      const current = await read()
-      const { data, result } = fn(current)
-      await write(data)
-      return result
+      try {
+        await mkdir(dataDir, { recursive: true })
+      } catch (error) {
+        throw new StoreError('io', `写入任务数据失败：${errorMessage(error)}`)
+      }
+      try {
+        return await withLock(
+          lockPath,
+          async () => {
+            const current = await read()
+            const { data, result } = fn(current)
+            await write(data)
+            return result
+          },
+          options.lock
+        )
+      } catch (error) {
+        if (error instanceof Error && error.name === 'LockTimeoutError') {
+          throw new StoreError('io', error.message)
+        }
+        throw error
+      }
     }
     const next = queue.then(run, run)
     queue = next.catch(() => undefined)
     return next
   }
 
-  return { dataDir, filePath, read, transact }
+  return {
+    dataDir,
+    filePath,
+    get lastWrittenText() {
+      return lastWrittenText
+    },
+    readRaw,
+    read,
+    transact
+  }
 }

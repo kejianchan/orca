@@ -1,7 +1,8 @@
 // What each side of a bot request reads, worked out from Orca's record of it: who sent it and for whom,
 // how to answer and where the answer appears, and what the sender does when an answer comes back.
-import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
+import { askedByOf, askersOf } from './bot-request-askers'
 import { slackPlaceOfConversation } from '../../shared/connectors/slack-place'
+import { pluginAnswerLines, pluginSenderLabel } from './bot-request-plugin-view'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { slackThreadPostCommand } from '../../shared/bots/bot-item-report-hint'
 import type { BotRequestConversation, BotWakingPlace } from './bot-request-asker'
@@ -17,6 +18,8 @@ import { selfNamedSenderName } from '../../shared/orchestration/mailbox/sender-a
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
 import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 
+export { botRequestAskerLabel } from './bot-request-askers'
+
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
   group?: BotGroupPeerScope
@@ -27,6 +30,8 @@ export type BotRequestRecord = {
   /** Sent by an agent on a computer paired with this one, either side of the pairing ('' when
    *  unnamed; see PairedSender); `fromBotName` is then that computer's bot. */
   fromPairedComputer?: string
+  /** Sent by this plugin, through its host (`bots.handoff`); `from` is `plugin:<key>`. */
+  fromPluginName?: string
   /** Read only, from records saved before `fromPairedComputer`: a paired server's agent. */
   fromPairedServer?: string
   /** Read only, from records saved before `fromPairedComputer`: a paired computer (null unnamed). */
@@ -62,9 +67,6 @@ export type BotRequestRecord = {
 
 const CHANNELS = new Set(['public_channel', 'private_channel', 'channel'])
 
-const askedByOf = (record: Pick<BotRequestRecord, 'askers' | 'askedBy'>): BotRequestAsker[] =>
-  record.askedBy ?? record.askers
-
 /** The Slack thread a handed-over job is answered in, as the receiving bot itself; null anywhere
  *  else (a DM is the asker's with the sender's own app; Linear and GitHub share one app), where the
  *  answer goes back to the sender to pass on. */
@@ -81,21 +83,6 @@ export function botRequestAnswerRef(record: BotRequestRecord): string | null {
     ? `slack:${place.teamId}:${place.channelId}:${place.threadTs}`
     : null
 }
-
-// A source a paired newer Orca named reads as it sent it.
-const SOURCE_NAMES: Partial<Record<string, string>> = CONNECTOR_SOURCE_NAMES
-
-export function botRequestAskerLabel(asker: BotRequestAsker): string {
-  if (asker.kind === 'owner') {
-    return 'your owner'
-  }
-  return asker.kind === 'person'
-    ? `${asker.name ?? 'someone'} on ${SOURCE_NAMES[asker.source] ?? asker.source}`
-    : 'someone Orca cannot name'
-}
-
-const askersOf = (record: BotRequestRecord): string =>
-  askedByOf(record).map(botRequestAskerLabel).join(', ')
 
 /** Who sent it, as the receiving bot reads it; `from` is the mail's sender address, which names a
  *  sender that is no bot or agent (a script's `--from qa-gate`, here or on a paired computer). */
@@ -206,7 +193,7 @@ export function botRequestView(
   from: string,
   questionLinked = false
 ): Record<string, string> {
-  const sender = senderOf(record, from)
+  const sender = pluginSenderLabel(record, from) ?? senderOf(record, from)
   const askers = askersOf(record)
   if (record.purpose === 'status') {
     return {
@@ -223,6 +210,10 @@ export function botRequestView(
       ? 'handoff: the job is yours now'
       : 'question: answer it; the job stays theirs'
   const base = { from: sender, for: askers, ...originLine(record), kind }
+  const toPlugin = pluginAnswerLines(from)
+  if (toPlugin) {
+    return { ...base, ...toPlugin }
+  }
   const ref = questionLinked ? null : botRequestAnswerRef(record)
   if (ref) {
     return {

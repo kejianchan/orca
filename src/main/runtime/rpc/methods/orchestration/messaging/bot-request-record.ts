@@ -79,8 +79,15 @@ export function answersRequest(
  *  pairing). That bot is no bot of this Orca's, so only its name is kept, beside its computer. */
 export function botRequestSender(
   bot: Pick<Bot, 'id' | 'name'> | null,
-  paired: ActingMail['pairedSender']
-): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless'> {
+  paired: ActingMail['pairedSender'],
+  pluginName?: string
+): Pick<
+  BotRequestRecord,
+  'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'fromPluginName' | 'cardless'
+> {
+  if (pluginName !== undefined) {
+    return { fromBotId: null, fromBotName: null, fromPluginName: pluginName }
+  }
   if (paired) {
     return {
       fromBotId: null,

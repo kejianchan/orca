@@ -33,13 +33,17 @@ import {
   filterTasks,
   overdueDays,
   sortTasks,
+  assigneeFilterOf,
+  type AssigneeFilter,
   type PriorityFilter,
   type SortKey,
   type StatusFilter
 } from './domain/task-rules'
+import { AssignControl, AssignDetails, AssignError, STATUS_WIDTH, isPicking } from './panel-assign'
 import { FormView } from './panel-form'
 import {
   actionErrorAtom,
+  assigneeFilterAtom,
   changeStatus,
   deleteArmAtom,
   draftAtom,
@@ -54,6 +58,7 @@ import {
   pressDelete,
   priorityFilterAtom,
   refresh,
+  loadBots,
   sortAtom,
   statusFilterAtom,
   tasksAtom,
@@ -81,6 +86,7 @@ export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(plugin.on('tasks.changed', () => void refresh()))
   void refresh()
   expireDeleteArm()
+  void loadBots()
 }
 
 const PRIORITY_TONE = { high: 'danger', medium: 'warning', low: undefined } as const
@@ -102,6 +108,24 @@ const NEXT_STATUS: Partial<Record<TaskStatus, TaskStatus>> = {
   review: 'done'
 }
 
+/** 「指派给」筛选里的 Bot 名：任务里出现过的，加上当前已选的（即使它已无任务）。 */
+function isAssigneeFilter(value: string): value is AssigneeFilter {
+  return value === 'all' || value === 'unassigned' || value.startsWith('bot:')
+}
+
+function assigneeNames(tasks: Task[], selected: AssigneeFilter): string[] {
+  const names = new Set<string>()
+  for (const t of tasks) {
+    if (t.assignee) {
+      names.add(t.assignee)
+    }
+  }
+  if (selected.startsWith('bot:')) {
+    names.add(selected.slice('bot:'.length))
+  }
+  return [...names].sort()
+}
+
 function DueBadge({ task, day }: { task: Task; day: string }) {
   const state = dueState(task, day)
   if (state === 'overdue') {
@@ -118,7 +142,7 @@ function StatusControl({ task }: { task: Task }) {
   const next = NEXT_STATUS[task.status]
   return (
     <Row gap="xs" align="center">
-      <Box width={124}>
+      <Box width={STATUS_WIDTH}>
         <Select
           label={`修改 ${task.key} 的状态`}
           labelHidden
@@ -145,24 +169,24 @@ function StatusControl({ task }: { task: Task }) {
 function TaskCard({ task, day }: { task: Task; day: string }) {
   const expanded = read(expandedAtom)[task.id] === true
   const armed = read(deleteArmAtom)?.id === task.id
+  const picking = isPicking(task)
   const meta: string[] = [task.key]
   if (task.source) {
-    meta.push(`来源 ${task.source}`)
+    meta.push(task.source)
   }
   if (task.planDate && task.dueDate) {
-    meta.push(`计划 ${task.planDate} → 截止 ${task.dueDate}`)
+    meta.push(`${task.planDate} → ${task.dueDate}`)
   } else if (task.dueDate) {
     meta.push(`截止 ${task.dueDate}`)
   } else if (task.planDate) {
     meta.push(`计划 ${task.planDate}`)
   }
-  meta.push(`更新 ${formatDateTime(task.updatedAt)}`)
   return (
     <Box
       border
       radius="md"
       paddingX="sm"
-      paddingY="xs"
+      paddingY="sm"
       gap="xs"
       direction="column"
       background="card"
@@ -177,7 +201,9 @@ function TaskCard({ task, day }: { task: Task; day: string }) {
           >
             {PRIORITY_LABELS[task.priority]}
           </Text>
-          <Text weight="semibold">{task.title}</Text>
+          <Text size="md" weight="semibold">
+            {task.title}
+          </Text>
         </Row>
         <Row gap="xs" align="center">
           <DueBadge task={task} day={day} />
@@ -191,7 +217,7 @@ function TaskCard({ task, day }: { task: Task; day: string }) {
           />
         </Row>
       </Row>
-      <Text size="xs" muted>
+      <Text size="xs" muted truncate>
         {meta.join(' · ')}
       </Text>
       {expanded ? (
@@ -206,41 +232,30 @@ function TaskCard({ task, day }: { task: Task; day: string }) {
           <Text size="xs" muted>
             {`创建 ${formatDateTime(task.createdAt)} · 更新 ${formatDateTime(task.updatedAt)}`}
           </Text>
+          <AssignDetails task={task} />
+          <Row gap="xs" align="center">
+            <Button size="xs" variant="outline" icon="edit" onPress={() => openEdit(task)}>
+              编辑
+            </Button>
+            <Box width={88}>
+              <Button
+                size="xs"
+                variant={armed ? 'solid' : 'outline'}
+                tone="danger"
+                icon="delete"
+                onPress={() => void pressDelete(task.id)}
+              >
+                {armed ? '确认删除' : '删除'}
+              </Button>
+            </Box>
+          </Row>
         </Stack>
       ) : null}
-      <Row justify="between" align="center" gap="xs" wrap>
-        <StatusControl task={task} />
-        <Row gap="xs" align="center">
-          <IconButton
-            icon="edit"
-            label={`编辑 ${task.key}`}
-            tooltip="编辑"
-            variant="ghost"
-            size="xs"
-            onPress={() => openEdit(task)}
-          />
-          {armed ? (
-            <Button
-              size="xs"
-              variant="solid"
-              tone="danger"
-              onPress={() => void pressDelete(task.id)}
-            >
-              确认删除
-            </Button>
-          ) : (
-            <IconButton
-              icon="delete"
-              label={`删除 ${task.key}`}
-              tooltip="删除"
-              variant="ghost"
-              tone="danger"
-              size="xs"
-              onPress={() => void pressDelete(task.id)}
-            />
-          )}
-        </Row>
+      <Row justify={picking ? 'start' : 'between'} align="center" gap="xs">
+        {picking ? null : <StatusControl task={task} />}
+        <AssignControl task={task} />
       </Row>
+      <AssignError task={task} />
     </Box>
   )
 }
@@ -252,11 +267,20 @@ function ListView() {
   const actionError = read(actionErrorAtom)
   const status = read(statusFilterAtom)
   const priority = read(priorityFilterAtom)
+  const assignee = read(assigneeFilterAtom)
   const sort = read(sortAtom)
   const keyword = read(keywordAtom)
   const day = today()
 
-  const visible = sortTasks(filterTasks(tasks, { status, priority, keyword }), sort)
+  const visible = sortTasks(filterTasks(tasks, { status, priority, keyword, assignee }), sort)
+  const assigneeOptions = [
+    { value: 'all', label: '全部指派' },
+    { value: 'unassigned', label: '未指派' },
+    ...assigneeNames(tasks, assignee).map((name) => ({
+      value: assigneeFilterOf(name),
+      label: `指派给 ${name}`
+    }))
+  ]
   const due = countDue(tasks, day)
 
   let body
@@ -323,6 +347,17 @@ function ListView() {
           options={PRIORITY_FILTER_OPTIONS}
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are PRIORITY_FILTER_OPTIONS, so the emitted value is always a PriorityFilter.
           onChange={(value) => set(priorityFilterAtom, value as PriorityFilter)}
+        />
+        <Select
+          label="指派给"
+          labelHidden
+          value={assignee}
+          options={assigneeOptions}
+          onChange={(value) => {
+            if (isAssigneeFilter(value)) {
+              set(assigneeFilterAtom, value)
+            }
+          }}
         />
         <Select
           label="排序"

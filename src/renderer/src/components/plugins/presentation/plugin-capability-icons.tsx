@@ -12,6 +12,7 @@ import {
   GitBranchPlus,
   History,
   KeyRound,
+  MessageSquarePlus,
   Palette,
   ScrollText,
   Settings2,
@@ -38,7 +39,8 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'appearance:write': Palette,
   'automation:read': Workflow,
   'automation:write': Workflow,
-  'history:read': History
+  'history:read': History,
+  'bots:handoff': MessageSquarePlus
 }
 
 export const PLUGIN_EDITOR_ICON = FilePen
@@ -61,6 +63,7 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'automation:read': 'automations',
   'automation:write': 'automations',
   'history:read': 'history',
+  'bots:handoff': 'agents',
   'appearance:write': 'appearance',
   'notifications:show': 'notifications',
   'storage:own': 'data',
