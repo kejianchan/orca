@@ -1,20 +1,26 @@
-// 卡片的「⋯」菜单与卡片内删除确认；旧版 Orca 没有 Menu，退回展开一行按钮。
+// 任务卡片与子任务详情的「⋯」菜单和就地删除确认；旧版 Orca 没有 Menu，退回展开一行按钮。
 import { Box, Button, IconButton, Text, atom, h, read, set } from 'orca'
-import type { Task } from './domain/task-model'
-import { armDelete, deleteArmAtom, openEdit, pressDelete } from './panel-state'
+import { armDelete, deleteArmAtom } from './panel-state'
 import { RICH } from './panel-ui'
 
-/** 旧版退回时，哪张卡片的按钮行开着。 */
+export type MenuTarget = {
+  id: string
+  key: string
+  edit: () => void
+  confirmDelete: () => Promise<void>
+}
+
+/** 旧版退回时，哪一项的按钮行开着。 */
 const menuRowAtom = atom('cardMenuRow', '')
 
-const menuLabel = (task: Task): string => `更多操作 ${task.key}`
+const menuLabel = (target: MenuTarget): string => `更多操作 ${target.key}`
 
-export function CardMenuButton({ task }: { task: Task }) {
-  const open = read(menuRowAtom) === task.id
+export function MenuButton({ target }: { target: MenuTarget }) {
+  const open = read(menuRowAtom) === target.id
   if (RICH) {
     // 按名字创建：具名 import Menu 会让旧版整个面板加载失败。
     return h('Menu', {
-      label: menuLabel(task),
+      label: menuLabel(target),
       size: 'xs',
       items: [
         { key: 'edit', label: '编辑', icon: 'edit' },
@@ -22,9 +28,9 @@ export function CardMenuButton({ task }: { task: Task }) {
       ],
       onAction: ({ key }: { key: string }) => {
         if (key === 'edit') {
-          openEdit(task)
+          target.edit()
         } else {
-          armDelete(task.id)
+          armDelete(target.id)
         }
       }
     })
@@ -32,24 +38,29 @@ export function CardMenuButton({ task }: { task: Task }) {
   return (
     <IconButton
       icon="more"
-      label={menuLabel(task)}
+      label={menuLabel(target)}
       variant="ghost"
       size="xs"
-      onPress={() => set(menuRowAtom, open ? '' : task.id)}
+      onPress={() => set(menuRowAtom, open ? '' : target.id)}
     />
   )
 }
 
-export function CardMenuRows({ task }: { task: Task }) {
-  const armed = read(deleteArmAtom)?.id === task.id
-  const open = !RICH && read(menuRowAtom) === task.id
+export function MenuRows({ target }: { target: MenuTarget }) {
+  const armed = read(deleteArmAtom)?.id === target.id
+  const open = !RICH && read(menuRowAtom) === target.id
   if (armed) {
     return (
       <Box direction="row" gap="xs" wrap justify="end">
         <Text size="xs" muted>
           删除后无法恢复
         </Text>
-        <Button size="xs" variant="outline" tone="danger" onPress={() => void pressDelete(task.id)}>
+        <Button
+          size="xs"
+          variant="outline"
+          tone="danger"
+          onPress={() => void target.confirmDelete()}
+        >
           确认删除
         </Button>
         <Button size="xs" variant="ghost" onPress={() => set(deleteArmAtom, null)}>
@@ -66,7 +77,7 @@ export function CardMenuRows({ task }: { task: Task }) {
         icon="edit"
         onPress={() => {
           set(menuRowAtom, '')
-          openEdit(task)
+          target.edit()
         }}
       >
         编辑
@@ -78,7 +89,7 @@ export function CardMenuRows({ task }: { task: Task }) {
         icon="delete"
         onPress={() => {
           set(menuRowAtom, '')
-          armDelete(task.id)
+          armDelete(target.id)
         }}
       >
         删除

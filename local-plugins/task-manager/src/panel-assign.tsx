@@ -33,13 +33,15 @@ const SIZES = {
   normal: { min: BOT_MIN, max: BOT_MAX, fixed: CHROME + SLACK, wide: 14, narrow: 7.6 },
   compact: { min: 60, max: 120, fixed: 44, wide: 12, narrow: 6.8 }
 }
-const botWidth = (label: string, small: boolean): number => {
+/** 子任务详情要把「跟随 X」写全：放宽上限，放不下靠换行。 */
+const SUB_BOT_MAX = 280
+const botWidth = (label: string, small: boolean, full: boolean): number => {
   const size = small ? SIZES.compact : SIZES.normal
   const text = [...label].reduce(
     (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? size.wide : size.narrow),
     0
   )
-  return Math.min(size.max, Math.max(size.min, Math.ceil(text + size.fixed)))
+  return Math.min(full ? SUB_BOT_MAX : size.max, Math.max(size.min, Math.ceil(text + size.fixed)))
 }
 
 /** 「需更新 Orca」占位用的固定宽度（文字约 76 + 触发器内边距等 50），加旁边 24 的图标，一行仍放得下。 */
@@ -51,7 +53,7 @@ const RESEND = '__resend__'
 const retryTip = (message: string): string => `重新获取 Bot 列表（${message}）`
 
 /**
- * 指派控件（卡片标题行 / 子任务详情操作行）：下拉常驻，已指派时直接显示当前 Bot；选中后进入待发，
+ * 指派控件（任务卡片与子任务详情的标题行）：下拉常驻，已指派时直接显示当前 Bot；选中后进入待发，
  * 旁边出现「派给」与 ×，这时调用方让状态下拉和推进按钮让位（见 isPicking）。
  * 已指派任务的下拉里多一项「重新发送给 X」。Bot 列表取不到 / 为空时下拉禁用并写明原因，旁边给重试按钮。
  * 传 sub 时指派的是子任务；没单独指派时占位显示「跟随 X」。
@@ -104,7 +106,11 @@ export function AssignControl({
   const shownName = options.find((o) => o.value === current)?.label ?? (current || hint || follow)
   return (
     <Row gap="xs" align="center">
-      <Box width={outdated && !current ? OUTDATED_WIDTH : botWidth(shownName, small)}>
+      <Box
+        width={
+          outdated && !current ? OUTDATED_WIDTH : botWidth(shownName, small, sub !== undefined)
+        }
+      >
         <Select
           label={`${assignee ? '重新指派' : '指派'} ${key}`}
           labelHidden

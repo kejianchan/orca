@@ -1,5 +1,12 @@
-// 卡片记录页的合并显示：只改怎么显示，不动 tasks.json。
-import { STATUS_LABELS, isTaskStatus, type ActivityEntry } from './domain/task-model'
+// 任务与子任务记录页的合并显示：只改怎么显示，不动 tasks.json。
+import {
+  STAGE_LABELS,
+  STATUS_LABELS,
+  isSubStage,
+  isTaskStatus,
+  type ActivityEntry,
+  type SubActivity
+} from './domain/task-model'
 import { formatDateTime } from './panel-format'
 
 /** 相邻两条状态修改间隔不超过它才合并。 */
@@ -10,7 +17,12 @@ export type RecordLine = { key: string; time: string; text: string }
 const statusName = (value: string | null): string =>
   value === null ? '无' : isTaskStatus(value) ? STATUS_LABELS[value] : value
 
-function mergeable(previous: ActivityEntry, next: ActivityEntry): boolean {
+const stageName = (value: string | null): string =>
+  isSubStage(value) ? STAGE_LABELS[value] : value || '无'
+
+type Entry = ActivityEntry | SubActivity
+
+function mergeable(previous: Entry, next: Entry): boolean {
   return (
     previous.action === 'status' &&
     next.action === 'status' &&
@@ -31,21 +43,31 @@ function timeRange(from: string, to: string): string {
   return `${start}–${start.slice(0, 5) === end.slice(0, 5) ? end.slice(6) : end}`
 }
 
-function changeText(entry: ActivityEntry): string {
-  if (entry.action !== 'assign') {
+function changeText(entry: Entry): string {
+  if (entry.action === 'create') {
+    return '添加子任务'
+  }
+  if (entry.action === 'progress') {
+    if ((entry.from ?? '') === entry.to) {
+      return '更新进展'
+    }
+    const to = stageName(entry.to)
+    return entry.from ? `阶段 ${stageName(entry.from)} → ${to}` : `阶段 ${to}`
+  }
+  if (entry.action === 'status') {
     return `状态 ${statusName(entry.from)} → ${statusName(entry.to)}`
   }
   return entry.from === null ? `指派 ${entry.to}` : `指派 ${entry.from} → ${entry.to}`
 }
 
 /** 入参按写入先后，返回最新写入的在最前。 */
-export function recordLines(activity: readonly ActivityEntry[]): RecordLine[] {
+export function recordLines(activity: readonly Entry[]): RecordLine[] {
   // from / to 是组内最早和最晚的时间，写入顺序不一定按时间。
   const groups: {
     index: number
     from: string
     to: string
-    last: ActivityEntry
+    last: Entry
     count: number
   }[] = []
   activity.forEach((entry, index) => {

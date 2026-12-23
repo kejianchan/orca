@@ -2,3 +2,5 @@
 import { ui } from 'orca'
 
 export const RICH = ui.catalog >= 5
+// Steps 晚于目录版本 5 的首版加入，须单独判断。
+export const HAS_STEPS = RICH && ui.has('Steps')

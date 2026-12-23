@@ -1,6 +1,6 @@
-// 卡片「记录」页：合并后的操作记录（默认最近 3 条）与全部指派历史。
+// 「记录」页：合并后的操作记录（默认最近 3 条，子任务详情也用）；任务卡片另列全部指派历史。
 import { Box, Button, Separator, Stack, Text, atom, read, update } from 'orca'
-import type { AssignRecord, Task } from './domain/task-model'
+import type { AssignRecord, SubActivity, Task } from './domain/task-model'
 import { formatDateTime } from './panel-format'
 import { recordLines } from './panel-records'
 
@@ -14,18 +14,19 @@ function timeWidth(times: string[]): number {
   return Math.ceil(Math.max(0, ...times.map(width))) + 8
 }
 
-export function CardRecords({ task }: { task: Task }) {
-  const lines = recordLines(task.activity)
-  const open = read(openAtom)[task.id] === true
+export function RecordLog({
+  id,
+  activity
+}: {
+  id: string
+  activity: Task['activity'] | SubActivity[]
+}) {
+  const lines = recordLines(activity)
+  const open = read(openAtom)[id] === true
   const shown = open ? lines : lines.slice(0, RECENT)
   const width = timeWidth(shown.map((line) => line.time))
-  // 最新在上。
-  const history = task.assignHistory.reduceRight<AssignRecord[]>((list, rec) => [...list, rec], [])
   return (
-    <Stack gap="sm">
-      <Text size="xs" muted weight="semibold">
-        操作记录
-      </Text>
+    <>
       {lines.length === 0 ? (
         <Text size="xs" muted>
           还没有操作记录
@@ -48,12 +49,25 @@ export function CardRecords({ task }: { task: Task }) {
           <Button
             size="xs"
             variant="ghost"
-            onPress={() => update(openAtom, (map) => ({ ...map, [task.id]: !open }))}
+            onPress={() => update(openAtom, (map) => ({ ...map, [id]: !open }))}
           >
             {open ? '收起' : `展开其余 ${lines.length - RECENT} 条`}
           </Button>
         </Box>
       ) : null}
+    </>
+  )
+}
+
+export function CardRecords({ task }: { task: Task }) {
+  // 最新在上。
+  const history = task.assignHistory.reduceRight<AssignRecord[]>((list, rec) => [...list, rec], [])
+  return (
+    <Stack gap="sm">
+      <Text size="xs" muted weight="semibold">
+        操作记录
+      </Text>
+      <RecordLog id={task.id} activity={task.activity} />
       {history.length > 0 ? (
         <Stack gap="xs">
           <Separator />

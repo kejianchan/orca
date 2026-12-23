@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.4.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.6.1`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -277,9 +277,17 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 顶部显示所属项目根目录；项目没设置时给「去设置」（按任务预填，保存后回到用例页），对不上时给「查看设置」
 验收设置页（列表顶部的齿轮进入）：项目列表、旧配置「核对并保存」（只预填）→ 编辑页：七项设置、识别（只填空着的）、
 保存（出错写在对应项下面）、删除（二次确认）；未保存的内容重开面板仍在
-子任务详情（替换整个面板）：‹ 返回 T-3 / 刷新 → 标题、描述 → 状态与指派 →
-[进度] 阶段条（仅进行中）、最近进展、派发、验收、更新于 HH:mm　[记录] 子任务操作记录
-→ 编辑 / 删除（二次确认）
+子任务详情（替换整个面板；0.6.1）：‹ 返回 T-3 / 刷新 → 标题行（编号、标题、状态、推进、Bot、「⋯」；换行、待发让位、删除确认、
+旧版退回同任务卡片，删除后回到列表；Bot 下拉放宽到能写全「跟随 X」）→ 描述（没有时「没有描述」）→
+进展总览卡（浅灰底，切标签时常驻：上半是四段步骤，汇报过阶段就显示、不看状态，以最后一次汇报到的阶段为准：
+之前的为完成、之后的为未到，汇报到的那步在待处理 / 进行中时为进行中、已取消时为完成，待验收 / 已完成则四步全完成；
+下半是最新进展原文和「操作人 · 多久前」；
+两样都有才有分隔线，都没有则不显示）→ 标签页
+[进度]（每次打开默认）派发（N）与更新时间；每条一行：状态胶囊、标题、「工作区 · 活动时间 · 报告：路径」，失败原因红字在下
+[验收] 原验收区
+[记录 N] 合并、默认 3 条、展开收起同任务卡片；「添加子任务」「更新进展」「阶段 A → B」（原先没有阶段写「阶段 B」）；
+添加、指派、进展与阶段记录不合并并隔断合并；不列指派历史
+步骤条需要 `ui.has('Steps')`，没有时退回文字「方案 ✓ ─ 开发 ● ─ 测试 ○ ─ 审查 ○」。
 添加 / 编辑子任务：同一表单，只有标题与描述；草稿未保存时重开面板仍在。
 
 ```
@@ -289,5 +297,5 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
 - 点「验收」只列清单；点「开始验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），卡片与详情随列表节奏读；重新登记后旧状态不显示。
 - 面板不提供修改阶段、取消手动归类的入口。
-- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-settings-state.ts`。
+- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-settings-state.ts`。
 ```

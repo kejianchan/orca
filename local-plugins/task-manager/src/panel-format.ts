@@ -20,15 +20,18 @@ export const STATUS_DOT_OPTIONS = TASK_STATUSES.map((s) => ({
   label: `${STATUS_DOT[s]} ${STATUS_LABELS[s]}`
 }))
 
-export const DISPATCH_LABELS: Record<DispatchState, { dot: string; label: string }> = {
-  accepted: { dot: '🟢', label: '已完成' },
-  done: { dot: '🟢', label: '已结束' },
-  handed_on: { dot: '⚪', label: '已转交' },
-  review: { dot: '🟡', label: '待你验收' },
-  reply: { dot: '🟡', label: '等你回复' },
-  failed: { dot: '🔴', label: '失败' },
-  running: { dot: '🔵', label: '进行中' },
-  unknown: { dot: '⚪', label: '状态未知' }
+export const DISPATCH_LABELS: Record<
+  DispatchState,
+  { dot: string; label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }
+> = {
+  accepted: { dot: '🟢', label: '已完成', tone: 'success' },
+  done: { dot: '🟢', label: '已结束', tone: 'success' },
+  handed_on: { dot: '⚪', label: '已转交', tone: 'neutral' },
+  review: { dot: '🟡', label: '待你验收', tone: 'warning' },
+  reply: { dot: '🟡', label: '等你回复', tone: 'warning' },
+  failed: { dot: '🔴', label: '失败', tone: 'danger' },
+  running: { dot: '🔵', label: '进行中', tone: 'info' },
+  unknown: { dot: '⚪', label: '状态未知', tone: 'neutral' }
 }
 
 /** 完成数按未取消的子任务算。 */

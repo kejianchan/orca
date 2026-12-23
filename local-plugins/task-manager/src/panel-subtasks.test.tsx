@@ -194,6 +194,7 @@ test('重新登记后进度读取失败时，旧提交的通过结果不出现',
     }
     return { ...progress, acceptance: { s1: result } }
   }, detail)
+  await view.select({ type: 'Tabs', label: '子任务内容' }, 'acceptance')
   assert.ok(view.find({ text: /通过 2\/2/ }))
   broken = true
   register(['orca=4444444444444444444444444444444444444444', 'web=3333'])
