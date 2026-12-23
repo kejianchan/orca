@@ -68,6 +68,7 @@ async function open(options: Options = {}) {
     marks: { ...options.marks },
     listed: cases,
     marked: [] as string[],
+    statusReads: 0,
     failMark: ''
   }
   const task = (): Task => ({
@@ -107,7 +108,10 @@ async function open(options: Options = {}) {
         projectRoot: '/Users/demo/work',
         cases: state.listed
       }),
-      'acceptance.status': status,
+      'acceptance.status': () => {
+        state.statusReads += 1
+        return status()
+      },
       'acceptance.start': () => {
         state.run = runOf('running')
         return state.run
@@ -218,6 +222,21 @@ for (const state of ['running', 'stopped', 'blocked', 'failed'] as const) {
     assert.equal(view.find({ text: hint }), null)
   })
 }
+
+test('展开卡片后不等轮询就有人工计数和提示，状态只读一次', async () => {
+  const { view, state } = await open({ run: runOf('passed'), marks: allMarked })
+  await settle(view)
+  assert.equal(state.statusReads, 0)
+  await view.press({ label: '展开 T-1' })
+  await view.select({ type: 'Tabs' }, 'acceptance')
+  await settle(view)
+  assert.ok(view.find({ text: '人工用例：通过 2 / 失败 0 / 未标 0' }))
+  assert.ok(view.find({ text: '验收用例已通过，可改为已完成' }))
+  assert.equal(state.statusReads, 1)
+  await view.press({ label: '收起 T-1' })
+  await settle(view)
+  assert.equal(state.statusReads, 1)
+})
 
 test('混合清单从没跑过脚本时没有提示', async () => {
   const { view } = await card({ run: null, marks: allMarked })

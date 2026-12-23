@@ -15,6 +15,7 @@ import {
 } from 'orca'
 import { PRIORITY_LABELS, type Task } from './domain/task-model'
 import { Acceptance } from './panel-acceptance'
+import { readExpandedCard } from './panel-acceptance-state'
 import { AssignControl, AssignError, ReassignHint, isPicking } from './panel-assign'
 import { DueBadge, MetaLine, PriorityPill, SubtaskLine } from './panel-card-lines'
 import { MenuButton, MenuRows, type MenuTarget } from './panel-card-menu'
@@ -57,7 +58,10 @@ function CardTitle({ task }: { task: Task }) {
           tooltip={expanded ? '收起详情' : '展开详情'}
           variant="ghost"
           size="xs"
-          onPress={() => toggleCard(task.id)}
+          onPress={() => {
+            toggleCard(task.id)
+            readExpandedCard(task.id)
+          }}
         />
       </Box>
     </TitleRow>

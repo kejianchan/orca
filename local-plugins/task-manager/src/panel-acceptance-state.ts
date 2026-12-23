@@ -192,6 +192,15 @@ async function rereadShown(): Promise<void> {
   )
 }
 
+/** 刚展开的卡片马上读，计数与提示跟结果一起出现，不等节拍；隐藏与重复读取由 readStatus 挡掉。 */
+export function readExpandedCard(taskId: string): void {
+  const target: AcceptanceTarget = { taskId, subId: null }
+  const registered = registeredOf(target)
+  if (registered !== null && read(expandedAtom)[taskId] === true) {
+    void readStatus(target, registered)
+  }
+}
+
 /** 用例页执行中每秒读一次状态；卡片与详情随列表的节奏读。 */
 export async function acceptanceTick(now = Date.now()): Promise<void> {
   if (hidden()) {
