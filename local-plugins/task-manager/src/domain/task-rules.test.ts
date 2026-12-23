@@ -15,6 +15,8 @@ import {
   sortTasks,
   validateInput
 } from './task-rules'
+import { buildAssignMessage } from './assign-message'
+import { addSubtask } from './subtask-rules'
 
 function task(over: Partial<Task> = {}): Task {
   return {
@@ -254,4 +256,19 @@ test('applyAssign：待处理转进行中，其他状态不动；历史与操作
   assert.equal(again.assignHistory.length, 2)
   assert.equal(again.activity[1].from, 'A')
   assert.equal(again.status, 'doing')
+})
+
+test('指派消息：登记方案的命令不列别人的和已结束的子任务', () => {
+  let parent = task({ key: 'T-1' })
+  for (const id of ['mine', 'other', 'done']) {
+    const added = addSubtask(parent, { title: id }, { id, now: '', by: '' })
+    parent = added.ok ? added.task : parent
+  }
+  const [mine, other, done] = parent.subtasks ?? []
+  const subtasks = [mine, { ...other, assignee: 'B' }, { ...done, status: 'done' as const }]
+  const { body } = buildAssignMessage(
+    { ...parent, subtasks },
+    { bot: 'A', scriptPath: '/tmp/task.mjs' }
+  )
+  assert.deepEqual(body.match(/(?<= plan )\S+/g), ['T-1.1'])
 })

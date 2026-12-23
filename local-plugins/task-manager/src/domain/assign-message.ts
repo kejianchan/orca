@@ -73,12 +73,26 @@ function statusCommands(id: string, context: Context): string[] {
   ]
 }
 
+const PLAN_EXAMPLES = 3
+const ANY_ID = '<子任务编号>'
+
+function planCommands(ids: string[], rest: boolean, context: Context): string[] {
+  const { script, by } = commands(context)
+  return [
+    '- 登记方案（方案定稿或改动后）：每个子任务登记自己的方案（只写该子任务的改动、涉及文件和验收场景，公共部分各放一份），不要把整份方案登记到多个子任务上。',
+    ...ids.map((id) => {
+      const doc = id === ANY_ID ? '<方案文档>' : `<${id} 的方案文档>`
+      return `  ${script} plan ${id} --file ${doc} ${by}`
+    }),
+    ...(rest ? ['  其余子任务照此按各自编号登记。'] : [])
+  ]
+}
+
 function subtaskCommands(id: string, context: Context): string[] {
   const { script, by } = commands(context)
   return [
     `- 阶段变化：${script} progress ${id} --stage <plan|dev|test|review> --note "<一句话进展>" ${by}`,
-    `- 关联派发（派出 worker 后）：${script} link ${id} --dispatch <ctx_…>`,
-    `- 登记方案（方案定稿或改动后）：${script} plan ${id} --file <方案文档> ${by}`
+    `- 关联派发（派出 worker 后）：${script} link ${id} --dispatch <ctx_…>`
   ]
 }
 
@@ -107,6 +121,16 @@ export function buildAssignMessage(
   const subtasks = task.subtasks ?? []
   const { script, by } = commands(context)
   const example = subtasks[0]?.key ?? `${task.key}.1`
+  const own = subtasks.filter(
+    (sub) => !isClosed(sub.status) && (sub.assignee === null || sub.assignee === context.bot)
+  )
+  // 有子任务但没有归收件人的：用通用占位，不指向别人的子任务。
+  const planIds =
+    subtasks.length === 0
+      ? [example]
+      : own.length === 0
+        ? [ANY_ID]
+        : own.slice(0, PLAN_EXAMPLES).map((sub) => sub.key)
   const body = [
     INTRO,
     '',
@@ -134,6 +158,7 @@ export function buildAssignMessage(
     `子任务用子任务编号回写（下面以 ${example} 为例）：`,
     `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
     ...subtaskCommands(example, context),
+    ...planCommands(planIds, own.length > PLAN_EXAMPLES, context),
     ...conventions(task.key, context)
   ].join('\n')
   return { subject: subjectOf(task.key, task.title), body }
@@ -173,6 +198,7 @@ export function buildSubtaskMessage(
     COMMAND_HINT,
     ...statusCommands(sub.key, context),
     ...subtaskCommands(sub.key, context),
+    ...planCommands([sub.key], false, context),
     ...conventions(sub.key, context)
   ].join('\n')
   return { subject: subjectOf(sub.key, sub.title), body }
