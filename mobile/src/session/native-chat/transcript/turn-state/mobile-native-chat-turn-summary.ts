@@ -17,6 +17,7 @@ import {
 } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditSummaries } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import { pairToolBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairs'
+import { nativeChatShownMcpApp } from '../../../../../../src/shared/native-chat/tools/generated-screens/native-chat-generated-screens'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
 import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { normalizeBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
@@ -62,10 +63,12 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
   if (isNativeChatOrcaCard(message)) {
     return shared
   }
-  // An MCP app or a send stopped before it started outlives for its own reason.
+  // An MCP app, generated screen or a send stopped before it started outlives for its own reason.
   const otherReason = message.blocks.some(
     (block) =>
-      isStoppedBeforeStartBlock(block) || (isToolCallBlock(block) && block.mcpApp !== undefined)
+      isStoppedBeforeStartBlock(block) ||
+      (isToolCallBlock(block) &&
+        (nativeChatShownMcpApp(block) !== undefined || Boolean(block.generatedScreens?.length)))
   )
   return (
     otherReason ||

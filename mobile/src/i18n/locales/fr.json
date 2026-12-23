@@ -1772,6 +1772,11 @@
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
       "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+    },
+    "generatedScreens": {
+      "open": "Ouvrir dans Stitch",
+      "openProject": "Ouvrir dans Stitch · {{title}}",
+      "unavailable": "Aperçu indisponible"
     }
   },
   "common": {

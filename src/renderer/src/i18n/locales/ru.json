@@ -26469,6 +26469,10 @@
         "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
         "minutesSeconds": "{{minutes}} мин {{seconds}} с",
         "seconds": "{{seconds}} с"
+      },
+      "generatedScreens": {
+        "open": "Открыть в Stitch",
+        "openProject": "Открыть в Stitch · {{title}}"
       }
     },
     "tab": {

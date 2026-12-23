@@ -26821,6 +26821,10 @@
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "seconds": "{{seconds}}s"
+      },
+      "generatedScreens": {
+        "open": "Abrir no Stitch",
+        "openProject": "Abrir no Stitch · {{title}}"
       }
     },
     "tab": {

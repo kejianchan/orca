@@ -1,12 +1,27 @@
+import { readMcpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
-  readMcpAppToolResult,
-  type AgentJournalMcpApp
-} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+  isStitchMcpAppResource,
+  readStitchGeneratedScreens
+} from '../../../../shared/native-chat/tools/generated-screens/stitch-generated-screens'
+import {
+  STITCH_DOWNLOAD_TOOL,
+  StitchDownloadRefused,
+  StitchScreenCapture,
+  type StitchDownload
+} from '../../../native-chat/generated-screens/stitch-screen-capture'
+import type { McpAppRowFields } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import {
+  ClaudeControlRequestTimeoutError,
+  type ClaudeMcpControls
+} from '../../sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import { claudeMcpToolIndex, claudeMcpToolName } from './claude-mcp-tool-index'
+import {
+  claudeMcpToolIndex,
+  claudeMcpToolName,
+  type ClaudeMcpToolEntry
+} from './claude-mcp-tool-index'
 
 // Without these the CLI lists no `_meta.ui` and can't read the app's document.
 const CLAUDE_MCP_APP_CAPABILITIES = ['mcp_tool_ui_meta_v1', 'mcp_read_resource_v1']
@@ -20,9 +35,9 @@ export type ClaudeMcpAppSource = { mcp: ClaudeMcpControls; capabilities: readonl
 // Captures already made or under way, by tool use: a kept agent replays results it sent before.
 const MAX_REMEMBERED_CAPTURES = 256
 const MAX_QUEUED_CAPTURES = 4
-const captures = new Map<string, Promise<AgentJournalMcpApp | null>>()
+const captures = new Map<string, Promise<McpAppRowFields | null>>()
 
-function rememberCapture(toolUseId: string, capture: Promise<AgentJournalMcpApp | null>): void {
+function rememberCapture(toolUseId: string, capture: Promise<McpAppRowFields | null>): void {
   captures.set(toolUseId, capture)
   for (const oldest of captures.keys()) {
     if (captures.size <= MAX_REMEMBERED_CAPTURES) {
@@ -39,11 +54,43 @@ export function claudeSupportsMcpApps(
   return required.every((capability) => capabilities.includes(capability))
 }
 
-/** Snapshots the app an MCP tool call rendered; any failure leaves the plain tool row. */
+// How the CLI words every `mcp_call` its permission check or a hook stopped.
+const CLAUDE_CALL_REFUSALS = [
+  'The tool did not run: ',
+  'The tool ran, and its result was held back: '
+]
+
+// A timed-out call may still have its permission prompt unanswered.
+const isClaudeCallRefusal = (error: unknown): boolean =>
+  error instanceof ClaudeControlRequestTimeoutError ||
+  (error instanceof Error && CLAUDE_CALL_REFUSALS.some((start) => error.message.startsWith(start)))
+
+/** `download_file` under Claude's own permission check, kept out of the model's context. */
+function claudeStitchDownload(
+  { mcp, capabilities }: ClaudeMcpAppSource,
+  server: string
+): StitchDownload | null {
+  if (!claudeSupportsMcpApps(capabilities, CLAUDE_MCP_APP_CALL_CAPABILITIES)) {
+    return null
+  }
+  const qualified = claudeMcpToolName(server, STITCH_DOWNLOAD_TOOL)
+  return async (name) => {
+    const entry = await claudeMcpToolIndex(mcp).lookup(qualified)
+    if (entry?.server !== server || entry.tool !== STITCH_DOWNLOAD_TOOL) {
+      throw new Error(`${server} has no ${STITCH_DOWNLOAD_TOOL}.`)
+    }
+    return mcp.callTool(qualified, { name }).catch((error: unknown) => {
+      throw isClaudeCallRefusal(error) ? new StitchDownloadRefused() : error
+    })
+  }
+}
+
+/** Captures an MCP tool’s app, or Stitch’s new screens; any failure leaves the plain tool row. */
 export class ClaudeMcpAppCapture {
   // One capture at a time, so a burst of results holds one document in memory, not one each.
   private queue: Promise<unknown> = Promise.resolve()
   private queued = 0
+  private readonly screens = new StitchScreenCapture()
 
   constructor(private readonly source: () => ClaudeMcpAppSource | null) {}
 
@@ -51,7 +98,7 @@ export class ClaudeMcpAppCapture {
     call: { id: string; name: string; input: unknown },
     toolUseResult: unknown,
     failed: boolean,
-    attach: (mcpApp: AgentJournalMcpApp) => void
+    attach: (fields: McpAppRowFields) => void
   ): void {
     const source = this.source()
     if (failed || !call.name.startsWith('mcp__') || !source) {
@@ -66,20 +113,23 @@ export class ClaudeMcpAppCapture {
       rememberCapture(call.id, capture)
     }
     // A plain tool row is the fallback for any failure, the row's own rewrite included.
-    void capture.then((mcpApp) => mcpApp && attach(mcpApp)).catch(() => {})
+    void capture.then((fields) => fields && attach(fields)).catch(() => {})
   }
 
   private async capture(
     source: ClaudeMcpAppSource,
     call: { id: string; name: string; input: unknown },
     toolUseResult: unknown
-  ): Promise<AgentJournalMcpApp | null> {
+  ): Promise<McpAppRowFields | null> {
     // Only app tools wait their turn; a result from any other tool is let go here.
     const entry = await claudeMcpToolIndex(source.mcp).lookup(call.name)
     const app = entry?.app
     // A stalled server must not pile results up behind it; past this, rows stay plain.
     if (!entry || !app) {
       return null
+    }
+    if (isStitchMcpAppResource(app.resourceUri)) {
+      return this.captureScreens(source, entry, call.id, toolUseResult)
     }
     if (this.queued >= MAX_QUEUED_CAPTURES) {
       // Not remembered: a replay of this result may capture it once the queue drains.
@@ -102,7 +152,24 @@ export class ClaudeMcpAppCapture {
       )
     )
     this.queue = run.catch(() => null).finally(() => this.queued--)
-    return run
+    return run.then((mcpApp) => mcpApp && { mcpApp })
+  }
+
+  private captureScreens(
+    source: ClaudeMcpAppSource,
+    { server }: ClaudeMcpToolEntry,
+    toolUseId: string,
+    toolUseResult: unknown
+  ): Promise<McpAppRowFields | null> {
+    const screens = readStitchGeneratedScreens(readMcpAppToolResult(toolUseResult))
+    if (screens.length === 0) {
+      return Promise.resolve(null)
+    }
+    if (this.screens.full) {
+      // Not remembered: a replay may fetch the pictures once the queue drains.
+      captures.delete(toolUseId)
+    }
+    return this.screens.capture(screens, claudeStitchDownload(source, server))
   }
 }
 

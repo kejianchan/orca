@@ -365,6 +365,7 @@ function MobileNativeChatMessageImpl({
                   previousTodoWrite={previousTodoWrite}
                   previousUpdatePlan={previousUpdatePlan}
                   fontScale={fontScale}
+                  onLongPress={onLongPress}
                   viewedImages={
                     viewedImages.length > 0
                       ? // Keyed by path: a read finishing late inserts above images already loaded.

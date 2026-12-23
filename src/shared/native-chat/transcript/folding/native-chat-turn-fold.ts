@@ -10,6 +10,7 @@ import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lif
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
+import { nativeChatShownMcpApp } from '../../tools/generated-screens/native-chat-generated-screens'
 import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
@@ -118,7 +119,7 @@ function deriveTurnFoldRow(
     draws:
       hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
-    // An MCP App is the call's result the person works in, so it stays out too.
+    // An MCP App or generated screen is the call's result the person works with, so it stays out too.
     outlivesTurn:
       isNativeChatOrcaCard(message) ||
       message.blocks.some(
@@ -126,7 +127,8 @@ function deriveTurnFoldRow(
           isSubagentGroupBlock(block) ||
           isBackgroundTaskBlock(block) ||
           isStoppedBeforeStartBlock(block) ||
-          (isToolCallBlock(block) && block.mcpApp !== undefined)
+          (isToolCallBlock(block) &&
+            (nativeChatShownMcpApp(block) !== undefined || Boolean(block.generatedScreens?.length)))
       ),
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.
     reportsFailure: message.blocks.some(

@@ -6,5 +6,17 @@ export const toolMetadataFields = () => ({
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
   webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
-  outputImagePaths: z.array(z.string()).optional()
+  outputImagePaths: z.array(z.string()).optional(),
+  generatedScreens: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        width: z.number().optional(),
+        height: z.number().optional(),
+        imagePath: z.string().optional(),
+        projectUrl: z.string().optional()
+      })
+    )
+    .optional()
 })

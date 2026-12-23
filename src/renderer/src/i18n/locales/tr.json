@@ -25521,6 +25521,10 @@
         "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
         "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
         "seconds": "{{seconds}} sn"
+      },
+      "generatedScreens": {
+        "open": "Stitch'te aç",
+        "openProject": "Stitch'te aç · {{title}}"
       }
     },
     "tab": {

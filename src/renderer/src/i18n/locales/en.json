@@ -25581,6 +25581,10 @@
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
+      },
+      "generatedScreens": {
+        "open": "Open in Stitch",
+        "openProject": "Open in Stitch · {{title}}"
       }
     },
     "tab": {

@@ -45,7 +45,8 @@ export function nativeChatToolRunViewedImages(
   }
   const paths = new Set<string>()
   for (const { call, result } of pairToolBlocks(blocks)) {
-    if (!call) {
+    // Generated screens draw their own images.
+    if (!call || call.generatedScreens?.length) {
       continue
     }
     const path = nativeChatToolImageReadPath(call)

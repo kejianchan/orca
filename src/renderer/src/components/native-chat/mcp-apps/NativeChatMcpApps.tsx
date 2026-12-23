@@ -9,6 +9,7 @@ import type {
   McpAppSnapshot,
   NativeChatMcpAppRef
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { nativeChatShownMcpApp } from '../../../../../shared/native-chat/tools/generated-screens/native-chat-generated-screens'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
@@ -133,7 +134,11 @@ export function NativeChatMcpApps({
 }): React.JSX.Element | null {
   const owner = useNativeChatVisualOwner()
   const apps = useMemo(
-    () => blocks.flatMap((block) => (isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : [])),
+    () =>
+      blocks.flatMap((block) => {
+        const app = isToolCallBlock(block) ? nativeChatShownMcpApp(block) : undefined
+        return app ? [app] : []
+      }),
     [blocks]
   )
   if (!owner || apps.length === 0) {

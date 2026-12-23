@@ -24316,6 +24316,10 @@
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
+      },
+      "generatedScreens": {
+        "open": "在 Stitch 打开",
+        "openProject": "在 Stitch 打开 · {{title}}"
       }
     },
     "tab": {

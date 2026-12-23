@@ -1721,6 +1721,11 @@
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+    },
+    "generatedScreens": {
+      "open": "In Stitch öffnen",
+      "openProject": "In Stitch öffnen · {{title}}",
+      "unavailable": "Vorschau nicht verfügbar"
     }
   },
   "common": {

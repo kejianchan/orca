@@ -1717,6 +1717,11 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "generatedScreens": {
+      "open": "在 Stitch 打开",
+      "openProject": "在 Stitch 打开 · {{title}}",
+      "unavailable": "预览不可用"
     }
   },
   "common": {

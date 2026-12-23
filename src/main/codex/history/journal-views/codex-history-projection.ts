@@ -77,9 +77,15 @@ export function preserveSavedHistoryPayload(
       translated.output = old.output
     }
   }
-  // The app is the host's own capture; Codex's history never names it.
-  if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
-    translated = { ...translated, mcpApp: old.mcpApp }
+  // Apps and screens are the host's own captures; Codex's history never names them.
+  if (old?.kind === 'tool-call' && translated.kind === 'tool-call') {
+    const { mcpApp, generatedScreens, outputImagePaths } = old
+    translated = {
+      ...translated,
+      ...(mcpApp ? { mcpApp } : {}),
+      ...(generatedScreens ? { generatedScreens } : {}),
+      ...(generatedScreens && outputImagePaths ? { outputImagePaths } : {})
+    }
   }
   return translated
 }
