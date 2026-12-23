@@ -135,7 +135,7 @@ function allPassed(itemId: string, registered: string): boolean {
 /** 「可改为…」提示；任务本身另要求未取消的子任务都已完成。 */
 export function PassHint({ item, needsRelease }: { item: Task | SubTask; needsRelease?: boolean }) {
   const ref = item.acceptance
-  const counts = 'subtasks' in item ? subtaskCounts(item as Task) : null
+  const counts = 'subtasks' in item ? subtaskCounts(item) : null
   if (
     !ref ||
     isClosed(item.status) ||

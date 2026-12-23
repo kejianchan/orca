@@ -62,12 +62,13 @@ type Options = {
 
 async function open(options: Options = {}) {
   const cases = options.cases ?? [auto, m1, m2]
+  const marked: string[] = []
   const state = {
     products: oldProducts,
     run: options.run ?? null,
     marks: { ...options.marks },
     listed: cases,
-    marked: [] as string[],
+    marked,
     statusReads: 0,
     failMark: ''
   }

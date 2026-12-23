@@ -82,7 +82,7 @@ async function open(
 ) {
   let tasks = initial
   const log: string[] = []
-  const patch = (id: string, input: never): Task => {
+  const patch = (id: string, input: Parameters<typeof applyPatch>[1]): Task => {
     const applied = applyPatch(
       tasks.find((t) => t.id === id)!,
       input,
@@ -107,10 +107,11 @@ async function open(
       tasks = [...tasks, created]
       return created
     },
-    'tasks.update': (input: { id: string; patch: never }) => patch(input.id, input.patch),
+    'tasks.update': (input: { id: string; patch: Parameters<typeof applyPatch>[1] }) =>
+      patch(input.id, input.patch),
     'tasks.setStatus': ({ id, status }: { id: string; status: TaskStatus }) => {
       log.push(`status:${status}`)
-      return patch(id, { status } as never)
+      return patch(id, { status })
     },
     'tasks.release': ({ id }: { id: string }) => {
       log.push(`release:${id}`)
