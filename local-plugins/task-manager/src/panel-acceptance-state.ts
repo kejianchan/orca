@@ -151,7 +151,11 @@ async function loadCases(target: AcceptanceTarget, registered: string): Promise<
       }))
     }
   }
-  put({})
+  // 同一登记的清单留到读完再换；登记变了或正显示报错时清空，免得「重试」看着没反应。
+  const before = read(caseListAtom)[id]
+  if (before?.registered !== registered || !before.cases) {
+    put({})
+  }
   try {
     const answer = await plugin.request('acceptance.cases', target)
     if (registrationKey(answer) === registered) {

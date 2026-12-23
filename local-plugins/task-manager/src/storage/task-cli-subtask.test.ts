@@ -1,6 +1,6 @@
 // 派发关联、自动关联与方案登记：真实起命令进程，再经 worker 读回。目录与记录文件一律是临时的。
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, assert, beforeEach, mountWorker, test, type TestWorker } from 'orca/testing'
@@ -248,6 +248,46 @@ test('plan：不合格的输入退出码 2 且数据不变，1 MB 整可以', as
   assert.ok(!(await exists(join(dir, 'plans'))))
   const exact = await file('exact.md', 'a'.repeat(1_048_576))
   assert.equal((await cli(['plan', 'T-1.1', '--file', exact])).code, 0)
+})
+
+test('plan：数据或存档写失败时登记与正文保持原样，不留残留', async () => {
+  const plans = join(dir, 'plans')
+  const archive = join(plans, 's1.md')
+  await cli(['plan', 'T-1.1', '--text', '旧', '--by', 'A'])
+  const before = (await store.read()).tasks
+
+  // 备份位置被目录占住：tasks.json 写不进去。
+  const bak = `${store.filePath}.bak`
+  await rm(bak, { force: true })
+  await mkdir(bak)
+  for (const key of ['T-1.1', 'T-1.2']) {
+    assert.equal((await cli(['plan', key, '--text', '新', '--by', 'B'])).code, 1)
+  }
+  assert.equal(await readFile(archive, 'utf8'), '旧')
+  assert.deepEqual(await readdir(plans), ['s1.md'])
+  assert.deepEqual((await store.read()).tasks, before)
+  await rm(bak, { recursive: true })
+
+  // 存档位置被目录占住：数据写成功但落位失败，登记要退回。
+  await rm(archive)
+  await mkdir(archive)
+  const ran = await cli(['plan', 'T-1.1', '--text', '新', '--by', 'B'])
+  assert.equal(ran.code, 1)
+  assert.ok(ran.stderr.includes('保存方案失败'), ran.stderr)
+  assert.deepEqual((await store.read()).tasks, before)
+  assert.deepEqual(await readdir(plans), ['s1.md'])
+
+  // 存档删不掉时取消仍算成功。
+  const removed = await cli(['plan', 'T-1.1', '--remove'])
+  assert.equal(removed.code, 0, removed.stderr)
+  assert.ok(removed.stdout.includes('存档没删掉'), removed.stdout)
+  assert.equal((await subtasks())[0].plan, null)
+
+  // 没有登记时也清掉残留存档。
+  await rm(archive, { recursive: true })
+  await writeFile(archive, '残留', 'utf8')
+  assert.ok((await cli(['plan', 'T-1.1', '--remove'])).stdout.includes('无需取消'))
+  assert.ok(!(await exists(archive)))
 })
 
 test('删除子任务或父任务时删掉存档；被改过的 id 不会跑出 plans 目录', async () => {

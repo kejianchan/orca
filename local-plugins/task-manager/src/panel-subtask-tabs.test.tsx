@@ -204,3 +204,75 @@ test('重新登记后，晚回来的旧清单请求不盖掉新清单', async ()
   await view.settled()
   assert.ok(view.find({ text: '○ T01 新用例' }))
 })
+
+test('同一登记重读清单时旧清单留着；失败给原因，重试先清掉旧错误；换了登记先清空', async () => {
+  task.acceptance = { ref, products: [`orca=${'2'.repeat(40)}`], by: 'Chen', at }
+  const pending: { done: (title: string) => void; fail: () => void }[] = []
+  const host = mockHost({
+    requests: {
+      'tasks.list': () => ({ tasks: [task] }),
+      'tasks.bots': () => ({ bots: [] }),
+      'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
+      'acceptance.status': () => ({ run: null }),
+      'acceptance.cases': () => {
+        const products = task.acceptance?.products ?? []
+        return new Promise((resolve, reject) =>
+          pending.push({
+            done: (title) =>
+              resolve({
+                ref,
+                products,
+                projectId: 'p1',
+                projectRoot: '/Users/demo/work',
+                cases: [{ id: 'T01', title, scenario: null }]
+              }),
+            fail: () => reject(new Error('仓库读不到'))
+          })
+        )
+      }
+    }
+  })
+  const view = await mount(panelModule, { host, persisted: { plugin: detail } })
+  panel = view
+  // 请求挂着时不能 await 动作本身。
+  const acts: Promise<unknown>[] = []
+  const act = async (run: () => Promise<unknown>): Promise<void> => {
+    acts.push(run())
+    await pause()
+  }
+  const open = (): Promise<void> => act(() => view.select({ type: 'Tabs' }, 'acceptance'))
+  const shows = (text: string): boolean => view.find({ text }) !== null
+
+  await open()
+  pending[0].done('第一版')
+  await pause()
+  await act(() => view.select({ type: 'Tabs' }, 'progress'))
+  await open()
+  assert.equal(pending.length, 2)
+  assert.ok(shows('○ T01 第一版'))
+  assert.equal(view.find({ type: 'Skeleton' }), null)
+  pending[1].done('第二版')
+  await pause()
+  assert.ok(shows('○ T01 第二版'))
+
+  await act(() => view.select({ type: 'Tabs' }, 'progress'))
+  await open()
+  pending[2].fail()
+  await pause()
+  assert.ok(shows('仓库读不到'))
+  await act(() => view.press({ text: '重试' }))
+  assert.equal(shows('仓库读不到'), false)
+  assert.ok(view.find({ type: 'Skeleton' }))
+  pending[3].done('第三版')
+  await pause()
+
+  task.acceptance = { ref, products: [`orca=${'3'.repeat(40)}`], by: 'Chen', at }
+  await act(() => view.post('tasks.changed', { count: 1 }))
+  await act(() => acceptanceTick())
+  assert.equal(shows('○ T01 第三版'), false)
+  assert.ok(view.find({ type: 'Skeleton' }))
+  pending[4].done('第四版')
+  await Promise.all(acts)
+  await view.settled()
+  assert.ok(shows('○ T01 第四版'))
+})

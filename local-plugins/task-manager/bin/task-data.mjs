@@ -83,26 +83,41 @@ function planPath(dataDir, subId) {
   return PLAN_ID.test(subId) ? join(dataDir, 'plans', `${subId}.md`) : null
 }
 
-export async function savePlan(dataDir, subId, content) {
+/** 清理用：删不掉返回 false，不抛错。 */
+const tryRemove = (path) =>
+  rm(path, { force: true }).then(
+    () => true,
+    () => false
+  )
+
+/** 新正文先写到临时文件；数据写成功后再 commit 落位，最后总要 discard 清掉临时文件。 */
+export async function stagePlan(dataDir, subId, content) {
   const path = planPath(dataDir, subId)
   if (!path) {
     throw new CliError('子任务内部编号异常，无法保存方案')
   }
   const tmp = `${path}.${process.pid}.tmp`
+  const failed = (error) => new CliError(`保存方案失败：${error.message}`)
   try {
     await mkdir(dirname(path), { recursive: true })
     await writeFile(tmp, content, 'utf8')
-    await rename(tmp, path)
   } catch (error) {
-    throw new CliError(`保存方案失败：${error.message}`)
+    await tryRemove(tmp)
+    throw failed(error)
+  }
+  return {
+    commit: () =>
+      rename(tmp, path).catch((error) => {
+        throw failed(error)
+      }),
+    discard: () => tryRemove(tmp)
   }
 }
 
+/** 返回没删掉的存档路径；删掉了或本来就没有返回 null。 */
 export async function removePlan(dataDir, subId) {
   const path = planPath(dataDir, subId)
-  if (path) {
-    await rm(path, { force: true })
-  }
+  return !path || (await tryRemove(path)) ? null : path
 }
 
 // ---------- 文件锁（同 src/storage/file-lock.ts） ----------
@@ -359,7 +374,7 @@ export async function readData(filePath) {
   return parseFile(text, filePath)
 }
 
-/** fn 在锁内执行，可以是异步的；返回的 after 在数据写完后、解锁前执行。 */
+/** fn 在锁内执行，可以是异步的；返回的 after 在数据写完后、解锁前执行，它抛错则数据退回原样。 */
 export async function transact(dataDir, fn) {
   const filePath = join(dataDir, DATA_FILE)
   // 临时文件名带进程号：0.3.0 旧脚本固定写 tasks.json.tmp，撞名会写坏文件。
@@ -377,14 +392,24 @@ export async function transact(dataDir, fn) {
     if (outcome.data === null) {
       return outcome.result
     }
+    const write = async (data) => {
+      await writeFile(tmpPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+      await rename(tmpPath, filePath)
+    }
     try {
       await copyFile(filePath, bakPath)
-      await writeFile(tmpPath, `${JSON.stringify(outcome.data, null, 2)}\n`, 'utf8')
-      await rename(tmpPath, filePath)
+      await write(outcome.data)
     } catch (error) {
       throw new CliError(`写入任务数据失败：${error.message}`)
     }
-    await outcome.after?.()
+    try {
+      await outcome.after?.()
+    } catch (error) {
+      await write(current).catch((restoreError) => {
+        throw new CliError(`${error.message}；任务数据也没能退回：${restoreError.message}`)
+      })
+      throw error
+    }
     return outcome.result
   } finally {
     await release()

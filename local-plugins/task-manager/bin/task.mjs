@@ -17,7 +17,7 @@ import {
   readData,
   removePlan,
   resolveDataDir,
-  savePlan,
+  stagePlan,
   transact
 } from './task-data.mjs'
 
@@ -473,23 +473,37 @@ async function runPlan([, rawKey], options, env) {
   const by = actorOf(options, env)
   const source = file !== undefined ? await readPlanFile(file) : { path: '', content: text }
   const dataDir = resolveDataDir(env)
-  const changed = await transact(dataDir, async (data) => {
-    const { task, item } = find(data, key)
-    if (remove && !item.plan) {
-      return { data: null, result: false }
+  let staged
+  const dropArchive = async (subId) => {
+    const left = await removePlan(dataDir, subId)
+    if (left) {
+      print(`方案存档没删掉，可手动删除：${left}`)
     }
-    if (!remove) {
-      await savePlan(dataDir, item.id, source.content)
-    }
-    const now = new Date().toISOString()
-    const plan = remove ? null : { path: source.path, by, at: now }
-    const after = { ...item, plan, updatedAt: now }
-    return {
-      data: withTask(data, replaceItem(task, item, after, by)),
-      result: true,
-      after: remove ? () => removePlan(dataDir, item.id) : undefined
-    }
-  })
+  }
+  let changed
+  try {
+    changed = await transact(dataDir, async (data) => {
+      const { task, item } = find(data, key)
+      if (remove && !item.plan) {
+        // 顺手清掉没人引用的残留存档。
+        await dropArchive(item.id)
+        return { data: null, result: false }
+      }
+      if (!remove) {
+        staged = await stagePlan(dataDir, item.id, source.content)
+      }
+      const now = new Date().toISOString()
+      const plan = remove ? null : { path: source.path, by, at: now }
+      const after = { ...item, plan, updatedAt: now }
+      return {
+        data: withTask(data, replaceItem(task, item, after, by)),
+        result: true,
+        after: remove ? () => dropArchive(item.id) : staged.commit
+      }
+    })
+  } finally {
+    await staged?.discard()
+  }
   if (!remove) {
     print(`已登记 ${key} 的方案（回写人：${by}）：${source.path || '文字说明'}`)
   } else {
