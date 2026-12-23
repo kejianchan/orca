@@ -4,6 +4,7 @@ export type AcceptanceFailureCode =
   | 'project_unset'
   | 'project_mismatch'
   | 'invalid'
+  | 'stale'
   | 'not_found'
   | 'projects_corrupt'
   | 'cases_unavailable'

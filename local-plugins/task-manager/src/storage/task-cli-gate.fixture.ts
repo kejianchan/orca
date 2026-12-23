@@ -20,6 +20,8 @@ export type FakeRun = {
   runId?: string
   startedAt?: string
   product?: string
+  /** 缺省用固定的假引用。 */
+  ref?: string
   /** 清单里的用例编号。 */
   ids?: string[]
   /** result.json 里逐条状态；缺省全部 passed。null 表示没有 result.json。 */
@@ -32,10 +34,13 @@ export type FakeRun = {
   stopped?: boolean
   stopping?: boolean
   pid?: number
+  /** 清单里的人工用例编号；null 表示旧版写的记录（没有这个字段）。 */
+  manual?: string[] | null
 }
 
 export async function writeFakeRun(dataDir: string, fake: FakeRun): Promise<RunRecord> {
-  const registration = registrationOf(fake.product)
+  const fixed = registrationOf(fake.product)
+  const registration = { ...fixed, ref: fake.ref ?? fixed.ref }
   const ids = fake.ids ?? ['T1', 'T2']
   const record: RunRecord = {
     runId: fake.runId ?? 'acc-1',
@@ -46,7 +51,8 @@ export async function writeFakeRun(dataDir: string, fake: FakeRun): Promise<RunR
     products: registration.products,
     startedAt: fake.startedAt ?? '2026-12-22T01:00:00.000Z',
     pid: fake.pid ?? 99999999,
-    cases: ids.map((id) => ({ id, title: id, scenario: null, reportName: id, tapName: '' }))
+    cases: ids.map((id) => ({ id, title: id, scenario: null, reportName: id, tapName: '' })),
+    ...(fake.manual === null ? {} : { manual: fake.manual ?? [] })
   }
   const dir = join(dataDir, 'acceptance-runs', record.runId)
   await mkdir(dir, { recursive: true })

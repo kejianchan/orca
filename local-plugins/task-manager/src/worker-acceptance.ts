@@ -1,11 +1,12 @@
 // acceptance.* 处理器。
 import { findSubtask } from './domain/subtask-rules'
+import { registration } from './integration/acceptance-case-loader'
 import { AcceptanceError } from './integration/acceptance-error'
+import { markAcceptance } from './integration/acceptance-marks'
 import { removeProject, saveProject } from './integration/acceptance-projects'
 import {
   acceptanceStatus,
   listAcceptanceCases,
-  registration,
   startAcceptance,
   stopAcceptance,
   type AcceptanceTarget
@@ -58,6 +59,19 @@ export function registerAcceptanceHandlers(context: WorkerContext): void {
   )
   panels.handle('acceptance.status', (input) => run(input, acceptanceStatus))
   panels.handle('acceptance.stop', (input) => run(input, stopAcceptance))
+  // 只有面板能标人工用例；命令没有入口。
+  panels.handle('acceptance.mark', async (input) => {
+    const result = await run(input, async (target) => {
+      await markAcceptance(target, input, async () => {
+        const task = await findTask(context, input.taskId)
+        return (input.subId ? findSubtask(task, input.subId) : task)?.acceptance
+      })
+      return acceptanceStatus(target)
+    })
+    // 任务数据文件没改，监听不到：直接推送让其他面板刷新。
+    context.changed((await context.store().read()).tasks.length)
+    return result
+  })
 
   const dataDir = (): string => context.store().dataDir
   panels.handle('acceptance.projects', () => listProjects(dataDir()))

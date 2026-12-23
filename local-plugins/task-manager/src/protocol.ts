@@ -1,6 +1,8 @@
 // 面板 <-> worker 请求契约：src/panel.tsx 与 src/worker.ts 都读它。
 import type {
   AcceptanceCase,
+  AcceptanceManualMark,
+  AcceptanceManualStatus,
   AcceptanceProject,
   AcceptanceProjectDraft,
   AcceptanceRun,
@@ -15,6 +17,8 @@ import type {
 export type {
   AcceptanceCase,
   AcceptanceCaseStatus,
+  AcceptanceManualMark,
+  AcceptanceManualStatus,
   AcceptanceProject,
   AcceptanceProjectDraft,
   AcceptanceRef,
@@ -32,6 +36,16 @@ export type {
   SubTask,
   TaskProgress
 } from './domain/task-model'
+
+export type AcceptanceStatusOutput = {
+  run: AcceptanceRun | null
+  /** 当前登记清单里的人工用例编号；清单读不出来（或没有合格登记）为 null。 */
+  manualIds: string[] | null
+  /** 编号 → 标记；没标的不出现。 */
+  manual: Record<string, AcceptanceManualMark>
+  /** 标记文件读不出来：提示「标记读不出来，请重新标记」。 */
+  marksCorrupt: boolean
+}
 
 export type SubTaskPatch = {
   title?: string
@@ -116,15 +130,31 @@ declare module 'orca' {
       }
     }
     'acceptance.start': { input: { taskId: string; subId: string | null }; output: AcceptanceRun }
-    /** 只返回与当前登记一致的最近一次面板验收。 */
+    /** 只返回与当前登记一致的最近一次面板验收与人工标记。 */
     'acceptance.status': {
       input: { taskId: string; subId: string | null }
-      output: { run: AcceptanceRun | null }
+      output: AcceptanceStatusOutput
     }
     /** 没有在跑的不报错。 */
     'acceptance.stop': {
       input: { taskId: string; subId: string | null }
-      output: { run: AcceptanceRun | null }
+      output: AcceptanceStatusOutput
+    }
+    /**
+     * 标记一条人工用例（可改标）。ref / products 为面板看到的登记，与当前登记不一致 'stale'；
+     * 编号不是人工用例、状态值不对、原因超过 500 字 'invalid'。成功后推送 tasks.changed。
+     */
+    'acceptance.mark': {
+      input: {
+        taskId: string
+        subId: string | null
+        ref: string
+        products: string[]
+        caseId: string
+        status: AcceptanceManualStatus
+        reason?: string
+      }
+      output: AcceptanceStatusOutput
     }
     /** suggestions = 旧配置里有、还没保存过的项目；设置文件损坏时带 error。 */
     'acceptance.projects': {

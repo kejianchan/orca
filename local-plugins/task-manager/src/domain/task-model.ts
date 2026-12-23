@@ -120,7 +120,14 @@ export type AcceptanceCase = {
   id: string
   title: string
   scenario: AcceptanceScenario | null
+  /** 人工用例：主人在面板逐条标记，不由脚本跑。 */
+  manual: boolean
 }
+
+export type AcceptanceManualStatus = 'passed' | 'failed'
+
+/** 人工用例的标记；没标的不出现。 */
+export type AcceptanceManualMark = { status: AcceptanceManualStatus; reason: string; at: string }
 
 export type AcceptanceCaseStatus = 'pending' | 'passed' | 'failed' | 'not_run'
 

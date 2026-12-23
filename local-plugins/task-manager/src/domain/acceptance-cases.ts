@@ -3,7 +3,10 @@ import type { AcceptanceCase, AcceptanceScenario } from './task-model'
 import { isRecord } from '../type-guards'
 
 /** reportName = JUnit 的 classname#name（或 playwright 标题）；tapName = progress.tap 里的测试名。 */
-export type RunCase = AcceptanceCase & { reportName: string; tapName: string }
+export type RunCase = Omit<AcceptanceCase, 'manual'> & { reportName: string; tapName: string }
+
+/** 清单里的一条；人工用例没有 reportName / tapName。 */
+export type ListedCase = RunCase & { manual: boolean }
 
 const COLUMNS = ['场景 ID', '分类', '前置条件', '操作', '期望结果', '对应测试 ID']
 
@@ -58,13 +61,41 @@ function stripId(name: string, id: string): string {
   return rest !== null && !/^[A-Za-z0-9_]/.test(rest) ? rest.replace(/^[\s:：.\-—]+/, '') : name
 }
 
-/** 清单格式不对返回 null；编号重复无法逐条记结果，也算不对。 */
-export function parseCases(manifest: unknown, markdown: string): RunCase[] | null {
+/** 可缺的顶层 manual；编号、标题、场景缺一条即整份不对。 */
+function parseManual(
+  value: unknown,
+  scenarios: ReadonlyMap<string, AcceptanceScenario>
+): ListedCase[] | null {
+  if (value === undefined) {
+    return []
+  }
+  if (!Array.isArray(value)) {
+    return null
+  }
+  const items: unknown[] = value
+  const cases: ListedCase[] = []
+  for (const item of items) {
+    if (!isRecord(item)) {
+      return null
+    }
+    const id = text(item.id)
+    const title = text(item.title)
+    const scenario = scenarios.get(text(item.scenario))
+    if (!id || !title.trim() || !scenario) {
+      return null
+    }
+    cases.push({ id, title, scenario, reportName: '', tapName: '', manual: true })
+  }
+  return cases
+}
+
+/** 自动用例在前、人工在后。清单格式不对返回 null；编号重复无法逐条记结果，也算不对。 */
+export function parseCases(manifest: unknown, markdown: string): ListedCase[] | null {
   if (!isRecord(manifest) || !Array.isArray(manifest.suites)) {
     return null
   }
   const scenarios = parseScenarios(markdown)
-  const cases: RunCase[] = []
+  const cases: ListedCase[] = []
   const suites: unknown[] = manifest.suites
   for (const suite of suites) {
     if (!isRecord(suite) || !Array.isArray(suite.tests)) {
@@ -82,10 +113,16 @@ export function parseCases(manifest: unknown, markdown: string): RunCase[] | nul
         title: stripId(name, id),
         scenario: scenarios.get(text(test.scenario)) ?? null,
         reportName,
-        tapName
+        tapName,
+        manual: false
       })
     }
   }
+  const manual = parseManual(manifest.manual, scenarios)
+  if (!manual) {
+    return null
+  }
+  cases.push(...manual)
   return cases.length > 0 && new Set(cases.map((item) => item.id)).size === cases.length
     ? cases
     : null

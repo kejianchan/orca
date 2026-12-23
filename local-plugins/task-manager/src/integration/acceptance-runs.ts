@@ -17,7 +17,10 @@ export type RunRecord = {
   products: string[]
   startedAt: string
   pid: number
+  /** 只含自动用例。 */
   cases: RunCase[]
+  /** 清单里的人工用例编号；旧版写的记录没有。 */
+  manual?: string[]
 }
 
 export const runsRoot = (dataDir: string): string => join(dataDir, 'acceptance-runs')

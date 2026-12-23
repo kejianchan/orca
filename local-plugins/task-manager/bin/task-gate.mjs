@@ -18,6 +18,13 @@ const BLOCKED = '最近一次验收没跑成。请主人在面板查看原因后
 const notAllPassed = (passed, total) =>
   `最近一次验收没有全部通过（通过 ${passed}/${total}）。请修好后重新登记，再请主人在面板验收`
 
+const MARKS_CORRUPT = '人工用例的标记读不出来。请主人在面板的用例页重新标记'
+const NEVER_MARKED = '人工用例还没有标记。请主人在面板的用例页逐条查看并标记'
+// 同 src/integration/acceptance-manual-store.ts：id 不能带出 acceptance-manual 目录。
+const ITEM_ID = /^[A-Za-z0-9_-]{1,100}$/
+// 同 src/domain/acceptance.ts。
+const REF = /^([a-z0-9][a-z0-9_-]*)@([0-9a-f]{40}):cases\/([a-z0-9][a-z0-9-]*)$/
+
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const text = (v) => (typeof v === 'string' ? v : '')
 
@@ -159,12 +166,116 @@ function passedCount(cases, result) {
   return cases.filter((item) => passed.get(item.id)).length
 }
 
-/** 这份登记的最近一次面板验收没通过的原因；通过返回 null。 */
+const isStrings = (v) => Array.isArray(v) && v.every((item) => typeof item === 'string')
+
+// 以下校验与匹配同 src/domain/acceptance-manual.ts。
+const isMark = (v) =>
+  isRecord(v) &&
+  (v.status === 'passed' || v.status === 'failed') &&
+  ['reason', 'by', 'at'].every((name) => typeof v[name] === 'string')
+
+const isRegistration = (v) =>
+  isRecord(v) &&
+  typeof v.ref === 'string' &&
+  isStrings(v.products) &&
+  isStrings(v.manual) &&
+  (v.manualOnly === undefined || typeof v.manualOnly === 'boolean') &&
+  isRecord(v.marks) &&
+  Object.values(v.marks).every(isMark)
+
+/** 这份登记的标记条目；没有返回 undefined，标记文件读不出来返回 null。 */
+async function readMarks(dataDir, itemId, acceptance) {
+  if (!ITEM_ID.test(itemId)) {
+    return undefined
+  }
+  let file
+  try {
+    file = JSON.parse(await readFile(join(dataDir, 'acceptance-manual', `${itemId}.json`), 'utf8'))
+  } catch (error) {
+    return error.code === 'ENOENT' ? undefined : null
+  }
+  if (
+    !isRecord(file) ||
+    !Array.isArray(file.registrations) ||
+    !file.registrations.every(isRegistration)
+  ) {
+    return null
+  }
+  return file.registrations.find(
+    (r) => r.ref === acceptance.ref && productKey(r.products) === productKey(acceptance.products)
+  )
+}
+
+/** 人工用例没全部标为通过的原因；全部通过返回 null。 */
+function markReason(ids, entry) {
+  const marks = entry?.marks ?? {}
+  const open = ids.flatMap((id) => {
+    const status = Object.hasOwn(marks, id) ? marks[id].status : null
+    return status === 'passed' ? [] : [`${id}（${status === 'failed' ? '失败' : '没标'}）`]
+  })
+  return open.length === 0
+    ? null
+    : `还有人工用例没通过：${open.join('、')}。请主人在面板的用例页查看并标记`
+}
+
+/** 没有执行记录：只有人工用例的清单看标记文件，其余按没跑过。 */
+async function unrunReason(dataDir, itemId, acceptance) {
+  const entry = await readMarks(dataDir, itemId, acceptance)
+  if (entry === null) {
+    return MARKS_CORRUPT
+  }
+  if (!entry?.manualOnly || entry.manual.length === 0) {
+    return NEVER_RUN
+  }
+  return entry.manual.some((id) => Object.hasOwn(entry.marks, id))
+    ? markReason(entry.manual, entry)
+    : NEVER_MARKED
+}
+
+const gitBlob = (repo, object) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      ['-C', repo, 'cat-file', 'blob', object],
+      { maxBuffer: 8 * 1024 * 1024 },
+      (error, stdout) => (error ? reject(error) : resolve(stdout))
+    )
+  })
+
+/** 旧版写的执行记录没有人工用例编号：按它记下的用例仓库读登记提交的清单；读不出来抛错。 */
+async function manifestManualIds(dir, ref) {
+  const [, repo, sha, caseName] = REF.exec(ref) ?? []
+  const repos = await readJson(join(dir, 'repos.json'))
+  if (!sha || !isRecord(repos) || typeof repos[repo] !== 'string') {
+    throw new Error('执行记录里没有用例仓库位置')
+  }
+  const manifest = JSON.parse(await gitBlob(repos[repo], `${sha}:cases/${caseName}/manifest.json`))
+  const manual = isRecord(manifest) ? (manifest.manual === undefined ? [] : manifest.manual) : null
+  if (!Array.isArray(manual) || !manual.every((item) => isRecord(item) && text(item.id))) {
+    throw new Error('清单格式不对')
+  }
+  return manual.map((item) => item.id)
+}
+
+/** 这次执行对应清单里的人工用例是否全部标为通过。 */
+async function manualReason(dataDir, itemId, acceptance, dir, record) {
+  const ids = record.manual === undefined ? await manifestManualIds(dir, record.ref) : record.manual
+  if (!isStrings(ids)) {
+    return BLOCKED
+  }
+  if (ids.length === 0) {
+    return null
+  }
+  const entry = await readMarks(dataDir, itemId, acceptance)
+  return entry === null ? MARKS_CORRUPT : markReason(ids, entry)
+}
+
+/** 这份登记没通过的原因（先自动用例，再人工用例）；通过返回 null。 */
 async function runReason(dataDir, taskId, itemId, acceptance) {
   const root = join(dataDir, 'acceptance-runs')
   const record = await latestRun(root, taskId, itemId, acceptance)
   if (!record) {
-    return NEVER_RUN
+    return unrunReason(dataDir, itemId, acceptance)
   }
   if (!record.cases.every((item) => isRecord(item) && typeof item.id === 'string')) {
     return BLOCKED
@@ -187,7 +298,9 @@ async function runReason(dataDir, taskId, itemId, acceptance) {
     return BLOCKED
   }
   const passed = passedCount(record.cases, result)
-  return result.outcome === 'PASS' && passed === total ? null : notAllPassed(passed, total)
+  return result.outcome === 'PASS' && passed === total
+    ? manualReason(dataDir, itemId, acceptance, dir, record)
+    : notAllPassed(passed, total)
 }
 
 /** 发版相关的拒绝（先于子任务与用例检查）；status 为 done 或 release，不拦返回 null。 */

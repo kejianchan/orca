@@ -1,5 +1,5 @@
 // worker 处理器：数据目录用环境变量指向临时目录，绝不写真实用户文件。
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -569,4 +569,24 @@ test('回写脚本复制失败：指派报错，不发送，数据不变', async
   })
   assert.deepEqual(handoffs(), [])
   assert.equal(await readFile(join(dir, 'tasks.json'), 'utf8'), before)
+})
+
+test('acceptance.mark：面板拿的是旧登记时 code 为 stale，没有写入', async () => {
+  const task = await worker!.request('tasks.create', { title: '任务' })
+  const request = {
+    taskId: task.id,
+    subId: null,
+    ref: `q@${'c'.repeat(40)}:cases/demo`,
+    products: [`orca=${'a'.repeat(40)}`],
+    caseId: 'M01',
+    status: 'passed' as const
+  }
+  let code = ''
+  try {
+    await worker!.request('acceptance.mark', request)
+  } catch (error) {
+    code = error instanceof Error && 'code' in error ? String(error.code) : String(error)
+  }
+  assert.equal(code, 'stale')
+  assert.equal(await readdir(join(dir, 'acceptance-manual')).catch(() => null), null)
 })

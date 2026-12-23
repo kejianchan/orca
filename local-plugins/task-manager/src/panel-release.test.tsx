@@ -111,7 +111,7 @@ async function open(
       projectRoot: '/Users/demo/work',
       cases: []
     }),
-    'acceptance.status': () => ({ run: null })
+    'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the in-memory fake implements only the requests these tests use; the host mock type wants the full map.
   const host = mockHost({ requests: requests as never })

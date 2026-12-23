@@ -130,6 +130,8 @@ function conventions(
     '每个子任务登记自己的验收用例（只放该子任务的场景，共用场景各放一份），不要只登记到父任务上。',
     ...ids.map((id) => `  ${acceptanceCommand(id, context)}`),
     ...(rest ? [REST_HINT] : []),
+    '需要主人目测的项写进清单 manifest.json 顶层的 manual（场景写在 acceptance.md 的场景表里），不要只写在文档里，例如：',
+    '  "manual": [{ "id": "M01", "scenario": "S19", "title": "面板拖到最窄时没有横向滚动条" }]',
     '验收由主人在面板上运行，你不要代跑，也不要直接改数据文件。'
   ]
 }

@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.7.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.8.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -242,6 +242,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 通过：与当前登记（引用与产品提交）完全一致的面板执行里取最近开始的一次，须已正常结束且清单里每条用例通过。失败、没跑成、被停止、没结束、有用例没执行或被跳过、清单为空、记录读不出来都不算。退出码 0 与 3 都算通过，不看 `final_status`。终端手工执行的结果不算。
 - 登记改成不同内容后旧结果作废；内容相同的重复登记、换回原内容时原结果仍有效。
 - 父任务另要求未取消的子任务全部「已完成」，且父任务自己登记的用例通过。`release` 与 `done` 用同一套检查。
+- 人工用例：自动用例检查通过后再查清单 `manual` 里的用例，规则见「人工用例」。
 - 拒绝：退出码 1，状态、操作记录、派发关联不变；stderr 为 `失败：<编号> 不能改为「<已完成|待发布>」：<原因>`，借用父任务登记时原因前加「（用父任务 T-n 登记的用例）」。多种原因只报一个，顺序：发版 → 子任务没完成 → 用例。
 - 判定在 `bin/task-gate.mjs`，须与面板判定（`acceptance-runs.ts`、`acceptance-run.ts`）一致。
 
@@ -268,7 +269,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 请求
 
-`subtasks.create` / `update` / `delete` / `assign` / `link` / `plan`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
+`subtasks.create` / `update` / `delete` / `assign` / `link` / `plan`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `mark` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
 
 ### 规则
 
@@ -287,9 +288,26 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 状态：停止 > Runner 未退出且进程在 `running` > 已退出且有一致的 `result.json`（按 `outcome`；PASS 但退出码不是 0 / 3 按 `blocked`）> `blocked`。启动脚本在 Runner 退出时立即写 `exit.json`，之后才清理临时克隆。
 - 结果：面板与终端的权威结果取结束时间最新的（`source`），都没有才显示 `_local` 自测。
 
+### 人工用例（0.8.0）
+
+需要主人亲眼看的验收项也写进清单，主人在面板逐条标「通过」或「失败」。
+
+- 清单：`manifest.json` 可缺的顶层字段 `manual`，与 `suites` 并列：`"manual": [{ "id": "M01", "scenario": "S19", "title": "面板拖到最窄时没有横向滚动条" }]`。前置条件、操作、期望结果写在 `acceptance.md` 的场景表里，按 `scenario` 对应。缺编号、缺标题、场景对不上、编号与任何用例重复，整份清单按格式不对处理。自动、人工合计至少一条。验收脚本只读 `suites`。
+- 用例顺序：自动在前、人工在后，`acceptance.cases` 每条带 `manual`。
+- 开始验收只跑自动用例，通过数与总数不含人工；`run.json` 的 `cases` 只含自动用例，另有 `manual`（人工编号）。只有人工用例时 `acceptance.start` 拒绝（`invalid`）。
+- 标记存 `<数据目录>/acceptance-manual/<任务或子任务 id>.json`：`{ registrations: [{ ref, products, manual, manualOnly?, marks: { M01: { status, reason, by, at } } }] }`。只能经面板请求 `acceptance.mark` 写入，命令没有入口；与 `tasks.json` 同一把锁，先核对当前登记，临时文件替换，不改 `tasks.json`、不产生操作记录，写完推送 `tasks.changed`。原因最多 500 字，只在失败时保存。
+- 标记绑定登记（引用与产品提交）：换成不同内容后回到未标，换回原内容时仍有效；重跑自动用例不清除。删除任务或子任务时文件保留。子任务借用父任务登记时用父任务的标记。
+- 只有人工用例的清单没有执行记录：面板读清单或状态时写入一条空标记的条目（`manualOnly: true`），命令据此区分「没标」与「没跑过」；面板从没打开过时按没跑过拒绝。
+- 文件损坏：`acceptance.status` 返回 `marksCorrupt: true`、人工用例按未标返回；命令拒绝；下次写标记前把坏文件改名为 `<原名>.corrupt-<时间戳>`。
+- `acceptance.status` / `stop` 另返回 `manualIds`（清单读不出来为 `null`）、`manual`（编号 → `{ status, reason, at }`）、`marksCorrupt`。清单按登记缓存；读不出来的 30 秒后才重读。
+- 命令检查（自动用例通过之后）：没标或失败的拒绝「还有人工用例没通过：M01（没标）、M03（失败）。请主人在面板的用例页查看并标记」；只有人工用例且一条没标「人工用例还没有标记。请主人在面板的用例页逐条查看并标记」；标记文件损坏「人工用例的标记读不出来。请主人在面板的用例页重新标记」。
+- 旧版写的执行记录没有 `manual`：命令按该次 `repos.json` 的用例仓库读登记提交的清单补查，读不出来按「没跑成」拒绝。
+- 指派消息写明：需要主人目测的项写进清单的 `manual`，不要只写在文档里，并给一行格式示例。
+- 0.7.0 忽略 `manual`；只有人工用例的清单在 0.7.0 里提示格式不对。
+
 ### 文件
 
-`src/domain/subtask-rules.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
+`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
 
 ### 界面
 

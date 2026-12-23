@@ -3,24 +3,19 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { checkAcceptance, matchResult, panelResult, type ResultFile } from '../domain/acceptance'
+import type { RunCase } from '../domain/acceptance-cases'
+import type { AcceptanceCase, AcceptanceResult, AcceptanceRun } from '../domain/task-model'
 import {
-  checkAcceptance,
-  matchResult,
-  panelResult,
-  type ParsedRef,
-  type ResultFile
-} from '../domain/acceptance'
-import { parseCases, type RunCase } from '../domain/acceptance-cases'
-import type {
-  AcceptanceCase,
-  AcceptanceProject,
-  AcceptanceRef,
-  AcceptanceResult,
-  AcceptanceRun
-} from '../domain/task-model'
+  loadCases,
+  manualIdsOf,
+  readCases,
+  registration,
+  type AcceptanceTarget
+} from './acceptance-case-loader'
 import { AcceptanceError } from './acceptance-error'
 import { discardRun, launch, removeWorkDir } from './acceptance-launch'
-import { git } from './acceptance-paths'
+import { manualView, rememberManualOnly, type ManualView } from './acceptance-marks'
 import { killRunGroup } from './acceptance-process'
 import { findProject } from './acceptance-projects'
 import {
@@ -33,57 +28,9 @@ import {
   type RunRecord
 } from './acceptance-runs'
 
+export type { AcceptanceTarget }
+
 export const EVIDENCE_DIR_ENV = 'ORCA_TASK_MANAGER_EVIDENCE_DIR'
-
-/** 面板请求针对的任务或子任务。 */
-export type AcceptanceTarget = {
-  dataDir: string
-  taskId: string
-  itemId: string
-  acceptance: AcceptanceRef | null | undefined
-}
-
-const casesError = (reason: string): AcceptanceError =>
-  new AcceptanceError('cases_unavailable', `读不到验收用例：${reason}`)
-
-export function registration(target: AcceptanceTarget): {
-  acceptance: AcceptanceRef
-  ref: ParsedRef
-} {
-  const { acceptance } = target
-  if (!acceptance) {
-    throw new AcceptanceError('no_acceptance', '还没有登记验收用例，请让 Bot 提交代码后登记')
-  }
-  const ref = checkAcceptance(acceptance)
-  if (!ref) {
-    throw new AcceptanceError('no_acceptance', '登记的验收用例格式不合法，请让 Bot 重新登记')
-  }
-  return { acceptance, ref }
-}
-
-/** 只读登记提交里的对象，不看工作区。 */
-async function loadCases(project: AcceptanceProject, ref: ParsedRef): Promise<RunCase[]> {
-  const read = (file: string): Promise<string> =>
-    git(project.qaPath, ['cat-file', 'blob', `${ref.sha}:cases/${ref.caseName}/${file}`]).catch(
-      () => {
-        throw casesError(
-          `用例仓库 ${project.qaPath} 里读不到登记提交的 cases/${ref.caseName}/${file}`
-        )
-      }
-    )
-  const [manifest, markdown] = await Promise.all([read('manifest.json'), read('acceptance.md')])
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(manifest)
-  } catch {
-    throw casesError('manifest.json 不是合法 JSON')
-  }
-  const cases = parseCases(parsed, markdown)
-  if (!cases) {
-    throw casesError('manifest.json 格式不对（需要 suites[].tests[]，测试编号不重复）')
-  }
-  return cases
-}
 
 export async function listAcceptanceCases(target: AcceptanceTarget): Promise<{
   ref: string
@@ -93,14 +40,14 @@ export async function listAcceptanceCases(target: AcceptanceTarget): Promise<{
   cases: AcceptanceCase[]
 }> {
   const { acceptance, ref } = registration(target)
-  const project = await findProject(target.dataDir, acceptance, ref.repo)
-  const cases = await loadCases(project, ref)
+  const { project, cases } = await readCases(target.dataDir, acceptance, ref)
+  await rememberManualOnly(target, acceptance, cases)
   return {
     ref: acceptance.ref,
     products: acceptance.products,
     projectId: project.id,
     projectRoot: project.root,
-    cases: cases.map(({ id, title, scenario }) => ({ id, title, scenario }))
+    cases: cases.map(({ id, title, scenario, manual }) => ({ id, title, scenario, manual }))
   }
 }
 
@@ -139,7 +86,21 @@ export async function startAcceptance(
       }
     }
     const project = await findProject(dataDir, acceptance, ref.repo)
-    const cases = await loadCases(project, ref)
+    const listed = await loadCases(project, ref)
+    const manual = manualIdsOf(listed)
+    const cases: RunCase[] = listed
+      .filter((item) => !item.manual)
+      .map(({ id, title, scenario, reportName, tapName }) => ({
+        id,
+        title,
+        scenario,
+        reportName,
+        tapName
+      }))
+    // 固定版本的验收脚本在 suites 为空时会判失败。
+    if (cases.length === 0) {
+      throw new AcceptanceError('invalid', '这份清单只有人工用例，不需要开始验收，请直接逐条标记')
+    }
     const startedAt = new Date().toISOString()
     const runId = `acc-${startedAt.replace(/\D/g, '').slice(0, 14)}-${randomBytes(4).toString('hex')}`
     const runDir = join(runsRoot(dataDir), runId)
@@ -172,7 +133,8 @@ export async function startAcceptance(
         ...snapshot,
         startedAt,
         pid,
-        cases
+        cases,
+        manual
       }
       const write = options.writeRecord ?? writeFile
       await write(join(runDir, 'run.json'), JSON.stringify(record))
@@ -189,18 +151,20 @@ export async function startAcceptance(
   }
 }
 
-export async function acceptanceStatus(
-  target: AcceptanceTarget
-): Promise<{ run: AcceptanceRun | null }> {
+export type AcceptanceStatus = { run: AcceptanceRun | null } & ManualView
+
+export async function acceptanceStatus(target: AcceptanceTarget): Promise<AcceptanceStatus> {
   const { acceptance } = target
+  const ref = acceptance ? checkAcceptance(acceptance) : null
   // 没有合格登记就没有与之一致的执行。
-  if (!acceptance || !checkAcceptance(acceptance)) {
-    return { run: null }
+  if (!acceptance || !ref) {
+    return { run: null, manualIds: null, manual: {}, marksCorrupt: false }
   }
   const records = await listRuns(target.dataDir, target.taskId, target.itemId)
   // 同时只有一份在跑且上一份结束才能开下一份，所以在跑的只可能是最新这份。
   const [latest] = matchingRecords(records, acceptance)
-  return { run: latest ? await readRun(target.dataDir, latest) : null }
+  const run = latest ? await readRun(target.dataDir, latest) : null
+  return { run, ...(await manualView(target, acceptance, ref)) }
 }
 
 async function stopRuns({ dataDir, taskId, itemId }: AcceptanceTarget): Promise<void> {
@@ -219,9 +183,7 @@ async function stopRuns({ dataDir, taskId, itemId }: AcceptanceTarget): Promise<
   }
 }
 
-export async function stopAcceptance(
-  target: AcceptanceTarget
-): Promise<{ run: AcceptanceRun | null }> {
+export async function stopAcceptance(target: AcceptanceTarget): Promise<AcceptanceStatus> {
   const key = targetKey(target)
   let pending = stopping.get(key)
   if (!pending) {
