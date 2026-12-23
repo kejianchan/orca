@@ -11,6 +11,7 @@ export const STATUS_TONE: Record<TaskStatus, PillTone> = {
   todo: 'neutral',
   doing: 'info',
   review: 'warning',
+  release: 'warning',
   done: 'success',
   cancelled: 'neutral'
 }
@@ -74,7 +75,8 @@ export function SubtaskLine({ task }: { task: Task }) {
     return null
   }
   let text = `${done}/${total}`
-  if (done === total && !isClosed(task.status)) {
+  // 待发布时任务已经确认过，卡片另有发版提示。
+  if (done === total && !isClosed(task.status) && task.status !== 'release') {
     text += ' · 子任务已全部完成，可确认任务'
   } else if (review > 0) {
     text += ` · ${review} 个待验收`

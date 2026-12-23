@@ -12,6 +12,7 @@ export const STATUS_DOT: Record<TaskStatus, string> = {
   todo: '⚪',
   doing: '🔵',
   review: '🟡',
+  release: '🟣',
   done: '🟢',
   cancelled: '⚫'
 }

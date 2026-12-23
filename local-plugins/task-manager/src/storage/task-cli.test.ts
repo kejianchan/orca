@@ -7,6 +7,7 @@ import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { createTask, validateInput } from '../domain/task-rules'
 import { DATA_DIR_ENV, createTaskFileStore, type TaskFileStore } from './task-file-store'
 import { LOCK_SUFFIX } from './file-lock'
+import { registrationOf, writeFakeRun } from './task-cli-gate.fixture'
 import type { TaskFile } from '../domain/task-model'
 
 const SCRIPT = join(dirname(dirname(import.meta.dirname)), 'bin', 'task.mjs')
@@ -192,6 +193,12 @@ test('命令行遇到残留的过期锁：接管后成功', async () => {
     JSON.stringify({ pid: 99999999, token: 'dead', at: Date.now() }),
     'utf8'
   )
+  // 改为已完成须有通过的面板验收。
+  await store.transact((d) => ({
+    data: { ...d, tasks: d.tasks.map((t) => ({ ...t, acceptance: registrationOf() })) },
+    result: null
+  }))
+  await writeFakeRun(dir, { taskId: 'id1', itemId: 'id1' })
   const r = await cli(['status', 'T-1', 'done'])
   assert.equal(r.code, 0, r.stderr)
   assert.equal((await store.read()).tasks[0].status, 'done')

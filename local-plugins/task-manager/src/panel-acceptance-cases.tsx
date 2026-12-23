@@ -1,8 +1,24 @@
 // 用例页：清单、开始 / 停止、逐条结果与整体结论。
-import { Box, Button, Callout, List, ListItem, Row, Skeleton, Stack, Text, read } from 'orca'
+import {
+  Box,
+  Button,
+  Callout,
+  List,
+  ListItem,
+  Row,
+  Skeleton,
+  Stack,
+  Text,
+  read,
+  type OrcaNode
+} from 'orca'
 import { findSubtask } from './domain/subtask-rules'
 import type { SubTask, Task } from './domain/task-model'
-import type { AcceptanceCase, AcceptanceRun } from './protocol'
+import type { AcceptanceCase, AcceptanceManualMark, AcceptanceRun } from './protocol'
+import { ManualSummary } from './panel-acceptance'
+import { markStateAtom } from './panel-manual-state'
+import { Pill } from './panel-card-lines'
+import { ManualControls } from './panel-manual-controls'
 import {
   actionsAtom,
   caseListAtom,
@@ -20,6 +36,14 @@ import { formatDuration, hideHome, shortProducts, shortRefSha, tildePath } from 
 import { registrationKey } from './panel-progress-state'
 import { setupProject, viewSettings } from './panel-settings-state'
 import { detailAtom, formatDateTime } from './panel-state'
+
+/** 人工用例只看标记，与脚本执行状态无关。 */
+function manualMarkLabel(mark: AcceptanceManualMark | undefined): [string, string] {
+  if (mark?.status === 'passed') {
+    return ['✅', '通过']
+  }
+  return mark?.status === 'failed' ? ['❌', '失败'] : ['○', '待执行']
+}
 
 function caseMark(run: AcceptanceRun | null | undefined, id: string): [string, string] {
   const status = run?.cases[id]?.status ?? 'pending'
@@ -61,32 +85,54 @@ function Lines({ text }: { text: string }) {
 export function CaseRow({
   ownerId,
   item,
-  run
+  run,
+  mark,
+  controls
 }: {
   /** 清单属于谁：不同清单的用例编号会重复，展开状态分开记。 */
   ownerId: string
   item: AcceptanceCase
   run: AcceptanceRun | null | undefined
+  mark?: AcceptanceManualMark
+  /** 标记按钮与原因输入框：可点击的行里不能放控件，展开时放在它后面。 */
+  controls?: OrcaNode
 }) {
   const openKey = `${ownerId}:${item.id}`
   const open = read(openCasesAtom)[openKey] === true
-  const [icon, label] = caseMark(run, item.id)
-  const reason = run?.cases[item.id]?.status === 'failed' ? run.cases[item.id].reason : ''
+  const [icon, label] = item.manual ? manualMarkLabel(mark) : caseMark(run, item.id)
+  const reason =
+    !item.manual && run?.cases[item.id]?.status === 'failed' ? run.cases[item.id].reason : ''
   const { scenario } = item
-  return (
+  const row = (
     <ListItem onPress={() => toggleCase(openKey)}>
       <Row gap="xs" align="center" justify="between">
-        <Box grow minWidth={0}>
-          <Text size="xs" truncate={!open}>
-            {`${icon} ${item.id} ${item.title}`}
-          </Text>
-        </Box>
+        {item.manual ? (
+          <Box grow minWidth={0} direction="row" gap="xs" wrap>
+            <Text size="xs">{icon}</Text>
+            <Pill>人工</Pill>
+            <Text size="xs">{`${item.id} ${item.title}`}</Text>
+          </Box>
+        ) : (
+          <Box grow minWidth={0}>
+            <Text size="xs" truncate={!open}>
+              {`${icon} ${item.id} ${item.title}`}
+            </Text>
+          </Box>
+        )}
         <Box shrink={false}>
           <Text size="xs" muted>
             {label}
           </Text>
         </Box>
       </Row>
+      {mark ? (
+        <Stack gap="none">
+          <Text size="xs" muted>
+            {`主人 · ${formatDateTime(mark.at)}`}
+          </Text>
+          {mark.status === 'failed' && mark.reason ? <Lines text={`原因：${mark.reason}`} /> : null}
+        </Stack>
+      ) : null}
       {reason && !open ? (
         <Text size="xs" tone="danger" truncate>
           {`原因：${hideHome(reason.split('\n')[0])}`}
@@ -116,6 +162,15 @@ export function CaseRow({
         </Stack>
       ) : null}
     </ListItem>
+  )
+  return open && controls ? (
+    <>
+      {row}
+      {/* List 只收 ListItem：控件放进紧跟着的、不可点击的一行。 */}
+      <ListItem>{controls}</ListItem>
+    </>
+  ) : (
+    row
   )
 }
 
@@ -217,6 +272,9 @@ export function AcceptanceCases({ task, sub }: { task: Task; sub?: SubTask }) {
   const running = run?.state === 'running'
   const cases = list?.cases
   const busy = Boolean(action?.busy)
+  const marking = read(markStateAtom)[item.id]
+  // 清单里全是人工用例时没有脚本可跑。
+  const runnable = cases?.some((testCase) => !testCase.manual)
   return (
     <Stack gap="xs">
       {back}
@@ -250,7 +308,7 @@ export function AcceptanceCases({ task, sub }: { task: Task; sub?: SubTask }) {
           >
             停止
           </Button>
-        ) : cases ? (
+        ) : runnable ? (
           <Button
             size="xs"
             icon="play"
@@ -280,6 +338,12 @@ export function AcceptanceCases({ task, sub }: { task: Task; sub?: SubTask }) {
         </Row>
       ) : null}
       {run ? <Outcome run={run} /> : null}
+      <ManualSummary entry={entry} />
+      {marking?.stale ? (
+        <Text size="xs" tone="danger">
+          {marking.error}
+        </Text>
+      ) : null}
       {list?.error ? (
         <Callout tone="danger" title="读不到用例清单">
           <Stack gap="xs">
@@ -298,7 +362,24 @@ export function AcceptanceCases({ task, sub }: { task: Task; sub?: SubTask }) {
       ) : cases ? (
         <List label="验收用例">
           {cases.map((testCase) => (
-            <CaseRow key={testCase.id} ownerId={item.id} item={testCase} run={run} />
+            <CaseRow
+              key={testCase.id}
+              ownerId={item.id}
+              item={testCase}
+              run={run}
+              mark={entry?.manual?.[testCase.id]}
+              controls={
+                // 状态读到之前不给标，免得盖掉还没显示出来的标记。
+                testCase.manual && entry?.manualIds ? (
+                  <ManualControls
+                    target={target}
+                    registration={ref}
+                    caseId={testCase.id}
+                    mark={entry.manual?.[testCase.id]}
+                  />
+                ) : undefined
+              }
+            />
           ))}
         </List>
       ) : (

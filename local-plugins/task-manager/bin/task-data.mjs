@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 const SCHEMA_VERSION = 2
 export const DATA_FILE = 'tasks.json'
 export const DATA_DIR_ENV = 'ORCA_TASK_MANAGER_DATA_DIR'
-export const STATUSES = ['todo', 'doing', 'review', 'done', 'cancelled']
+export const STATUSES = ['todo', 'doing', 'review', 'release', 'done', 'cancelled']
 const PRIORITIES = ['high', 'medium', 'low']
 const LOCK_STALE_MS = 30_000
 const LOCK_WAIT_MS = 10_000
@@ -309,7 +309,8 @@ function isTask(t) {
     ) &&
     (t.nextSubSeq === undefined || typeof t.nextSubSeq === 'number') &&
     (t.subtasks === undefined || isList(t.subtasks, isSubTask)) &&
-    (t.acceptance === undefined || isAcceptance(t.acceptance))
+    (t.acceptance === undefined || isAcceptance(t.acceptance)) &&
+    (t.needsRelease === undefined || typeof t.needsRelease === 'boolean')
   )
 }
 

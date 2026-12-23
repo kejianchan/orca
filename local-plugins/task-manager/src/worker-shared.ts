@@ -83,7 +83,7 @@ export async function handoff(
   }
 }
 
-/** 回写脚本跟着子任务与验收设置的改动同步；失败只写日志，不影响保存。 */
+/** 同步回写脚本；失败只写日志，不影响调用方。 */
 export async function syncCli(context: WorkerContext): Promise<void> {
   try {
     await installCli({ pluginDir: context.deps().pluginDir, dataDir: context.store().dataDir })

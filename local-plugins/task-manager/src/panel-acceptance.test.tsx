@@ -85,11 +85,11 @@ async function open(
         products: task.acceptance?.products ?? [],
         projectId: 'proj-1',
         projectRoot: '/Users/demo/work',
-        cases: [{ id: 'T01', title: '唯一用例', scenario: null }]
+        cases: [{ id: 'T01', title: '唯一用例', scenario: null, manual: false }]
       }),
       'acceptance.status': async () => {
         reads += 1
-        return { run: await status() }
+        return { run: await status(), manualIds: [], manual: {}, marksCorrupt: false }
       }
     }
   })

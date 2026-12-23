@@ -1,6 +1,7 @@
 // 列表里的一张任务卡片：标题行（含状态、指派与菜单）、收起信息，展开后是概要、进度和标签页。
 import {
   Box,
+  Button,
   IconButton,
   Markdown,
   Separator,
@@ -14,6 +15,7 @@ import {
 } from 'orca'
 import { PRIORITY_LABELS, type Task } from './domain/task-model'
 import { Acceptance } from './panel-acceptance'
+import { readExpandedCard } from './panel-acceptance-state'
 import { AssignControl, AssignError, ReassignHint, isPicking } from './panel-assign'
 import { DueBadge, MetaLine, PriorityPill, SubtaskLine } from './panel-card-lines'
 import { MenuButton, MenuRows, type MenuTarget } from './panel-card-menu'
@@ -21,7 +23,7 @@ import { CardRecords } from './panel-card-records'
 import { formatDateTime, subtaskCounts } from './panel-format'
 import { ProgressNotice } from './panel-progress-notice'
 import { toggleCard } from './panel-progress-state'
-import { changeStatus, expandedAtom, openEdit, pressDelete } from './panel-state'
+import { changeStatus, expandedAtom, openEdit, pressDelete, releaseTask } from './panel-state'
 import { StatusControl } from './panel-status'
 import { SubtaskSection } from './panel-subtasks'
 import { TitleRow } from './panel-title-row'
@@ -42,6 +44,7 @@ function CardTitle({ task }: { task: Task }) {
           compact
           itemKey={task.key}
           status={task.status}
+          needsRelease={task.needsRelease}
           onChange={(status) => void changeStatus(task.id, status)}
         />
       )}
@@ -55,7 +58,10 @@ function CardTitle({ task }: { task: Task }) {
           tooltip={expanded ? '收起详情' : '展开详情'}
           variant="ghost"
           size="xs"
-          onPress={() => toggleCard(task.id)}
+          onPress={() => {
+            toggleCard(task.id)
+            readExpandedCard(task.id)
+          }}
         />
       </Box>
     </TitleRow>
@@ -94,6 +100,7 @@ function Summary({ task, day }: { task: Task; day: string }) {
         ) : null}
         <Field label="创建" value={formatDateTime(task.createdAt)} />
         <Field label="更新" value={formatDateTime(task.updatedAt)} />
+        {task.needsRelease ? <Field label="发版" value="需要" /> : null}
       </Box>
       <Separator />
       {task.description ? (
@@ -103,6 +110,29 @@ function Summary({ task, day }: { task: Task; day: string }) {
           没有描述
         </Text>
       )}
+    </Box>
+  )
+}
+
+/** 待发布时的登记入口；提示换行，按钮不被挤走。 */
+function ReleaseLine({ task }: { task: Task }) {
+  if (task.status !== 'release') {
+    return null
+  }
+  return (
+    <Box direction="row" gap="sm" align="center">
+      <Box grow minWidth={0}>
+        <Text size="xs">等你发版，发完点右边登记</Text>
+      </Box>
+      <Box shrink={false}>
+        <Button
+          size="xs"
+          tooltip="只登记已发版，不会执行发版"
+          onPress={() => void releaseTask(task.id)}
+        >
+          发版
+        </Button>
+      </Box>
     </Box>
   )
 }
@@ -141,6 +171,7 @@ export function TaskCard({ task, day }: { task: Task; day: string }) {
       <MenuRows target={menuTarget(task)} />
       <ReassignHint task={task} />
       <AssignError id={task.id} />
+      <ReleaseLine task={task} />
       {expanded ? (
         <Details task={task} day={day} />
       ) : (

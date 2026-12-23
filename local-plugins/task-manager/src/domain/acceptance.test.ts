@@ -127,3 +127,33 @@ test('判定：停止不显示通过；Runner 退出后以 result.json 覆盖进
   assert.equal(statuses({ result: passed, alive: false })[0], 'blocked')
   assert.equal(statuses({ result: passed, exit: { code: null } })[0], 'blocked')
 })
+
+test('人工用例：自动在前人工在后；缺项、场景对不上、编号重复整份不对', () => {
+  const markdown = [
+    '| 场景 ID | 分类 | 前置条件 | 操作 | 期望结果 | 对应测试 ID |',
+    '|---|---|---|---|---|---|',
+    '| S1 | 界面 | 已装新包 | 看 | 清楚 | M01 |'
+  ].join('\n')
+  const auto = { framework: 'command', tests: [{ id: 'T1', match: 'test#T1 x' }] }
+  const manual = { id: 'M01', scenario: 'S1', title: '清楚' }
+  const parse = (value: unknown, suites: unknown[] = [auto]) =>
+    parseCases({ suites, manual: value }, markdown)?.map((c) => [c.id, c.manual]) ?? null
+  assert.deepEqual(parse([manual]), [
+    ['T1', false],
+    ['M01', true]
+  ])
+  assert.deepEqual(parse([manual], []), [['M01', true]])
+  assert.deepEqual(parse(undefined), [['T1', false]])
+  assert.equal(parse([], []), null)
+  for (const bad of [
+    {},
+    [{ ...manual, id: '' }],
+    [{ ...manual, title: ' ' }],
+    [{ ...manual, scenario: 'S9' }],
+    [{ id: 'M01', title: '清楚' }],
+    [{ ...manual, id: 'T1' }],
+    [manual, manual]
+  ]) {
+    assert.equal(parse(bad), null, JSON.stringify(bad))
+  }
+})

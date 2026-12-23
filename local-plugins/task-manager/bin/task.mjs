@@ -20,11 +20,13 @@ import {
   stagePlan,
   transact
 } from './task-data.mjs'
+import { checkGate, releaseRefusal } from './task-gate.mjs'
 
 const STATUS_LABELS = {
   todo: '待处理',
   doing: '进行中',
   review: '待验收',
+  release: '待发布',
   done: '已完成',
   cancelled: '已取消'
 }
@@ -59,7 +61,12 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
   node task.mjs --help
 
 参数：
-  <状态>     todo(待处理) | doing(进行中) | review(待验收) | done(已完成) | cancelled(已取消)
+  <状态>     todo(待处理) | doing(进行中) | review(待验收) | release(待发布) | done(已完成) | cancelled(已取消)
+             改为 done / release 前检查验收用例：当前登记的用例最近一次面板验收须全部通过（子任务没登记时看
+             父任务的；父任务另要求未取消的子任务都已完成），否则拒绝。验收只能由主人在面板运行
+             清单里的人工用例（manifest.json 的 manual）还须主人在面板全部看过并通过
+             需要发版的任务：改为 release，「已完成」由主人发版后在面板点「发版」登记；
+             不需要发版的任务和子任务没有 release，用 done。是否需要发版只能在面板修改
   --note     说明（status 可省略，progress 必填，最多 ${NOTE_MAX} 字）
   --by       回写人（可选，最多 ${ACTOR_MAX} 字）；缺省取环境变量 ORCA_TASK_BY，都没有则记为「${DEFAULT_ACTOR}」
   --ref      验收引用：<QA仓库名>@<40位SHA>:cases/<用例名>
@@ -224,12 +231,24 @@ async function runStatus([, rawKey, status], options, env) {
   const note = noteOf(options)
   const by = actorOf(options, env)
   const own = key.includes('.') ? await findOwnDispatch(env) : null
-  const result = await transact(resolveDataDir(env), (data) => {
+  const dataDir = resolveDataDir(env)
+  const result = await transact(dataDir, async (data) => {
     const { task, item } = find(data, key)
     const linked = dispatchToAdd(item, own)
     const unchanged = item.status === status
     if (unchanged && !linked) {
       return { data: null, result: { unchanged, item } }
+    }
+    // 在锁内检查；拒绝时抛错，状态、操作记录、派发关联都不写。
+    if (!unchanged && (status === 'done' || status === 'release')) {
+      const refusal = releaseRefusal(task, item, status)
+      if (refusal) {
+        throw new CliError(refusal)
+      }
+      const reason = await checkGate(dataDir, task, item)
+      if (reason) {
+        throw new CliError(`${item.key} 不能改为「${STATUS_LABELS[status]}」：${reason}`)
+      }
     }
     const now = new Date().toISOString()
     const after = { ...item, ...withDispatch(item, linked), updatedAt: now }
@@ -348,6 +367,7 @@ function describeTask(task) {
   const lines = [
     `${task.key}「${task.title}」 ${STATUS_LABELS[task.status]}`,
     `负责人：${task.assignee ?? '未指派'}`,
+    `是否需要发版：${task.needsRelease ? '需要' : '不需要'}`,
     `描述：${task.description || '（无）'}`,
     ...acceptance(task.acceptance, ''),
     `子任务（${(task.subtasks ?? []).length}）：`

@@ -1,5 +1,5 @@
 // worker 处理器：数据目录用环境变量指向临时目录，绝不写真实用户文件。
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -525,6 +525,27 @@ test('回写脚本复制到数据目录固定位置：内容一致；被改动�
   assert.ok(!body.includes(PLUGIN_DIR))
 })
 
+test('首次读列表把固定位置的旧命令更新到新版', async () => {
+  const bin = join(dir, 'bin')
+  await mkdir(bin, { recursive: true })
+  await writeFile(join(bin, 'task.mjs'), 'stale', 'utf8')
+  assert.deepEqual(await w().request('tasks.list'), { tasks: [] })
+  for (const name of ['task.mjs', 'task-data.mjs', 'task-gate.mjs']) {
+    assert.equal(
+      await readFile(join(bin, name), 'utf8'),
+      await readFile(join(PLUGIN_DIR, 'bin', name), 'utf8')
+    )
+  }
+})
+
+test('首次读列表时命令写不进去：列表照常返回，原因写日志', async () => {
+  await seed('todo')
+  // bin 是个文件，建不了目录。
+  await writeFile(join(dir, 'bin'), '', 'utf8')
+  assert.equal((await w().request('tasks.list')).tasks.length, 1)
+  assert.ok(w().logs.some((line) => line.includes('同步回写命令失败')))
+})
+
 test('激活 worker 不写数据目录（避免 plugin test / check 写真实目录）', async () => {
   await assert.rejects(readFile(join(dir, 'bin', 'task.mjs'), 'utf8'))
 })
@@ -548,4 +569,24 @@ test('回写脚本复制失败：指派报错，不发送，数据不变', async
   })
   assert.deepEqual(handoffs(), [])
   assert.equal(await readFile(join(dir, 'tasks.json'), 'utf8'), before)
+})
+
+test('acceptance.mark：面板拿的是旧登记时 code 为 stale，没有写入', async () => {
+  const task = await worker!.request('tasks.create', { title: '任务' })
+  const request = {
+    taskId: task.id,
+    subId: null,
+    ref: `q@${'c'.repeat(40)}:cases/demo`,
+    products: [`orca=${'a'.repeat(40)}`],
+    caseId: 'M01',
+    status: 'passed' as const
+  }
+  let code = ''
+  try {
+    await worker!.request('acceptance.mark', request)
+  } catch (error) {
+    code = error instanceof Error && 'code' in error ? String(error.code) : String(error)
+  }
+  assert.equal(code, 'stale')
+  assert.equal(await readdir(join(dir, 'acceptance-manual')).catch(() => null), null)
 })

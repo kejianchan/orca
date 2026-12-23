@@ -129,7 +129,8 @@ export function updateSubtask(
     return invalid
   }
   const status = patch.status ?? sub.status
-  if (!isTaskStatus(status)) {
+  // 子任务没有「待发布」。只拦传入值：数据文件里已是它时，改别的内容照常。
+  if (!isTaskStatus(status) || patch.status === 'release') {
     return failure('invalid', '状态不正确')
   }
   const stage = patch.stage === undefined ? sub.stage : patch.stage

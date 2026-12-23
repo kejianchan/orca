@@ -48,7 +48,7 @@ test('「去设置」后识别不覆盖已填内容，保存后回到原来的�
     requests: {
       'tasks.list': () => ({ tasks: [task] }),
       'tasks.bots': () => ({ bots: [] }),
-      'acceptance.status': () => ({ run: null }),
+      'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false }),
       'acceptance.cases': () => {
         if (!saved) {
           throw Object.assign(new Error('还没有设置'), { code: 'project_unset' })
@@ -58,7 +58,7 @@ test('「去设置」后识别不覆盖已填内容，保存后回到原来的�
           products,
           projectId: 'p1',
           projectRoot: '/Users/demo/work',
-          cases: [{ id: 'T01', title: '唯一用例', scenario: null }]
+          cases: [{ id: 'T01', title: '唯一用例', scenario: null, manual: false }]
         }
       },
       'acceptance.detect': () => found,

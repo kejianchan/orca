@@ -6,6 +6,7 @@ import { installCli } from './integration/cli-installer'
 import { buildAssignMessage } from './domain/assign-message'
 import { LIMITS, isTaskStatus, type Task } from './domain/task-model'
 import { applyAssign, applyPatch, createTask, validateInput } from './domain/task-rules'
+import { applyRelease } from './domain/task-release'
 import { createRunOrca, listBots } from './integration/orca-cli'
 import { HandoffError, ORCA_UPDATE_MESSAGE, hostCanHandoff } from './integration/orca-host-handoff'
 import { createTaskFileWatcher, type TaskFileWatcher } from './storage/task-file-watcher'
@@ -21,9 +22,11 @@ import { registerProgressHandlers } from './worker-progress'
 import {
   fail,
   handoff,
+  mutateTask,
   newId,
   notFound,
   reason,
+  syncCli,
   type WorkerContext,
   type WorkerDeps
 } from './worker-shared'
@@ -90,10 +93,16 @@ export default function activate(orca: OrcaWorkerApi): void {
   registerProgressHandlers(context)
   registerAcceptanceHandlers(context)
   const inflightAssign = new Set<string>()
-  // 回写脚本只在指派前、子任务改动时复制到数据目录下的固定位置；激活时不写数据目录，
-  // 否则 orca plugin test / check 也会写到真实数据目录。
+  // 激活时不写数据目录，否则 orca plugin test / check 也会写到真实数据目录。
+  // 回写脚本除指派、子任务与验收设置改动外，启动后第一次读列表时也同步一次：
+  // 否则更新插件后，固定位置仍是旧命令。
+  let firstSync: Promise<void> | null = null
 
-  orca.panels.handle('tasks.list', () => listTasks(store()))
+  orca.panels.handle('tasks.list', async () => {
+    firstSync ??= syncCli(context)
+    await firstSync
+    return listTasks(store())
+  })
 
   orca.panels.handle('tasks.create', async (input) => {
     const checked = validateInput(input)
@@ -157,6 +166,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     changed(count)
     return task
   })
+
+  // 只登记，不执行任何命令、不发消息。
+  orca.panels.handle('tasks.release', ({ id }) =>
+    mutateTask(context, id, (current) => {
+      const applied = applyRelease(current, new Date().toISOString())
+      if (!applied.ok) {
+        throw fail('invalid', applied.message)
+      }
+      return applied.task
+    })
+  )
 
   orca.panels.handle('tasks.bots', async () => {
     // 旧版 Orca 没有发消息的宿主方法：列出来也指派不了，直接告诉面板要更新。

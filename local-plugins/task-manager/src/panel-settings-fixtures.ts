@@ -53,7 +53,7 @@ export const settingsScenarios = {
           { code: 'project_unset' }
         )
       },
-      'acceptance.status': () => ({ run: null })
+      'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false })
     }
   }
 }

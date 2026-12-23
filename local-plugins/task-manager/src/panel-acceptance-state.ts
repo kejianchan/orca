@@ -1,9 +1,28 @@
 // 面板验收：用例页的去留、清单、执行状态，以及面板可见时的刷新。
-import { atom, plugin, read, set, update, type PanelContext, type ReadonlyAtom } from 'orca'
+import { atom, plugin, read, set, update, type PanelContext } from 'orca'
 import { findSubtask } from './domain/subtask-rules'
 import type { SubTask, Task } from './domain/task-model'
-import type { AcceptanceCase, AcceptanceRun } from './protocol'
-import { POLL_MS, loadProgress, registrationKey } from './panel-progress-state'
+import type { AcceptanceRun } from './protocol'
+import {
+  actionsAtom,
+  caseListAtom,
+  codeOf,
+  deferReread,
+  hidden,
+  idOf,
+  nextGeneration,
+  nowAtom,
+  putRun,
+  readStatus,
+  registeredOf,
+  reloadCases,
+  resetReads,
+  runsAtom,
+  type AcceptanceTarget,
+  type ActionState
+} from './panel-acceptance-reads'
+import { resetMarks } from './panel-manual-state'
+import { POLL_MS, loadProgress } from './panel-progress-state'
 import {
   detailAtom,
   detailTabAtom,
@@ -15,167 +34,37 @@ import {
   visibleTasks
 } from './panel-state'
 
-const TICK_MS = 1000
+export {
+  actionsAtom,
+  caseListAtom,
+  nowAtom,
+  reloadCases,
+  runsAtom,
+  type AcceptanceTarget,
+  type CaseList,
+  type RunEntry
+} from './panel-acceptance-reads'
 
-/** subId 为 null = 任务本身。 */
-export type AcceptanceTarget = { taskId: string; subId: string | null }
+const TICK_MS = 1000
+/** 隐藏期间收到过变更：重新可见时补读。 */
+let missedChange = false
+
 /** 打开中的用例页；记住它，重开面板接着显示。 */
 export const casesViewAtom = atom<AcceptanceTarget | null>('acceptanceView', null, {
   persist: 'plugin'
 })
 
-/** 以下各项都按任务 / 子任务 id 存放，registered 不等于当前登记时一律当没有。 */
-export type CaseList = {
-  registered: string
-  cases: AcceptanceCase[] | null
-  error: string
-  /** 失败代码：决定给「去设置」还是「查看设置」。 */
-  code: string
-  projectRoot: string
-}
-export const caseListAtom = atom<Record<string, CaseList>>('acceptanceCases', {})
-
-/** run 为 undefined = 还没读到过；failed = 最近一次读取没成功。 */
-export type RunEntry = {
-  registered: string
-  run: AcceptanceRun | null | undefined
-  failed: boolean
-  at: number
-}
-export const runsAtom = atom<Record<string, RunEntry>>('acceptanceRuns', {})
-
-export type ActionState = {
-  registered: string
-  busy: 'start' | 'stop' | null
-  error: string
-  code: string
-}
-export const actionsAtom = atom<Record<string, ActionState>>('acceptanceActions', {})
-
-export const openCasesAtom = atom<Record<string, boolean>>('acceptanceOpenCases', {})
-/** 「已用 N 秒」的当前时间，只在执行中更新。 */
-export const nowAtom = atom('acceptanceNow', 0)
-
-let visibility: ReadonlyAtom<boolean> | null = null
-const listing = new Set<string>()
-/** 每个对象最后一次清单请求的序号：更早发出的回来得再晚也不写入。 */
-const listSeq = new Map<string, number>()
-const reading = new Set<string>()
-/** 开始 / 停止会换代：换代前发出的状态读取作废，免得旧状态盖掉新状态。 */
-const generations = new Map<string, number>()
-
-const hidden = (): boolean => visibility !== null && !read(visibility)
-const codeOf = (error: unknown): string =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : ''
-const idOf = (target: AcceptanceTarget): string => target.subId ?? target.taskId
-
+export const openCasesAtom = atom<Record<string, boolean>>(
+  'acceptanceOpenCases',
+  {},
+  { persist: 'plugin' }
+)
 /** 子任务「用例」页看谁的登记：自己没有就用父任务的。 */
 export function caseSource(task: Task, sub: SubTask): AcceptanceTarget | null {
   if (sub.acceptance) {
     return { taskId: task.id, subId: sub.id }
   }
   return task.acceptance ? { taskId: task.id, subId: null } : null
-}
-
-/** 目标当前的登记指纹；对象没了或没登记时为 null。 */
-function registeredOf(target: AcceptanceTarget): string | null {
-  const task = read(tasksAtom).find((t) => t.id === target.taskId)
-  const item = task && target.subId ? findSubtask(task, target.subId) : task
-  return item?.acceptance ? registrationKey(item.acceptance) : null
-}
-
-function putRun(id: string, registered: string, run: AcceptanceRun | null): void {
-  const current = run && registrationKey(run) === registered ? run : null
-  if (run && !current) {
-    // 列表里的登记已经过时。
-    void refresh()
-  }
-  if (current?.state === 'running') {
-    set(nowAtom, Date.now())
-  }
-  update(runsAtom, (map) => ({
-    ...map,
-    [id]: { registered, run: current, failed: false, at: Date.now() }
-  }))
-}
-
-async function readStatus(target: AcceptanceTarget, registered: string): Promise<void> {
-  const id = idOf(target)
-  if (hidden() || reading.has(id) || read(actionsAtom)[id]?.busy) {
-    return
-  }
-  reading.add(id)
-  const generation = generations.get(id) ?? 0
-  const before = read(runsAtom)[id]
-  const wasRunning = before?.registered === registered && before.run?.state === 'running'
-  try {
-    const { run } = await plugin.request('acceptance.status', target)
-    if ((generations.get(id) ?? 0) === generation) {
-      putRun(id, registered, run)
-      if (wasRunning && run?.state !== 'running') {
-        // 跑完了：卡片上的最近结果要跟着更新。
-        void loadProgress(target.taskId)
-      }
-    }
-  } catch {
-    if ((generations.get(id) ?? 0) === generation) {
-      update(runsAtom, (map) => ({
-        ...map,
-        [id]: {
-          registered,
-          run: map[id]?.registered === registered ? map[id].run : undefined,
-          failed: true,
-          at: Date.now()
-        }
-      }))
-    }
-  } finally {
-    reading.delete(id)
-  }
-}
-
-async function loadCases(target: AcceptanceTarget, registered: string): Promise<void> {
-  const id = idOf(target)
-  const key = `${id}|${registered}`
-  if (hidden() || listing.has(key)) {
-    return
-  }
-  listing.add(key)
-  const seq = (listSeq.get(id) ?? 0) + 1
-  listSeq.set(id, seq)
-  const put = (part: Partial<Omit<CaseList, 'registered'>>): void => {
-    if (listSeq.get(id) === seq) {
-      update(caseListAtom, (map) => ({
-        ...map,
-        [id]: { registered, cases: null, error: '', code: '', projectRoot: '', ...part }
-      }))
-    }
-  }
-  // 同一登记的清单留到读完再换；登记变了或正显示报错时清空，免得「重试」看着没反应。
-  const before = read(caseListAtom)[id]
-  if (before?.registered !== registered || !before.cases) {
-    put({})
-  }
-  try {
-    const answer = await plugin.request('acceptance.cases', target)
-    if (registrationKey(answer) === registered) {
-      put({ cases: answer.cases, projectRoot: answer.projectRoot })
-    } else {
-      put({ error: '验收登记刚刚更新过，请重试' })
-      void refresh()
-    }
-  } catch (error) {
-    put({ error: errorText(error), code: codeOf(error) })
-  } finally {
-    listing.delete(key)
-  }
-}
-
-export async function reloadCases(target: AcceptanceTarget): Promise<void> {
-  const registered = registeredOf(target)
-  if (registered !== null) {
-    await Promise.all([loadCases(target, registered), readStatus(target, registered)])
-  }
 }
 
 /** 停在子任务「用例」页时重读清单与执行状态。 */
@@ -198,6 +87,7 @@ export function openCases(target: AcceptanceTarget): void {
   update(actionsAtom, (map) =>
     Object.fromEntries(Object.entries(map).filter(([, state]) => state.busy))
   )
+  resetMarks()
   set(casesViewAtom, target)
   void reloadCases(target)
 }
@@ -230,7 +120,7 @@ async function act(
   }
   const put = (state: Omit<ActionState, 'registered'>): void =>
     update(actionsAtom, (map) => ({ ...map, [id]: { registered, ...state } }))
-  generations.set(id, (generations.get(id) ?? 0) + 1)
+  nextGeneration(id)
   put({ busy, error: '', code: '' })
   try {
     const run = await send()
@@ -277,10 +167,47 @@ function shownTargets(): AcceptanceTarget[] {
     .map((task) => ({ taskId: task.id, subId: null }))
 }
 
+/** 别的面板标记或 Bot 重新登记后，重读眼前显示的验收状态。只读不写，不会再引出变更推送。 */
+async function rereadShown(): Promise<void> {
+  if (hidden()) {
+    missedChange = true
+    return
+  }
+  missedChange = false
+  // 任务列表由进度轮询那边刷新，这里不重复请求；登记换了由下一次节拍补读。
+  const listed = read(casesViewAtom) !== null || read(detailAtom) !== null
+  await Promise.all(
+    shownTargets().map(async (target) => {
+      const registered = registeredOf(target)
+      const id = idOf(target)
+      if (registered === null) {
+        return
+      }
+      if (listed && read(caseListAtom)[id]?.registered !== registered) {
+        await reloadCases(target)
+      } else if (!deferReread(id)) {
+        await readStatus(target, registered)
+      }
+    })
+  )
+}
+
+/** 刚展开的卡片马上读，计数与提示跟结果一起出现，不等节拍；隐藏与重复读取由 readStatus 挡掉。 */
+export function readExpandedCard(taskId: string): void {
+  const target: AcceptanceTarget = { taskId, subId: null }
+  const registered = registeredOf(target)
+  if (registered !== null && read(expandedAtom)[taskId] === true) {
+    void readStatus(target, registered)
+  }
+}
+
 /** 用例页执行中每秒读一次状态；卡片与详情随列表的节奏读。 */
 export async function acceptanceTick(now = Date.now()): Promise<void> {
   if (hidden()) {
     return
+  }
+  if (missedChange) {
+    await rereadShown()
   }
   const onCases = read(casesViewAtom) !== null
   // 用例页和子任务的「用例」页都要清单。
@@ -311,13 +238,13 @@ export async function acceptanceTick(now = Date.now()): Promise<void> {
 
 /** 每次面板运行一次。 */
 export function startAcceptance(ctx: PanelContext): void {
-  visibility = ctx.visible
-  listing.clear()
-  listSeq.clear()
-  reading.clear()
-  generations.clear()
+  resetReads(ctx.visible)
+  missedChange = false
   const timer = setInterval(() => void acceptanceTick(), TICK_MS)
-  ctx.subscriptions.push({ dispose: () => clearInterval(timer) })
+  ctx.subscriptions.push(
+    plugin.on('tasks.changed', () => void rereadShown()),
+    { dispose: () => clearInterval(timer) }
+  )
   // 重开面板时停在用例页：列表一到就接着显示。
   void refresh().then(() => acceptanceTick())
 }

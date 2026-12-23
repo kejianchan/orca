@@ -190,10 +190,11 @@ const cases = [
       precondition: '有一份旧版任务数据',
       action: '用新版打开面板',
       expected: '任务原样显示'
-    }
+    },
+    manual: false
   },
-  { id: 'T02', title: '编号依次递增且删除后不回收', scenario: null },
-  { id: 'T03', title: '两个子任务分别派给不同的 Bot', scenario: null }
+  { id: 'T02', title: '编号依次递增且删除后不回收', scenario: null, manual: false },
+  { id: 'T03', title: '两个子任务分别派给不同的 Bot', scenario: null, manual: false }
 ]
 
 type CaseStatus = 'pending' | 'passed' | 'failed' | 'not_run'
@@ -238,7 +239,7 @@ export const casesScenario = (current: ReturnType<typeof run> | null) => {
         projectRoot: '/Users/demo/Documents/workspace/demo',
         cases
       }),
-      'acceptance.status': () => ({ run: current })
+      'acceptance.status': () => ({ run: current, manualIds: [], manual: {}, marksCorrupt: false })
     }
   }
 }
@@ -258,7 +259,7 @@ export const subtaskScenarios = {
       'acceptance.cases': () => {
         throw new Error('读不到验收用例：仓库未登记')
       },
-      'acceptance.status': () => ({ run: null })
+      'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false })
     }
   },
   子任务卡片: subtaskScenario({}),

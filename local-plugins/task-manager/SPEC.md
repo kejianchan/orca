@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.7.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.8.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -64,7 +64,7 @@
 
 - 字段说明：`key` 为人类可读编号（T-1、T-2…，按 nextSeq 递增，删除不回收），对齐任务页 Linear `identifier` / Jira `key`；`labels` 第一期不在界面编辑，预留；时间用 ISO 字符串（同 Jira `createdAt/updatedAt`）。
 - 第二期新增字段（schemaVersion 2）：`assignee` 当前指派的 Bot 名（未指派 null）；`assignHistory` 历次指派（bot、at），重新指派只追加不覆盖；`activity` 操作记录（at 时间、by 操作人、action `assign` / `status`、from → to、note）。`status` 记录的 from/to 是状态值（todo…），`assign` 记录的 from 是原 Bot（无则 null）、to 是新 Bot。
-- 状态与分类（对齐 Linear `state.type`）：todo 待处理→unstarted；doing 进行中→started；review 待验收→started；done 已完成→completed；cancelled 已取消→canceled。「未完成」= unstarted + started。
+- 状态与分类（对齐 Linear `state.type`）：todo 待处理→unstarted；doing 进行中→started；review 待验收→started；release 待发布→started；done 已完成→completed；cancelled 已取消→canceled。「未完成」= unstarted + started。
 
 - 数据目录：macOS 用 `~/Library/Application Support/orca/task-manager/`；Windows 用 `%APPDATA%/orca/task-manager/`；其他平台用 `$XDG_CONFIG_HOME`（默认 `~/.config`）`/orca/task-manager/`。环境变量 `ORCA_TASK_MANAGER_DATA_DIR` 可覆盖（测试用临时目录就靠它；store 本身也接受注入 `dataDir`）。
 - 并发：同一进程内的读-改-写串行执行；跨进程（worker 与 `bin/task.mjs`）用文件锁（见第 10 节）；`nextSeq` 偏小时按已有 key 最大值修正。
@@ -76,6 +76,8 @@
 - 优先级默认「中」；状态默认「待处理」。
 - 日期格式 `YYYY-MM-DD`，可空；格式不对或计划日期晚于截止日期时提示且不保存。
 - 逾期：截止日期 < 今天（本机日期），且状态不是「已完成 / 已取消」→ 红色「逾期 N 天」标记；截止日为今天显示「今天到期」。
+- 发版：任务可缺字段 `needsRelease`（布尔，缺少按不需要，类型不对按文件损坏处理；改别的内容时保持原值），只在父任务上，只能在面板改，改它不自动改状态。子任务没有「待发布」（`subtasks.update` 传 `release` 报 `invalid`；数据文件里出现不算损坏）。面板请求给不需要发版的任务传 `release` 照常接受。「待发布」算未完成，照常计逾期、可加子任务。
+- 兼容：有「待发布」任务时，0.7.0 及更早版本会把整个任务文件判为损坏（不丢数据）；退回前先改掉该状态。没有「待发布」任务时旧版照常读写并保留 `needsRelease`。
 - 改状态、编辑都刷新 updatedAt；createdAt 不变。
 - 删除需二次确认（展开详情里的「删除」原地变为「确认删除」，3 秒内再按一次才删）。
 - 筛选：状态（全部 / 未完成〔默认〕/ 各状态）、优先级（全部 / 高 / 中 / 低）；关键字搜索标题与来源。
@@ -93,12 +95,14 @@
 | `tasks.update`                                              | `{ id, patch: Partial<TaskInput> }` | `Task`                              |
 | `tasks.setStatus`                                           | `{ id, status }`                    | `Task`                              |
 | `tasks.delete`                                              | `{ id }`                            | `{ ok: true }`                      |
+| `tasks.release`                                             | `{ id }`                            | `Task`                              |
 | `tasks.bots`                                                | 无                                  | `{ bots: BotInfo[] }`               |
 | `tasks.assign`                                              | `{ id, bot }`                       | `Task`                              |
 | 推送 `tasks.changed`                                        | `{ count }`                         | 所有打开的面板刷新                  |
 | 校验失败抛 `code: 'invalid'` + 中文 message，面板就地显示。 |
 
 - `BotInfo = { name, agent, specialty, paused }`（来自 `orca bot list`）。`tasks.bots` 读取失败抛 `code: 'orca_unavailable'`；本机 Orca 没有宿主方法 `bots.handoff`（旧版）时抛 `code: 'orca_outdated'`、message「当前 Orca 版本不支持指派，请更新 Orca」，供面板提示更新并禁用指派（其余任务功能照常）；`tasks.assign` 发送失败（任务未改动）按原因抛不同 code，message 均为简短中文：`orca_outdated`「当前 Orca 版本不支持指派，请更新 Orca」、`bot_not_found`「发送失败：找不到这个 Bot」、`bot_paused`「发送失败：Bot 已暂停」、`bots_disabled`「发送失败：Bot 功能已关闭」、`capability_denied`「发送失败：没有权限，请在 Orca 里给插件开启「给 Bot 发消息」」、`send_failed`「发送失败：Orca 没能完成发送」（其他原因）；原始原因只写插件日志（`orca.log`）。Bot 名为空 `invalid`，任务不存在 `not_found`，同一任务正在指派 `busy`，回写脚本准备失败 `cli_install_failed`。
+- `tasks.create` / `tasks.update` 可带 `needsRelease: boolean`（非布尔 `invalid`）。`tasks.release` 登记已发版：只看状态是否「待发布」（否则 `invalid`，任务不存在 `not_found`），改为已完成并记一条「主人、release → done、已登记发版」；不检查子任务和用例，不执行命令、不发消息。
 - 面板经 `tasks.setStatus` / `tasks.update` 改状态时，worker 记一条 `activity`，操作人为「主人」。
 
 ## 5. 界面草图（右侧边栏面板；0.6.0 卡片版）
@@ -113,7 +117,9 @@
 │ 来源 客户反馈 · 截止 2026-12-26  (逾期 1 天)              │  ← 收起时的信息行，全没填则没有
 │ ████████████░░░░░░  3/5 · 1 个待验收                   │  ← 有有效子任务才有
 └──────────────────────────────────────────┘
-展开：概要块（浅灰底：来源、计划、截止、创建、更新；描述，没有时「没有描述」）→ 进度条 → 标签页
+处于「待发布」时，标题行下多一行（收起、展开都有）：
+│ 等你发版，发完点右边登记                    [发版]        │  ← 提示过长换行，按钮不换行不缩小
+展开：概要块（浅灰底：来源、计划、截止、创建、更新、需要发版时的「发版：需要」；描述，没有时「没有描述」）→ 进度条 → 标签页
   [子任务 3/5]（默认） [＋ 添加]；每行：状态胶囊、编号、标题、阶段（仅进行中）、Bot、›，整行进详情
   [验收] 原验收区
   [记录 N] 操作记录（最新在上，默认 3 条，「展开其余 N 条」/「收起」）+ 全部指派历史
@@ -128,7 +134,24 @@
 组件目录 `ui.catalog >= 5` 时使用 `Menu`、浅色胶囊、小号下拉与色点；更旧的 Orca 退回现有徽标、彩色圆点字符，
 「⋯」点开后在卡片内出现「编辑」「删除」一行。
 
-状态下拉与指派下拉：推进按钮待处理→进行中→待验收→已完成，已完成 / 已取消不显示；指派占位「指派」，已指派时直接显示当前 Bot，
+「发版」按钮调用 `tasks.release`，只登记已发版、不执行发版（按钮悬停提示写明），点一下即生效，失败走面板的「操作失败」提示。
+「待发布」时不再提示「子任务已全部完成，可确认任务」。
+
+用例通过提示（任务卡片「验收」页与子任务「用例」页同一判定，与命令检查口径一致）：须同时满足
+当前登记最近一次面板运行已结束且通过数等于总数（在跑、被停止、没跑成都不算；只有人工用例的清单不看运行）、人工用例全部通过、
+清单读得出来、任务自己没有未完成的子任务（已取消不算）。显示「验收用例已通过，可改为已完成」；需要发版的任务改为「可改为待发布」，
+已在「待发布」的不再提示。终端手工执行的结果只显示、不提示。
+
+人工用例（用例页与子任务「用例」页的清单里，编号前带「人工」标签）：状态只看标记（通过 / 失败 / 待执行），与脚本执行无关；
+标过的行显示「主人 · 月-日 时:分」和失败原因。有人工用例时，用例页、子任务「用例」页、任务卡片的结果下方固定一行
+「人工用例：通过 X / 失败 Y / 未标 Z」，标记文件损坏时再加「标记读不出来，请重新标记」；没有人工用例时这些都不显示。
+只有用例页能标：展开人工用例后，紧跟其后的一行（不可点击，免得点按钮时用例收起）给「通过」「失败」；点「失败」出现原因输入框
+（选填，最多 500 字）与「确认失败」「取消」。脚本在跑时也能标；清单只有人工用例时不显示「开始验收」。
+标记失败在原处显示原因；登记已换时原因显示在结果下方，并换成新清单。收到 `tasks.changed` 重读眼前显示的验收状态。
+展开的用例与没提交的失败原因重开面板仍在，从别处进入用例页时清空。
+
+「待发布」只出现在需要发版或当前就是「待发布」的任务的状态下拉里（卡片与表单相同），子任务没有。
+状态下拉与指派下拉：推进按钮待处理→进行中→待验收→已完成（需要发版的任务为 待验收→待发布，「待发布」不显示推进），已完成 / 已取消不显示；指派占位「指派」，已指派时直接显示当前 Bot，
 选项为 Bot 列表（已暂停标注「（已暂停）」），已指派任务多一项「重新发送给 X」。选中只是待发，点「派给」才发送。
 Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用并给刷新按钮。
 
@@ -137,12 +160,14 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 │ 标题* [ ] │
 │ 来源 [ ] │
 │ 优先级 (●高 ○中 ○低) │
+│ 是否需要发版 (●不需要 ○需要) │
 │ 状态 [待处理 ▾] │
 │ 计划日期 [YYYY-MM-DD] │
 │ 截止日期 [YYYY-MM-DD] │
 │ 描述 [多行 ] │
 │ [保存] [取消] │
 └────────────────────────────────────┘
+子任务表单只有标题和描述。编辑时改「是否需要发版」不会自动改状态。
 
 ```
 
@@ -200,7 +225,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 指派（`tasks.assign { id, bot }`）
 
-1. 读任务，生成 handoff 消息：主题 `任务 T-n：标题`；正文含编号、标题、来源、优先级、计划日期、截止日期、描述，末尾写明状态回写方法（开工 `doing`、交付 `review`〔待验收〕、主人验收通过后 `done`〔已完成〕），命令形如 `node '<数据目录>/bin/task.mjs' status T-n doing --note "…" --by '<Bot 名>'`。路径是固定位置而不是插件安装目录：安装目录带内容哈希（`plugins/local.task-manager/<哈希>/`），每次重装都会变，已发给 Bot 的消息会失效。每次指派前（不在 worker 激活时，避免 `orca plugin test / check` 写到真实数据目录），把插件目录（`import.meta.url` 上两级）里的 `bin/task.mjs` 复制到 `<数据目录>/bin/task.mjs`（内容不同才覆盖，tmp + rename）；复制失败则抛 `cli_install_failed`，不发送、不改数据。路径用单引号包裹以容纳空格。
+1. 读任务，生成 handoff 消息：主题 `任务 T-n：标题`；正文含编号、标题、来源、优先级、计划日期、截止日期、描述，末尾写明状态回写方法（开工 `doing`、交付 `review`〔待验收〕、`done`〔已完成〕须主人在面板跑过验收且全部通过，否则命令拒绝；并写明不要代跑、不要直接改数据文件；正文写明是否需要发版，需要的，父任务给 `release` 命令、「已完成」由主人点「发版」登记，子任务仍给 `done`），命令形如 `node '<数据目录>/bin/task.mjs' status T-n doing --note "…" --by '<Bot 名>'`。路径是固定位置而不是插件安装目录：安装目录带内容哈希（`plugins/local.task-manager/<哈希>/`），每次重装都会变，已发给 Bot 的消息会失效。每次指派前，把插件目录里的 `bin/task-data.mjs`、`bin/task-gate.mjs`、`bin/task.mjs` 复制到 `<数据目录>/bin/`（内容不同才覆盖，tmp + rename，入口 `task.mjs` 最后）；复制失败则抛 `cli_install_failed`，不发送、不改数据。此外后台启动后第一次 `tasks.list`、子任务改动、保存验收设置时也同步（失败只写日志）；worker 激活时不写数据目录。路径用单引号包裹以容纳空格。
 2. 调宿主方法 `bots.handoff { bot, title: <主题>, body: <正文> }`（需 capability `bots:handoff`），给该 Bot 新开会话并投递 handoff。**不再用 `orca orchestration send`**：命令行发送要靠调用方的终端或会话身份，worker 没有（环境变量被收窄），CLI 会隐式借用焦点工作区的活动终端，Orca 重启后直接报错。发件人由 Orca 按调用方插件确定为 `plugin:local.task-manager`，插件不传也不能传；Bot 读到的发件人是「plugin "任务管理" (local.task-manager)」，不会显示成主人的指令。先用 `orca.host.has('bots.handoff')` 判断宿主有没有该方法，没有则直接报 `orca_outdated`（不准备脚本、不改数据）。
    - 回复：插件不收信。投递的信里没有 `[Reply:]` 提示，并声明「插件不接收回复」；正文开头写「此消息由任务管理插件发送，插件不接收回复，进展请用下面的回写命令」。Bot 若仍对它 reply，Orca 会拒绝并说明（`plugin_no_reply`：「plugin:… is a plugin, and a plugin does not receive replies, so no reply was sent…」），不会把回复投进别人的信箱；请求结束的通知按「发件人已不在」安静处理（不给插件、也不给别人发信）。
 3. 成功后才写数据：`assignee=bot`、`assignHistory` 追加（bot、时间）、`activity` 追加一条 `assign`；状态为「待处理」时改「进行中」（写进该条记录的 note），其他状态不动；推送 `tasks.changed`。
@@ -213,11 +238,24 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 回写命令（`bin/task.mjs`）
 
-- `node bin/task.mjs status <T-n> <todo|doing|review|done|cancelled> [--note "…"] [--by "…"]`；`--help` 查看用法。
+- `node bin/task.mjs status <T-n> <todo|doing|review|release|done|cancelled> [--note "…"] [--by "…"]`；`--help` 查看用法。
 - 回写人：`--by`，缺省取环境变量 `ORCA_TASK_BY`，再缺省记「命令行」。旧状态与新状态相同时不改动、不记录。
 - 记入该任务 `activity`（时间、回写人、`status`、旧 → 新、note）并刷新 `updatedAt`。
 - 数据目录解析（含 `ORCA_TASK_MANAGER_DATA_DIR`）、原子写 + `.bak`、损坏保护、schemaVersion 检查与 worker 一致；v1 文件由命令迁移后写回 v2。数据文件不存在时不创建，提示先在面板创建任务。
 - 退出码：0 成功；1 失败（编号不存在 / 文件损坏 / 版本过新 / 被占用 / 写入失败）；2 用法有误（参数缺失、状态非法、编号格式不对）。错误信息输出到 stderr，均为中文。
+
+### 完成检查
+
+- `status <编号> done` / `release` 先检查再改，检查与改状态在同一把数据文件锁内；改成其他状态、面板手动修改不检查；已是目标状态时提示无需更新，不检查。
+- 发版（最先检查，stderr 只加 `失败：`）：子任务改 `release` 拒绝；不需要发版的任务改 `release` 拒绝并提示用 `done`；需要发版的任务改 `done` 拒绝，未到「待发布」提示用 `release`，已在「待发布」提示等主人点「发版」。主人改成不需要发版后，`done` 按下面的检查处理。
+- 用哪份登记：自己登记了用自己的；子任务没登记时用父任务的登记和父任务的执行记录；都没有则拒绝。
+- 通过：与当前登记（引用与产品提交）完全一致的面板执行里取最近开始的一次，须已正常结束且清单里每条用例通过。失败、没跑成、被停止、没结束、有用例没执行或被跳过、清单为空、记录读不出来都不算。退出码 0 与 3 都算通过，不看 `final_status`。终端手工执行的结果不算。
+- 本任务（子任务）同一登记（按该次 `request.json` 的 `taskId`、`itemId`、引用与产品提交认；旧版没写 `taskId`、`itemId` 的认不出归属，一律算在内）有比最近一条可读记录更新或同一秒的执行目录而 `run.json` 缺失、读不出来时，命令按没跑成拒绝，不退回用更早的结果（面板显示不变）；重新验收通过后放行。`run.json` 先写临时文件再改名；命令在锁内调用 `ps`、`git` 各限时 4 秒，超时即拒绝。
+- 登记改成不同内容后旧结果作废；内容相同的重复登记、换回原内容时原结果仍有效。
+- 父任务另要求未取消的子任务全部「已完成」，且父任务自己登记的用例通过。`release` 与 `done` 用同一套检查。
+- 人工用例：自动用例检查通过后再查清单 `manual` 里的用例，规则见「人工用例」。
+- 拒绝：退出码 1，状态、操作记录、派发关联不变；stderr 为 `失败：<编号> 不能改为「<已完成|待发布>」：<原因>`，借用父任务登记时原因前加「（用父任务 T-n 登记的用例）」。多种原因只报一个，顺序：发版 → 子任务没完成 → 用例。
+- 判定在 `bin/task-gate.mjs`，须与面板判定（`acceptance-runs.ts`、`acceptance-run.ts`）一致。
 
 ### 文件锁
 
@@ -242,7 +280,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 请求
 
-`subtasks.create` / `update` / `delete` / `assign` / `link` / `plan`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
+`subtasks.create` / `update` / `delete` / `assign` / `link` / `plan`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `mark` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
 
 ### 规则
 
@@ -261,9 +299,26 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 状态：停止 > Runner 未退出且进程在 `running` > 已退出且有一致的 `result.json`（按 `outcome`；PASS 但退出码不是 0 / 3 按 `blocked`）> `blocked`。启动脚本在 Runner 退出时立即写 `exit.json`，之后才清理临时克隆。
 - 结果：面板与终端的权威结果取结束时间最新的（`source`），都没有才显示 `_local` 自测。
 
+### 人工用例（0.8.0）
+
+需要主人亲眼看的验收项也写进清单，主人在面板逐条标「通过」或「失败」。
+
+- 清单：`manifest.json` 可缺的顶层字段 `manual`，与 `suites` 并列：`"manual": [{ "id": "M01", "scenario": "S19", "title": "面板拖到最窄时没有横向滚动条" }]`。前置条件、操作、期望结果写在 `acceptance.md` 的场景表里，按 `scenario` 对应。缺编号、缺标题、场景对不上、编号与任何用例重复，整份清单按格式不对处理。自动、人工合计至少一条。验收脚本只读 `suites`。
+- 用例顺序：自动在前、人工在后，`acceptance.cases` 每条带 `manual`。
+- 开始验收只跑自动用例，通过数与总数不含人工；`run.json` 的 `cases` 只含自动用例，另有 `manual`（人工编号）。只有人工用例时 `acceptance.start` 拒绝（`invalid`）。
+- 标记存 `<数据目录>/acceptance-manual/<任务或子任务 id>.json`：`{ registrations: [{ ref, products, manual, manualOnly?, marks: { M01: { status, reason, by, at } } }] }`。只能经面板请求 `acceptance.mark` 写入，命令没有入口；与 `tasks.json` 同一把锁，先核对当前登记，临时文件替换，不改 `tasks.json`、不产生操作记录，写完推送 `tasks.changed`。原因最多 500 字，只在失败时保存。
+- 标记绑定登记（引用与产品提交）：换成不同内容后回到未标，换回原内容时仍有效；重跑自动用例不清除。删除任务或子任务时文件保留。子任务借用父任务登记时用父任务的标记。
+- 只有人工用例的清单没有执行记录：面板读清单或状态时写入一条空标记的条目（`manualOnly: true`），命令据此区分「没标」与「没跑过」；面板从没打开过时按没跑过拒绝。
+- 文件损坏：`acceptance.status` 返回 `marksCorrupt: true`、人工用例按未标返回；命令拒绝；下次写标记前把坏文件改名为 `<原名>.corrupt-<时间戳>`。
+- `acceptance.status` / `stop` 另返回 `manualIds`（清单读不出来为 `null`）、`manual`（编号 → `{ status, reason, at }`）、`marksCorrupt`。清单按登记缓存；读不出来的 30 秒后才重读。
+- 命令检查（自动用例通过之后）：没标或失败的拒绝「还有人工用例没通过：M01（没标）、M03（失败）。请主人在面板的用例页查看并标记」；只有人工用例且一条没标「人工用例还没有标记。请主人在面板的用例页逐条查看并标记」；标记文件损坏「人工用例的标记读不出来。请主人在面板的用例页重新标记」。
+- 旧版写的执行记录没有 `manual`：命令按该次 `repos.json` 的用例仓库读登记提交的清单补查，读不出来按「没跑成」拒绝。
+- 指派消息写明：需要主人目测的项写进清单的 `manual`，不要只写在文档里，并给一行格式示例。
+- 0.7.0 忽略 `manual`；只有人工用例的清单在 0.7.0 里提示格式不对。
+
 ### 文件
 
-`src/domain/subtask-rules.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）与 `bin/task-data.mjs`（数据层）。
+`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
 
 ### 界面
 
@@ -307,5 +362,5 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
 - 点「验收」只列清单；点「开始验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），卡片与子任务「用例」页随列表节奏读；重新登记后旧状态不显示。
 - 面板不提供修改阶段、取消手动归类、给已归类派发追加子任务的入口。
-- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
+- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
 ```

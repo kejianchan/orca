@@ -9,7 +9,8 @@ import {
   Select,
   Stack,
   Text,
-  Textarea
+  Textarea,
+  read
 } from 'orca'
 import {
   PRIORITY_LABELS,
@@ -19,10 +20,14 @@ import {
   type TaskPriority,
   type TaskStatus
 } from './domain/task-model'
-import { cancelForm, patchDraft, saveDraft, type Draft } from './panel-state'
+import { cancelForm, patchDraft, saveDraft, tasksAtom, type Draft } from './panel-state'
 
 const STATUS_OPTIONS = TASK_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))
 const PRIORITY_OPTIONS = TASK_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))
+const RELEASE_OPTIONS = [
+  { value: 'no', label: '不需要' },
+  { value: 'yes', label: '需要' }
+]
 
 function FormActions({ draft }: { draft: Draft }) {
   return (
@@ -68,6 +73,31 @@ function DescriptionInput({ draft }: { draft: Draft }) {
   )
 }
 
+/** 「待发布」只给需要发版、或任务当前就在待发布的情况；改选项不联动改状态。 */
+function ReleaseAndStatus({ draft }: { draft: Draft }) {
+  const saved = read(tasksAtom).find((task) => task.id === draft.id)
+  const needsRelease = draft.needsRelease ?? saved?.needsRelease === true
+  const releasable = needsRelease || draft.status === 'release' || saved?.status === 'release'
+  return (
+    <>
+      <RadioGroup
+        label="是否需要发版"
+        orientation="horizontal"
+        value={needsRelease ? 'yes' : 'no'}
+        options={RELEASE_OPTIONS}
+        onChange={(value) => patchDraft({ needsRelease: value === 'yes' })}
+      />
+      <Select
+        label="状态"
+        value={draft.status}
+        options={STATUS_OPTIONS.filter((option) => option.value !== 'release' || releasable)}
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are built from TASK_STATUSES, so the emitted value is always a TaskStatus.
+        onChange={(value) => patchDraft({ status: value as TaskStatus })}
+      />
+    </>
+  )
+}
+
 export function FormView({ draft }: { draft: Draft }) {
   if (draft.sub) {
     return (
@@ -99,13 +129,7 @@ export function FormView({ draft }: { draft: Draft }) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are built from TASK_PRIORITIES, so the emitted value is always a TaskPriority.
         onChange={(value) => patchDraft({ priority: value as TaskPriority })}
       />
-      <Select
-        label="状态"
-        value={draft.status}
-        options={STATUS_OPTIONS}
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are built from TASK_STATUSES, so the emitted value is always a TaskStatus.
-        onChange={(value) => patchDraft({ status: value as TaskStatus })}
-      />
+      <ReleaseAndStatus draft={draft} />
       <Input
         label="计划日期"
         placeholder="YYYY-MM-DD"

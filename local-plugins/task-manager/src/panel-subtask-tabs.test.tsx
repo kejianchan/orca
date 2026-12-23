@@ -110,12 +110,15 @@ test('子任务没登记时看父任务的用例和结果，验收针对父任�
           products: task.acceptance?.products ?? [],
           projectId: 'p1',
           projectRoot: '/Users/demo/work',
-          cases: [{ id: 'T01', title: '父任务用例', scenario: null }]
+          cases: [{ id: 'T01', title: '父任务用例', scenario: null, manual: false }]
         }
       },
       'acceptance.status': (input) => {
         asked.push(input)
         return {
+          manualIds: [],
+          manual: {},
+          marksCorrupt: false,
           run: {
             runId: 'r1',
             ref,
@@ -169,7 +172,7 @@ test('重新登记后，晚回来的旧清单请求不盖掉新清单', async ()
       'tasks.list': () => ({ tasks: [task] }),
       'tasks.bots': () => ({ bots: [] }),
       'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
-      'acceptance.status': () => ({ run: null }),
+      'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false }),
       'acceptance.cases': () => {
         const products = task.acceptance?.products ?? []
         const title = pending.length === 0 ? '旧用例' : '新用例'
@@ -180,7 +183,7 @@ test('重新登记后，晚回来的旧清单请求不盖掉新清单', async ()
               products,
               projectId: 'p1',
               projectRoot: '/Users/demo/work',
-              cases: [{ id: 'T01', title, scenario: null }]
+              cases: [{ id: 'T01', title, scenario: null, manual: false }]
             })
           )
         )
@@ -213,7 +216,7 @@ test('同一登记重读清单时旧清单留着；失败给原因，重试先�
       'tasks.list': () => ({ tasks: [task] }),
       'tasks.bots': () => ({ bots: [] }),
       'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
-      'acceptance.status': () => ({ run: null }),
+      'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false }),
       'acceptance.cases': () => {
         const products = task.acceptance?.products ?? []
         return new Promise((resolve, reject) =>
@@ -224,7 +227,7 @@ test('同一登记重读清单时旧清单留着；失败给原因，重试先�
                 products,
                 projectId: 'p1',
                 projectRoot: '/Users/demo/work',
-                cases: [{ id: 'T01', title, scenario: null }]
+                cases: [{ id: 'T01', title, scenario: null, manual: false }]
               }),
             fail: () => reject(new Error('仓库读不到'))
           })
