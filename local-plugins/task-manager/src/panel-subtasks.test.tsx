@@ -158,7 +158,7 @@ test('子任务与父任务的待发选择互不串', async () => {
   assert.equal(view.valueOf({ label: '重新指派 T-1' }), 'Chen')
   assert.equal(view.find({ text: '派给' }), null)
   await view.press({ label: '展开 T-1' })
-  await view.press({ type: 'ListItem', label: /T-1\.1/ })
+  await view.press({ type: 'ListItem', text: /T-1\.1/ })
   await view.press({ text: '派给' })
   assert.deepEqual(
     calls.filter((call) => call.name.endsWith('.assign')),

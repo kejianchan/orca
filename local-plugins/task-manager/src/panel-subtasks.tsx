@@ -1,15 +1,54 @@
-// 卡片展开区里的子任务清单、添加入口与未归类派发。
+// 卡片「子任务」页：清单、添加入口与未归类派发。
 import { Box, Button, List, ListItem, Row, Select, Stack, Text, read } from 'orca'
-import { STAGE_LABELS, isClosed, type SubTask, type Task } from './domain/task-model'
+import { STAGE_LABELS, STATUS_LABELS, isClosed, type SubTask, type Task } from './domain/task-model'
 import type { DispatchView } from './protocol'
+import { Pill, STATUS_TONE } from './panel-card-lines'
 import { DISPATCH_LABELS, STATUS_DOT, subtaskCounts } from './panel-format'
 import { linkDispatch, linkErrorAtom, progressAtom } from './panel-progress-state'
 import { openDetail, openSubCreate } from './panel-state'
+import { RICH } from './panel-ui'
 
-/** 负责人：单独指派 > 跟随父任务 > 未指派；进行中且有阶段时后面带阶段。 */
-function ownerText(task: Task, sub: SubTask): string {
-  const owner = sub.assignee ?? (task.assignee ? `跟随 ${task.assignee}` : '未指派')
-  return sub.status === 'doing' && sub.stage ? `${owner} · ${STAGE_LABELS[sub.stage]}` : owner
+/** 单独指派 > 跟随父任务 > 未指派。 */
+const ownerText = (task: Task, sub: SubTask): string =>
+  sub.assignee ?? (task.assignee ? `跟随 ${task.assignee}` : '未指派')
+
+/** 单行紧凑，整行进详情；放不下时阶段和 Bot 小标签换到第二行。 */
+function SubtaskRow({ task, sub }: { task: Task; sub: SubTask }) {
+  const label = STATUS_LABELS[sub.status]
+  return (
+    <List label={`子任务 ${sub.key}`}>
+      <ListItem onPress={() => openDetail(task.id, sub.id)}>
+        <Box direction="row" gap="xs">
+          <Box grow minWidth={0} direction="row" gap="sm" wrap>
+            <Box shrink={false}>
+              <Pill tone={STATUS_TONE[sub.status]}>
+                {RICH ? label : `${STATUS_DOT[sub.status]} ${label}`}
+              </Pill>
+            </Box>
+            <Box shrink={false}>
+              <Text size="xs" muted>
+                {sub.key}
+              </Text>
+            </Box>
+            <Box grow width={120}>
+              <Text size="sm" truncate>
+                {sub.title}
+              </Text>
+            </Box>
+            <Box direction="row" gap="xs">
+              {sub.status === 'doing' && sub.stage ? <Pill>{STAGE_LABELS[sub.stage]}</Pill> : null}
+              <Pill>{ownerText(task, sub)}</Pill>
+            </Box>
+          </Box>
+          <Box shrink={false}>
+            <Text size="sm" muted>
+              ›
+            </Text>
+          </Box>
+        </Box>
+      </ListItem>
+    </List>
+  )
 }
 
 function Unclassified({ task, dispatch }: { task: Task; dispatch: DispatchView }) {
@@ -53,13 +92,17 @@ export function SubtaskSection({ task }: { task: Task }) {
   const unclassified = read(progressAtom)[task.id]?.data?.unclassified ?? []
   return (
     <Stack gap="xs">
-      <Row justify="between" align="center">
-        <Text size="xs" weight="semibold">
-          {subtasks.length > 0 ? `子任务（${counts.done}/${counts.total}）` : '子任务'}
-        </Text>
+      <Box direction="row" gap="xs" justify="end">
+        <Box grow minWidth={0}>
+          {task.status === 'done' && counts.open > 0 ? (
+            <Text size="xs" tone="warning">
+              {`还有 ${counts.open} 个子任务未完成`}
+            </Text>
+          ) : null}
+        </Box>
         <Button
           size="xs"
-          variant="ghost"
+          variant="outline"
           icon="add"
           disabled={closed}
           tooltip={closed ? '任务已完成或已取消，请先改回进行中' : '添加子任务'}
@@ -67,28 +110,14 @@ export function SubtaskSection({ task }: { task: Task }) {
         >
           添加
         </Button>
-      </Row>
-      {task.status === 'done' && counts.open > 0 ? (
-        <Text size="xs" tone="warning">
-          {`还有 ${counts.open} 个子任务未完成`}
-        </Text>
+      </Box>
+      {subtasks.length > 0 ? (
+        <Stack gap="none">
+          {subtasks.map((sub) => (
+            <SubtaskRow key={sub.id} task={task} sub={sub} />
+          ))}
+        </Stack>
       ) : null}
-      {subtasks.map((sub) => (
-        <Row key={sub.id} gap="xs" align="center">
-          <Box grow minWidth={0}>
-            <List label={`子任务 ${sub.key}`}>
-              <ListItem
-                title={`${STATUS_DOT[sub.status]} ${sub.key} ${sub.title}`}
-                description={ownerText(task, sub)}
-                onPress={() => openDetail(task.id, sub.id)}
-              />
-            </List>
-          </Box>
-          <Text size="sm" muted>
-            ›
-          </Text>
-        </Row>
-      ))}
       {unclassified.length > 0 ? (
         <Stack gap="xs">
           <Text size="xs" weight="semibold">

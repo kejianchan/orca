@@ -1,0 +1,57 @@
+// 记录合并的边界：合并错了会让人误读谁在什么时候改过状态。
+import { assert, test } from 'orca/testing'
+import type { ActivityEntry } from './domain/task-model'
+import { recordLines } from './panel-records'
+
+const at = (day: number, hour: number, minute: number, second = 0): string =>
+  new Date(2026, 11, day, hour, minute, second).toISOString()
+const status = (when: string, by = '主人', note = '', to = 'doing'): ActivityEntry => ({
+  at: when,
+  by,
+  action: 'status',
+  from: 'todo',
+  to,
+  note
+})
+const lines = (...activity: ActivityEntry[]): string[] =>
+  recordLines(activity).map((line) => `${line.time} | ${line.text}`)
+const single = (time: string, by = '主人'): string => `${time} | ${by} · 状态 待处理 → 进行中`
+const merged = (time: string, count = 2): string =>
+  `${time} | 主人 · 状态切换 ${count} 次，最后为「进行中」`
+
+test('相邻间隔 30 分钟整合并（不看总时长），多 1 秒不合并', () => {
+  assert.deepEqual(lines(status(at(20, 10, 0)), status(at(20, 10, 30)), status(at(20, 11, 0))), [
+    merged('12-20 10:00–11:00', 3)
+  ])
+  assert.deepEqual(lines(status(at(20, 10, 0)), status(at(20, 10, 30, 1))), [
+    single('12-20 10:30'),
+    single('12-20 10:00')
+  ])
+})
+
+test('同一分钟只写一个时间，跨午夜结束时间带日期', () => {
+  assert.deepEqual(lines(status(at(20, 10, 0, 5)), status(at(20, 10, 0, 40))), [
+    merged('12-20 10:00')
+  ])
+  assert.deepEqual(lines(status(at(20, 23, 50)), status(at(21, 0, 5))), [
+    merged('12-20 23:50–12-21 00:05')
+  ])
+})
+
+test('换人、带备注、隔着指派都断开', () => {
+  assert.deepEqual(lines(status(at(20, 10, 0)), status(at(20, 10, 1), 'Dev Bot')), [
+    single('12-20 10:01', 'Dev Bot'),
+    single('12-20 10:00')
+  ])
+  assert.equal(
+    lines(status(at(20, 10, 0)), status(at(20, 10, 1), '主人', '返工'), status(at(20, 10, 2)))
+      .length,
+    3
+  )
+  const assign: ActivityEntry = { ...status(at(20, 10, 1)), action: 'assign', from: null, to: 'A' }
+  assert.deepEqual(lines(status(at(20, 10, 0)), assign, status(at(20, 10, 2))), [
+    single('12-20 10:02'),
+    '12-20 10:01 | 主人 · 指派 A',
+    single('12-20 10:00')
+  ])
+})

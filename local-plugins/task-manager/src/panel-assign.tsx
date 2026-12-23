@@ -1,12 +1,6 @@
-// 指派相关子组件：操作行里的指派下拉（待发 / 派给 / ×）、就地错误、展开详情里的指派信息、历史与操作记录。
-import { Box, Button, IconButton, Row, Select, Stack, Text, read } from 'orca'
-import {
-  STATUS_LABELS,
-  isTaskStatus,
-  type ActivityEntry,
-  type SubTask,
-  type Task
-} from './domain/task-model'
+// 指派相关子组件：指派下拉（待发 / 派给 / ×）与就地错误。
+import { Box, Button, IconButton, Row, Select, Text, read } from 'orca'
+import type { SubTask, Task } from './domain/task-model'
 import {
   assignPickAtom,
   assignErrorAtom,
@@ -17,10 +11,7 @@ import {
   pickBot,
   sendAssign
 } from './panel-assign-state'
-import { formatDateTime } from './panel-state'
-
-const statusName = (value: string | null): string =>
-  value === null ? '无' : isTaskStatus(value) ? STATUS_LABELS[value] : value
+import { RICH } from './panel-ui'
 
 /**
  * 下拉宽度预算（侧栏 360px 为参照，见 SPEC 第 9 节）：
@@ -34,9 +25,21 @@ const BOT_MIN = 84
 const BOT_MAX = 150
 const CHROME = 50
 const SLACK = 8
-const botWidth = (label: string): number => {
-  const text = [...label].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 14 : 7.6), 0)
-  return Math.min(BOT_MAX, Math.max(BOT_MIN, Math.ceil(text + CHROME + SLACK)))
+/**
+ * 卡片标题行的小号下拉（12px 字，内边距、边框、箭头共 38）。360px 一行的预算：
+ * 状态 96 + 推进 24 + Bot 上限 120 + 菜单 24 + 箭头 24 + 间距 16 = 304 ≤ 306。
+ */
+const SIZES = {
+  normal: { min: BOT_MIN, max: BOT_MAX, fixed: CHROME + SLACK, wide: 14, narrow: 7.6 },
+  compact: { min: 60, max: 120, fixed: 44, wide: 12, narrow: 6.8 }
+}
+const botWidth = (label: string, small: boolean): number => {
+  const size = small ? SIZES.compact : SIZES.normal
+  const text = [...label].reduce(
+    (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? size.wide : size.narrow),
+    0
+  )
+  return Math.min(size.max, Math.max(size.min, Math.ceil(text + size.fixed)))
 }
 
 /** 「需更新 Orca」占位用的固定宽度（文字约 76 + 触发器内边距等 50），加旁边 24 的图标，一行仍放得下。 */
@@ -48,12 +51,21 @@ const RESEND = '__resend__'
 const retryTip = (message: string): string => `重新获取 Bot 列表（${message}）`
 
 /**
- * 指派控件（占操作行右侧一格）：下拉常驻，已指派时直接显示当前 Bot；选中后进入待发，
+ * 指派控件（卡片标题行 / 子任务详情操作行）：下拉常驻，已指派时直接显示当前 Bot；选中后进入待发，
  * 旁边出现「派给」与 ×，这时调用方让状态下拉和推进按钮让位（见 isPicking）。
  * 已指派任务的下拉里多一项「重新发送给 X」。Bot 列表取不到 / 为空时下拉禁用并写明原因，旁边给重试按钮。
  * 传 sub 时指派的是子任务；没单独指派时占位显示「跟随 X」。
  */
-export function AssignControl({ task, sub }: { task: Task; sub?: SubTask }) {
+export function AssignControl({
+  task,
+  sub,
+  compact
+}: {
+  task: Task
+  sub?: SubTask
+  compact?: boolean
+}) {
+  const small = compact === true && RICH
   const { id, key, assignee } = sub ?? task
   const taskId = sub ? task.id : undefined
   const follow = sub && !assignee && task.assignee ? `跟随 ${task.assignee}` : '指派'
@@ -92,11 +104,12 @@ export function AssignControl({ task, sub }: { task: Task; sub?: SubTask }) {
   const shownName = options.find((o) => o.value === current)?.label ?? (current || hint || follow)
   return (
     <Row gap="xs" align="center">
-      <Box width={outdated && !current ? OUTDATED_WIDTH : botWidth(shownName)}>
+      <Box width={outdated && !current ? OUTDATED_WIDTH : botWidth(shownName, small)}>
         <Select
           label={`${assignee ? '重新指派' : '指派'} ${key}`}
           labelHidden
           value={current}
+          {...(small ? { size: 'xs' as const } : {})}
           placeholder={hint || follow}
           disabled={hint !== '' || sending}
           options={options}
@@ -180,50 +193,4 @@ export function AssignError({ id }: { id: string }) {
       {`指派失败：${error}`}
     </Text>
   ) : null
-}
-
-function activityText(entry: ActivityEntry): string {
-  const change =
-    entry.action === 'assign'
-      ? `指派 ${entry.from ?? '无'} → ${entry.to}`
-      : `状态 ${statusName(entry.from)} → ${statusName(entry.to)}`
-  return `${formatDateTime(entry.at)} · ${entry.by} · ${change}${entry.note ? `（${entry.note}）` : ''}`
-}
-
-/** 展开详情：指派历史 + 操作记录（无则不显示）。 */
-export function AssignDetails({ task }: { task: Task }) {
-  const last = task.assignHistory.at(-1)
-  return (
-    <Stack gap="xs">
-      {task.assignee ? (
-        <Text size="xs" muted>
-          {`已指派 ${task.assignee}${last ? ` · ${formatDateTime(last.at)}` : ''}`}
-        </Text>
-      ) : null}
-      {task.assignHistory.length > 0 ? (
-        <Stack gap="xs">
-          <Text size="xs" weight="semibold">
-            {`指派历史（${task.assignHistory.length}）`}
-          </Text>
-          {task.assignHistory.map((rec) => (
-            <Text key={`${rec.at}|${rec.bot}`} size="xs" muted>
-              {`${formatDateTime(rec.at)} · ${rec.bot}`}
-            </Text>
-          ))}
-        </Stack>
-      ) : null}
-      {task.activity.length > 0 ? (
-        <Stack gap="xs">
-          <Text size="xs" weight="semibold">
-            操作记录
-          </Text>
-          {task.activity.map((entry) => (
-            <Text key={`${entry.at}|${entry.by}|${entry.action}|${entry.to}`} size="xs" muted>
-              {activityText(entry)}
-            </Text>
-          ))}
-        </Stack>
-      ) : null}
-    </Stack>
-  )
 }

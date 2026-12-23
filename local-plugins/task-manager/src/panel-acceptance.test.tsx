@@ -148,6 +148,7 @@ test('重新登记后不显示旧的执行状态', async () => {
 test('之后的执行没通过或还在跑时，卡片不再显示此前的通过', async () => {
   let state: AcceptanceRun['state'] = 'failed'
   const { view } = await open(() => runOf(state), { expanded: { t1: true } })
+  await view.select({ type: 'Tabs' }, 'acceptance')
   await acceptanceTick(Date.now() + 60_000)
   await view.settled()
   assert.ok(view.find({ text: /❌ 未通过 0\/1/ }))

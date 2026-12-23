@@ -187,7 +187,7 @@ test('S2/S3/S4 新建：必填与日期校验就地提示，不发请求；成�
   await view.press({ text: '保存' })
   assert.deepEqual(fake.log, ['create'])
   assert.ok(view.find({ text: '订单导出' }))
-  assert.ok(view.find({ text: /T-\d+ · 张三/ }))
+  assert.ok(view.find({ text: /来源 张三/ }))
   assert.equal(view.valueOf({ label: /修改 T-\d+ 的状态/ }), 'todo')
   assert.ok(view.find({ text: '高' }))
   assert.ok(view.find({ text: new RegExp(`截止 ${day(1)}`) }))
@@ -198,12 +198,12 @@ test('S2/S3/S4 新建：必填与日期校验就地提示，不发请求；成�
 test('S5 编辑：表单预填，保存后列表更新，展开可见描述', async () => {
   const { view } = await open([sample({ key: 'T-1', title: '订单导出', source: '张三' })])
   await view.press({ label: '展开 T-1' })
-  await view.press({ text: '编辑' })
+  await view.choose({ label: '更多操作 T-1' }, 'edit')
   assert.equal(view.valueOf({ label: '来源' }), '张三')
   await view.type({ label: '来源' }, '李四', { replace: true })
   await view.type({ label: '描述' }, '补充一段说明')
   await view.press({ text: '保存' })
-  assert.ok(view.find({ text: /T-1 · 李四/ }))
+  assert.ok(view.find({ text: '李四' }))
   assert.ok(shown(view, '补充一段说明'))
 })
 
@@ -268,40 +268,32 @@ test('S9 排序：截止日期升序，无截止日期最后', async () => {
   assert.deepEqual(order(), ['二十五号', '三十号', '没日期'])
 })
 
-test('S10 删除：在展开详情里，第一次「删除」原地变「确认删除」，再按才删', async () => {
+const menu = { label: '更多操作 T-1' }
+
+test('S10 删除：菜单里选「删除」只出确认行（再选一次也不删），点「确认删除」才删', async () => {
   const { fake, view } = await open([sample({ key: 'T-1', title: '订单导出' })])
-  assert.equal(view.find({ text: '删除' }), null)
-  await view.press({ label: '展开 T-1' })
-  await view.press({ text: '删除' })
+  await view.choose(menu, 'delete')
+  await view.choose(menu, 'delete')
   assert.deepEqual(fake.log, [])
-  assert.equal(view.find({ text: '删除' }), null)
-  assert.ok(view.find({ text: '确认删除' }))
   await view.press({ text: '确认删除' })
   assert.deepEqual(fake.log, ['delete'])
   assert.equal(view.find({ text: '订单导出' }), null)
 })
 
-test('S10 删除确认 3 秒后恢复成「删除」，不会误删', async () => {
+test('S10 删除确认 3 秒后消失，不会误删', async () => {
   const { fake, view } = await open([sample({ key: 'T-1', title: '订单导出' })])
-  await view.press({ label: '展开 T-1' })
-  await view.press({ text: '删除' })
-  assert.ok(view.find({ text: '确认删除' }))
+  await view.choose(menu, 'delete')
   await sleep(3200)
   await view.settled()
   assert.equal(view.find({ text: '确认删除' }), null)
-  assert.ok(view.find({ text: '删除' }))
   assert.deepEqual(fake.log, [])
 })
 
-test('S10 删除确认已过期（重开面板）：再按一次只是重新进入确认态', async () => {
-  const { fake, view } = await open([sample({ key: 'T-1', title: '订单导出' })], {
-    deleteArm: { id: 'id-T-1', at: Date.now() - 5000 },
-    expanded: { 'id-T-1': true }
+test('S10 删除确认已过期（重开面板）：不显示确认行', async () => {
+  const { view } = await open([sample({ key: 'T-1', title: '订单导出' })], {
+    deleteArm: { id: 'id-T-1', at: Date.now() - 5000 }
   })
-  assert.ok(view.find({ text: '删除' }))
-  await view.press({ text: '删除' })
-  assert.deepEqual(fake.log, [])
-  assert.ok(view.find({ text: '确认删除' }))
+  assert.equal(view.find({ text: '确认删除' }), null)
 })
 
 test('筛选与排序选项记住（persist: plugin）', async () => {
@@ -358,22 +350,10 @@ test('推进按钮：待处理→进行中→待验收→已完成，已完成 /
   assert.deepEqual(view.errors, [])
 })
 
-test('状态下拉选项带彩色圆点，可改回任意状态', async () => {
+test('状态下拉可改回任意状态', async () => {
   const { view } = await open([sample({ key: 'T-1', title: '甲', status: 'doing' })])
-  assert.ok(shown(view, '🔵 进行中'))
-  assert.ok(shown(view, '⚫ 已取消'))
   await view.select({ label: '修改 T-1 的状态' }, 'todo')
   assert.equal(view.valueOf({ label: '修改 T-1 的状态' }), 'todo')
-})
-
-test('卡片：标题行含优先级与逾期徽标，元信息行以编号开头', async () => {
-  const { view } = await open([
-    sample({ key: 'T-7', title: '甲', priority: 'high', dueDate: day(-2), source: '张三' })
-  ])
-  assert.ok(view.find({ text: '高' }))
-  assert.ok(view.find({ text: '逾期 2 天' }))
-  assert.ok(view.find({ text: /^T-7 · 张三/ }))
-  assert.equal(view.find({ text: /更新 / }), null)
 })
 
 const sendBtn = (view: TestPanel) => view.find({ text: '派给' })
@@ -439,6 +419,7 @@ test('指派：已指派任务选「重新发送给 X」→ 待发 → 派给；
   await view.press({ text: '派给' })
   assert.deepEqual(fake.log, ['assign:id-T-1:Chen'])
   await view.press({ label: '展开 T-1' })
+  await view.select({ type: 'Tabs' }, 'records')
   assert.ok(shown(view, '指派历史（2）'))
 })
 
@@ -546,7 +527,7 @@ test('指派：待发选择与错误不持久化，重开面板不残留', async
   assert.equal(panel.find({ text: /^指派失败/ }), null)
 })
 
-test('展开详情：显示指派时间、指派历史、Bot 回写记录，以及带文字的编辑 / 删除', async () => {
+test('记录页：指派历史与 Bot 回写记录', async () => {
   const { view } = await open([
     sample({
       key: 'T-1',
@@ -574,16 +555,11 @@ test('展开详情：显示指派时间、指派历史、Bot 回写记录，以�
       ]
     })
   ])
-  assert.equal(view.find({ text: '编辑' }), null)
-  assert.equal(view.find({ text: /更新 / }), null)
   await view.press({ label: '展开 T-1' })
-  assert.ok(view.find({ text: /^已指派 A · / }))
+  await view.select({ type: 'Tabs' }, 'records')
   assert.ok(shown(view, '指派历史（1）'))
-  assert.ok(shown(view, '操作记录'))
-  assert.ok(shown(view, ' · A · 状态 待处理 → 待验收（已提交）'))
-  assert.ok(shown(view, ' · 主人 · 指派 无 → A'))
-  assert.ok(view.find({ text: '编辑' }))
-  assert.ok(view.find({ text: '删除' }))
+  assert.ok(shown(view, 'A · 状态 待处理 → 待验收（已提交）'))
+  assert.ok(shown(view, '主人 · 指派 A（'))
 })
 
 test('指派 S7：「指派给」筛选未指派 / 某 Bot，选项被记住', async () => {

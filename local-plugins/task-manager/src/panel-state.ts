@@ -18,6 +18,7 @@ import {
   type SortKey,
   type StatusFilter
 } from './domain/task-rules'
+import { formatDateTime } from './panel-format'
 
 /** 表单草稿；id 为 null 表示新建。error 是就地显示的校验 / 保存错误。 */
 export type Draft = {
@@ -244,8 +245,14 @@ export async function pressArmed(id: string, remove: () => Promise<unknown>): Pr
     await refresh()
     return
   }
-  set(deleteArmAtom, { id, at: now })
-  scheduleDisarm(now, DELETE_CONFIRM_MS)
+  armDelete(id)
+}
+
+/** 只进入确认态（菜单里再点一次「删除」也不会删）；3 秒从这里起计。 */
+export function armDelete(id: string): void {
+  const at = Date.now()
+  set(deleteArmAtom, { id, at })
+  scheduleDisarm(at, DELETE_CONFIRM_MS)
 }
 
 export function pressDelete(id: string): Promise<void> {
@@ -315,14 +322,4 @@ export function today(): string {
   return formatLocalDate(new Date())
 }
 
-/** ISO 时间 -> 本机 `MM-DD HH:mm`。 */
-export function formatDateTime(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) {
-    return iso
-  }
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-export { isClosed }
+export { formatDateTime, isClosed }
