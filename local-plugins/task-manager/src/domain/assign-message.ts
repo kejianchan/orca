@@ -73,8 +73,9 @@ function statusCommands(id: string, context: Context): string[] {
   ]
 }
 
-const PLAN_EXAMPLES = 3
+const REGISTER_EXAMPLES = 3
 const ANY_ID = '<子任务编号>'
+const REST_HINT = '  其余子任务照此按各自编号登记。'
 
 function planCommands(ids: string[], rest: boolean, context: Context): string[] {
   const { script, by } = commands(context)
@@ -84,8 +85,14 @@ function planCommands(ids: string[], rest: boolean, context: Context): string[] 
       const doc = id === ANY_ID ? '<方案文档>' : `<${id} 的方案文档>`
       return `  ${script} plan ${id} --file ${doc} ${by}`
     }),
-    ...(rest ? ['  其余子任务照此按各自编号登记。'] : [])
+    ...(rest ? [REST_HINT] : [])
   ]
+}
+
+function acceptanceCommand(id: string, context: Context): string {
+  const { script, by } = commands(context)
+  const name = id === ANY_ID ? '<用例名>' : `<${id} 的用例名>`
+  return `${script} acceptance ${id} --ref <QA仓库名>@<40位SHA>:cases/${name} --product <仓库名>=<40位SHA> ${by}`
 }
 
 function subtaskCommands(id: string, context: Context): string[] {
@@ -96,8 +103,7 @@ function subtaskCommands(id: string, context: Context): string[] {
   ]
 }
 
-function conventions(id: string, context: Context): string[] {
-  const { script, by } = commands(context)
+function conventions(ids: string[], rest: boolean, context: Context): string[] {
   return [
     '--note 在 status 命令里可省略；命令成功会打印结果，失败会给出原因。',
     '派 worker 时，请把子任务编号和命令一并转交。',
@@ -105,7 +111,9 @@ function conventions(id: string, context: Context): string[] {
     '—— 完成与验收约定 ——',
     '交付时改到「待验收」；主人确认后才改成「已完成」。',
     '交付前先把代码提交到任务分支（不推送），再登记验收用例：',
-    `${script} acceptance ${id} --ref <QA仓库名>@<40位SHA>:cases/<用例名> --product <仓库名>=<40位SHA> ${by}`,
+    '每个子任务登记自己的验收用例（只放该子任务的场景，共用场景各放一份），不要只登记到父任务上。',
+    ...ids.map((id) => `  ${acceptanceCommand(id, context)}`),
+    ...(rest ? [REST_HINT] : []),
     '验收由主人在面板上运行，你不要代跑。'
   ]
 }
@@ -124,13 +132,14 @@ export function buildAssignMessage(
   const own = subtasks.filter(
     (sub) => !isClosed(sub.status) && (sub.assignee === null || sub.assignee === context.bot)
   )
-  // 有子任务但没有归收件人的：用通用占位，不指向别人的子任务。
-  const planIds =
+  // 方案与验收用例按同一批编号给命令；有子任务但没有归收件人的用通用占位，不指向别人的子任务。
+  const registerIds =
     subtasks.length === 0
       ? [example]
       : own.length === 0
         ? [ANY_ID]
-        : own.slice(0, PLAN_EXAMPLES).map((sub) => sub.key)
+        : own.slice(0, REGISTER_EXAMPLES).map((sub) => sub.key)
+  const hasMore = own.length > REGISTER_EXAMPLES
   const body = [
     INTRO,
     '',
@@ -158,8 +167,10 @@ export function buildAssignMessage(
     `子任务用子任务编号回写（下面以 ${example} 为例）：`,
     `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
     ...subtaskCommands(example, context),
-    ...planCommands(planIds, own.length > PLAN_EXAMPLES, context),
-    ...conventions(task.key, context)
+    ...planCommands(registerIds, hasMore, context),
+    ...conventions(registerIds, hasMore, context),
+    '整套用例可以另外登记到父任务作整体验收：',
+    `  ${acceptanceCommand(task.key, context)}`
   ].join('\n')
   return { subject: subjectOf(task.key, task.title), body }
 }
@@ -199,7 +210,7 @@ export function buildSubtaskMessage(
     ...statusCommands(sub.key, context),
     ...subtaskCommands(sub.key, context),
     ...planCommands([sub.key], false, context),
-    ...conventions(sub.key, context)
+    ...conventions([sub.key], false, context)
   ].join('\n')
   return { subject: subjectOf(sub.key, sub.title), body }
 }

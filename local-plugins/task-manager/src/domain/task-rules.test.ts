@@ -258,7 +258,7 @@ test('applyAssign：待处理转进行中，其他状态不动；历史与操作
   assert.equal(again.status, 'doing')
 })
 
-test('指派消息：登记方案的命令不列别人的和已结束的子任务', () => {
+test('指派消息：登记方案与验收用例的命令不列别人的和已结束的子任务', () => {
   let parent = task({ key: 'T-1' })
   for (const id of ['mine', 'other', 'done']) {
     const added = addSubtask(parent, { title: id }, { id, now: '', by: '' })
@@ -271,4 +271,5 @@ test('指派消息：登记方案的命令不列别人的和已结束的子任�
     { bot: 'A', scriptPath: '/tmp/task.mjs' }
   )
   assert.deepEqual(body.match(/(?<= plan )\S+/g), ['T-1.1'])
+  assert.deepEqual(body.match(/(?<= acceptance )\S+/g), ['T-1.1', 'T-1'])
 })
