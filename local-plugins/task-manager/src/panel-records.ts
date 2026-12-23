@@ -40,24 +40,37 @@ function changeText(entry: ActivityEntry): string {
 
 /** 入参按写入先后，返回最新写入的在最前。 */
 export function recordLines(activity: readonly ActivityEntry[]): RecordLine[] {
-  const groups: { index: number; first: ActivityEntry; last: ActivityEntry; count: number }[] = []
+  // from / to 是组内最早和最晚的时间，写入顺序不一定按时间。
+  const groups: {
+    index: number
+    from: string
+    to: string
+    last: ActivityEntry
+    count: number
+  }[] = []
   activity.forEach((entry, index) => {
     const group = groups[0]
     if (group && mergeable(group.last, entry)) {
       group.last = entry
+      if (Date.parse(entry.at) < Date.parse(group.from)) {
+        group.from = entry.at
+      }
+      if (Date.parse(entry.at) > Date.parse(group.to)) {
+        group.to = entry.at
+      }
       group.count += 1
     } else {
-      groups.unshift({ index, first: entry, last: entry, count: 1 })
+      groups.unshift({ index, from: entry.at, to: entry.at, last: entry, count: 1 })
     }
   })
-  return groups.map(({ index, first, last, count }) => {
+  return groups.map(({ index, from, to, last, count }) => {
     const change =
       count > 1
         ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
         : `${changeText(last)}${last.note ? `（${last.note}）` : ''}`
     return {
       key: String(index),
-      time: timeRange(first.at, last.at),
+      time: timeRange(from, to),
       text: `${last.by} · ${change}`
     }
   })
