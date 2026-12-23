@@ -58,6 +58,15 @@ const badgeVariants = cva(
           'border-status-warning-border bg-status-warning-background text-status-warning-text',
         /** An approved or ready status next to a name, pairing with `warning`. */
         success: 'border-status-success-border bg-status-success-background text-status-success',
+        /** Tinted pills alongside `success` and `warning`; text leans to the foreground for AA. */
+        info: 'border-status-info-border bg-status-info-background text-[color:color-mix(in_srgb,var(--status-info)_85%,var(--foreground))]',
+        /** Darker text than `warning`, whose own is under 4.5:1 on a muted surface in light mode. */
+        warningSoft:
+          'border-status-warning-border bg-status-warning-background text-[color:color-mix(in_srgb,var(--status-warning-text)_90%,var(--foreground))]',
+        dangerSoft:
+          'border-destructive/25 bg-destructive/10 text-[color:color-mix(in_srgb,var(--destructive)_85%,var(--foreground))]',
+        neutralSoft: 'border-foreground/10 bg-foreground/5 text-foreground/70',
+        accentSoft: 'border-primary/40 bg-primary/10 text-foreground',
         /** A skill, file or bot sitting inline in the chat message box, ringed while selected. */
         promptPill:
           'max-w-full border-border bg-secondary px-1.5 py-0 align-baseline text-muted-foreground data-[selected=true]:ring-1 data-[selected=true]:ring-ring data-[muted=true]:border-dashed data-[muted=true]:opacity-70',

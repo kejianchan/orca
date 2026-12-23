@@ -18,6 +18,8 @@ import {
 } from './PluginDeclarativeLayout'
 import { PluginDeclarativeTable } from './PluginDeclarativeTable'
 import { PluginDeclarativeTree } from './PluginDeclarativeTree'
+import { PluginDeclarativeMenu } from './PluginDeclarativeMenu'
+import { PluginDeclarativeSteps } from './PluginDeclarativeSteps'
 import { PluginDeclarativeMarkdown } from './PluginDeclarativeMarkdown'
 import { PluginDeclarativeImage } from './PluginDeclarativeImage'
 import { PluginDeclarativeRelativeTimeText } from './PluginDeclarativeRelativeTime'
@@ -49,7 +51,9 @@ const RICH_TYPES = [
   'Callout',
   'Skeleton',
   'RelativeTime',
-  'Box'
+  'Box',
+  'Menu',
+  'Steps'
 ] as const
 const RICH_TYPE_SET: ReadonlySet<string> = new Set(RICH_TYPES)
 
@@ -135,6 +139,10 @@ export function PluginDeclarativeRichNodeView({
           <PluginDeclarativeRelativeTimeText at={node.props.at} format={node.props.format} />
         </span>
       )
+    case 'Menu':
+      return <PluginDeclarativeMenu props={node.props} emit={emit} />
+    case 'Steps':
+      return <PluginDeclarativeSteps props={node.props} />
     case 'Box':
       return <PluginDeclarativeBox props={node.props}>{children}</PluginDeclarativeBox>
   }

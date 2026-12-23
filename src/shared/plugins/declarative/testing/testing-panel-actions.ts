@@ -7,6 +7,7 @@ import type { TestElement, TestQuery } from './testing-tree'
 import type { ControlValue, createValueControls } from './testing-value-controls'
 import { tabsOf } from './testing-visibility'
 import {
+  enabledMenuItem,
   enabledRow,
   expectType,
   isExpandable,
@@ -140,6 +141,17 @@ export function createPanelActions({
         throw new Error(`select: the ${element.type} has no enabled option "${value}"`)
       }
       await commit(element, element.props.onChange, value, value)
+    },
+    /** An item of a Menu, by key. */
+    async choose(target: Target, key: string): Promise<void> {
+      const menu = resolve(target, 'choose')
+      expectType(menu, 'Menu', 'choose')
+      enabledMenuItem(menu, key, 'choose')
+      if (menu.props.onAction === undefined) {
+        throw new Error('choose: the Menu has no onAction')
+      }
+      dispatch(menu.props.onAction, [{ key }])
+      await settled()
     },
     async slide(target: Target, value: number): Promise<void> {
       const element = resolve(target, 'slide')

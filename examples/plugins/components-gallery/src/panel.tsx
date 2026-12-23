@@ -1,5 +1,6 @@
 // No build step: Orca transpiles these files when the panel loads.
 import { atom, read, set, Tab, Tabs } from 'orca'
+import { ActionsTab } from './actions'
 import { ContentTab } from './content'
 import { DataTab } from './data'
 import { FormsTab } from './forms'
@@ -21,6 +22,9 @@ export default function Gallery() {
       </Tab>
       <Tab value="layout" label="Layout" icon="layers">
         <LayoutTab />
+      </Tab>
+      <Tab value="actions" label="Actions" icon="more">
+        <ActionsTab />
       </Tab>
     </Tabs>
   )

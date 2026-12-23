@@ -77,7 +77,7 @@ Exit codes: `0` ok, `1` error, `2` `plugin_invalid`, `3` `approval_required` or 
    host calls (`plugin.request`) to answer, at most 3s; `pendingRequests` counts any still out.
    `--act '[{"type":{"label":"New task"},"text":"Ship"},{"press":{"text":"Add"}}]'`
    first drives a components panel with the test kit's verbs (`press`, `type`, `select`,
-   `toggle`, `slide`, Table `sort`/`selectRows`/`activateRow`/`loadMore`, Tree
+   `choose` (Menu), `toggle`, `slide`, Table `sort`/`selectRows`/`activateRow`/`loadMore`, Tree
    `expand`/`collapse`/`selectItem`/`activateItem`; at most 20) and reports
    `actions: [{ ok, error? }]`; it needs Orca's window hidden or minimized and never counts as a
    user gesture. Afterwards the panel's atoms are put back (`restored`); worker-side effects stay.

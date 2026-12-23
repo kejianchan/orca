@@ -1,5 +1,6 @@
 import type { TestElement } from '../../../../../shared/plugins/declarative/testing/testing-tree'
 import {
+  enabledMenuItem,
   enabledRow,
   expectType,
   isExpandable,
@@ -68,13 +69,22 @@ async function expandOrCollapse(
   }
 }
 
-/** Slider, Table and Tree verbs, with the test kit's checks and messages. */
+/** Menu, Slider, Table and Tree verbs, with the test kit's checks and messages. */
 export async function runPluginPanelDataAct(
   act: PluginShotAct,
   context: PluginPanelActContext
 ): Promise<void> {
   const { resolve, editable, change, send, settle } = context
-  if ('slide' in act) {
+  if ('choose' in act) {
+    const menu = resolve(act.choose, 'choose')
+    expectType(menu, 'Menu', 'choose')
+    enabledMenuItem(menu, act.key, 'choose')
+    await send(
+      callbackId(menu.props.onAction),
+      [{ key: act.key }],
+      'choose: the Menu has no onAction'
+    )
+  } else if ('slide' in act) {
     const slider = resolve(act.slide, 'slide')
     expectType(slider, 'Slider', 'slide')
     const min = typeof slider.props.min === 'number' ? slider.props.min : 0

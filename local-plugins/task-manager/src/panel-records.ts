@@ -1,0 +1,99 @@
+// 任务与子任务记录页的合并显示：只改怎么显示，不动 tasks.json。
+import {
+  STAGE_LABELS,
+  STATUS_LABELS,
+  isSubStage,
+  isTaskStatus,
+  type ActivityEntry,
+  type SubActivity
+} from './domain/task-model'
+import { formatDateTime } from './panel-format'
+
+/** 相邻两条状态修改间隔不超过它才合并。 */
+export const MERGE_GAP_MS = 30 * 60 * 1000
+
+export type RecordLine = { key: string; time: string; text: string }
+
+const statusName = (value: string | null): string =>
+  value === null ? '无' : isTaskStatus(value) ? STATUS_LABELS[value] : value
+
+const stageName = (value: string | null): string =>
+  isSubStage(value) ? STAGE_LABELS[value] : value || '无'
+
+type Entry = ActivityEntry | SubActivity
+
+function mergeable(previous: Entry, next: Entry): boolean {
+  return (
+    previous.action === 'status' &&
+    next.action === 'status' &&
+    previous.by === next.by &&
+    !previous.note &&
+    !next.note &&
+    Math.abs(Date.parse(next.at) - Date.parse(previous.at)) <= MERGE_GAP_MS
+  )
+}
+
+/** 同一分钟只写一个时间；同一天结束只写时分，跨天写完整。 */
+function timeRange(from: string, to: string): string {
+  const start = formatDateTime(from)
+  const end = formatDateTime(to)
+  if (start === end) {
+    return start
+  }
+  return `${start}–${start.slice(0, 5) === end.slice(0, 5) ? end.slice(6) : end}`
+}
+
+function changeText(entry: Entry): string {
+  if (entry.action === 'create') {
+    return '添加子任务'
+  }
+  if (entry.action === 'progress') {
+    if ((entry.from ?? '') === entry.to) {
+      return '更新进展'
+    }
+    const to = stageName(entry.to)
+    return entry.from ? `阶段 ${stageName(entry.from)} → ${to}` : `阶段 ${to}`
+  }
+  if (entry.action === 'status') {
+    return `状态 ${statusName(entry.from)} → ${statusName(entry.to)}`
+  }
+  return entry.from === null ? `指派 ${entry.to}` : `指派 ${entry.from} → ${entry.to}`
+}
+
+/** 入参按写入先后，返回最新写入的在最前。 */
+export function recordLines(activity: readonly Entry[]): RecordLine[] {
+  // from / to 是组内最早和最晚的时间，写入顺序不一定按时间。
+  const groups: {
+    index: number
+    from: string
+    to: string
+    last: Entry
+    count: number
+  }[] = []
+  activity.forEach((entry, index) => {
+    const group = groups[0]
+    if (group && mergeable(group.last, entry)) {
+      group.last = entry
+      if (Date.parse(entry.at) < Date.parse(group.from)) {
+        group.from = entry.at
+      }
+      if (Date.parse(entry.at) > Date.parse(group.to)) {
+        group.to = entry.at
+      }
+      group.count += 1
+    } else {
+      groups.unshift({ index, from: entry.at, to: entry.at, last: entry, count: 1 })
+    }
+  })
+  return groups.map(({ index, from, to, last, count }) => {
+    const change =
+      count > 1
+        ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
+        : `${changeText(last)}${last.note ? `（${last.note}）` : ''}`
+    return {
+      key: String(index),
+      time: timeRange(from, to),
+      text: `${last.by} · ${change}`
+    }
+  })
+}

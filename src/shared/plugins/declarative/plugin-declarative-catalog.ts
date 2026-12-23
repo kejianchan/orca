@@ -11,6 +11,8 @@ import {
   gap,
   icon,
   label,
+  PLUGIN_DECLARATIVE_BADGE_TONES,
+  PLUGIN_DECLARATIVE_DOT_TONES,
   requiredLabel,
   size,
   text,
@@ -89,7 +91,14 @@ const iconButtonProps = lazyZodSchema(() =>
     })
     .strict()
 )
-const badgeProps = lazyZodSchema(() => z.object({ tone }).strict())
+const badgeProps = lazyZodSchema(() =>
+  z
+    .object({
+      tone: z.enum(PLUGIN_DECLARATIVE_BADGE_TONES).optional(),
+      appearance: z.enum(['soft']).optional()
+    })
+    .strict()
+)
 const cardProps = lazyZodSchema(() =>
   z.object({ title: label.optional(), description: label.optional() }).strict()
 )
@@ -145,8 +154,18 @@ const selectProps = lazyZodSchema(() =>
       defaultValue: label.optional(),
       placeholder: label.optional(),
       options: z
-        .array(z.object({ value: requiredLabel, label: requiredLabel, disabled: flag }).strict())
+        .array(
+          z
+            .object({
+              value: requiredLabel,
+              label: requiredLabel,
+              disabled: flag,
+              tone: z.enum(PLUGIN_DECLARATIVE_DOT_TONES).optional()
+            })
+            .strict()
+        )
         .max(LIMITS.maxSelectOptions),
+      size: z.enum(['xs']).optional(),
       disabled: flag,
       onChange: callback,
       ...editAck
@@ -244,7 +263,8 @@ export const PLUGIN_DECLARATIVE_INTERACTIVE_COMPONENTS: ReadonlySet<string> =
     'Collapsible',
     'Table',
     'Tree',
-    'Markdown'
+    'Markdown',
+    'Menu'
   ])
 /** Components that hold only one child type, and that child's only parent. */
 export const PLUGIN_DECLARATIVE_SLOT_CHILDREN = { items: 'ListItem', tabs: 'Tab' } as const

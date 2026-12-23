@@ -24047,6 +24047,11 @@
           },
           "Tree": {
             "loading": "Carregando…"
+          },
+          "Steps": {
+            "done": "Concluído",
+            "current": "Atual",
+            "pending": "Não iniciado"
           }
         },
         "PluginCommandReplacementRow": {

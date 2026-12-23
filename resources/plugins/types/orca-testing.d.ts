@@ -197,6 +197,8 @@ declare module 'orca/testing' {
     toggle(target: Target): Promise<void>
     /** A Select or RadioGroup option, or a Tabs tab, by value. */
     select(target: Target, value: string): Promise<void>
+    /** A Menu item, by key; throws on a disabled Menu or item. */
+    choose(target: Target, key: string): Promise<void>
     slide(target: Target, value: number): Promise<void>
     /** Table: a header click (ascending first, then flipping). */
     sort(target: Target, column: string): Promise<void>

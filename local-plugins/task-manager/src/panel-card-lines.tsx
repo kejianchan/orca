@@ -1,38 +1,92 @@
-// 任务卡片上的到期标记与子任务完成情况。
-import { Badge, Box, Progress, Row, Text } from 'orca'
-import { isClosed, type Task } from './domain/task-model'
+// 任务卡片上的胶囊、信息行与进度条。
+import { Badge, Box, Progress, Text } from 'orca'
+import { isClosed, type Task, type TaskPriority, type TaskStatus } from './domain/task-model'
 import { dueState, overdueDays } from './domain/task-rules'
 import { subtaskCounts } from './panel-format'
+import { RICH } from './panel-ui'
+
+type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
+export const STATUS_TONE: Record<TaskStatus, PillTone> = {
+  todo: 'neutral',
+  doing: 'info',
+  review: 'warning',
+  done: 'success',
+  cancelled: 'neutral'
+}
+const PRIORITY_TONE: Record<TaskPriority, PillTone> = {
+  high: 'danger',
+  medium: 'warning',
+  low: 'neutral'
+}
+
+/** 浅色胶囊；旧版 Orca 退回现有徽标（没有 info 色）。 */
+export function Pill({ tone = 'neutral', children }: { tone?: PillTone; children: string }) {
+  return RICH ? (
+    <Badge appearance="soft" tone={tone}>
+      {children}
+    </Badge>
+  ) : (
+    <Badge tone={tone === 'info' ? 'neutral' : tone}>{children}</Badge>
+  )
+}
+
+export function PriorityPill({ priority, label }: { priority: TaskPriority; label: string }) {
+  return <Pill tone={PRIORITY_TONE[priority]}>{label}</Pill>
+}
 
 export function DueBadge({ task, day }: { task: Task; day: string }) {
   const state = dueState(task, day)
   if (state === 'overdue') {
-    return <Badge tone="danger">{`逾期 ${overdueDays(task, day)} 天`}</Badge>
+    return <Pill tone="danger">{`逾期 ${overdueDays(task, day)} 天`}</Pill>
   }
   if (state === 'today') {
-    return <Badge tone="warning">今天到期</Badge>
+    return <Pill tone="warning">今天到期</Pill>
   }
   return null
 }
 
-/** 有子任务时卡片上的完成情况；全部取消时不显示。 */
+/** 收起时的灰色信息行；没填的不显示，全没有则整行不显示。 */
+export function MetaLine({ task, day }: { task: Task; day: string }) {
+  const { source, planDate, dueDate } = task
+  const meta: string[] = source ? [`来源 ${source}`] : []
+  if (planDate && dueDate) {
+    meta.push(`${planDate} → ${dueDate}`)
+  } else if (dueDate) {
+    meta.push(`截止 ${dueDate}`)
+  } else if (planDate) {
+    meta.push(`计划 ${planDate}`)
+  }
+  return meta.length === 0 ? null : (
+    <Box direction="row" gap="xs" wrap>
+      <Text size="xs" muted>
+        {meta.join(' · ')}
+      </Text>
+      <DueBadge task={task} day={day} />
+    </Box>
+  )
+}
+
+/** 子任务完成情况；没有有效子任务时不显示。 */
 export function SubtaskLine({ task }: { task: Task }) {
   const { done, total, review } = subtaskCounts(task)
   if (total === 0) {
     return null
   }
-  const text =
-    done === total && !isClosed(task.status)
-      ? '子任务已全部完成，可确认任务'
-      : `子任务 ${done}/${total}${review > 0 ? ` · ${review} 个待验收` : ''}`
+  let text = `${done}/${total}`
+  if (done === total && !isClosed(task.status)) {
+    text += ' · 子任务已全部完成，可确认任务'
+  } else if (review > 0) {
+    text += ` · ${review} 个待验收`
+  }
   return (
-    <Row gap="xs" align="center">
-      <Box width={72} shrink={false}>
+    <Box direction="row" gap="sm" wrap>
+      <Box grow width={120}>
         <Progress label={`${task.key} 子任务进度`} labelHidden value={(done / total) * 100} />
       </Box>
-      <Text size="xs" muted truncate>
+      <Text size="xs" muted>
         {text}
       </Text>
-    </Row>
+    </Box>
   )
 }

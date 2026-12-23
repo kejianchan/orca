@@ -2,20 +2,29 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  PluginDeclarativeProps,
-  PluginDeclarativeTone
-} from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 
-/** Badge tone: success and warning have no badge colour, so they carry a status dot. */
+const SOFT_BADGE_VARIANT = {
+  neutral: 'neutralSoft',
+  accent: 'accentSoft',
+  info: 'info',
+  success: 'success',
+  warning: 'warningSoft',
+  danger: 'dangerSoft'
+} as const
+
+/** Badge tone: without `soft`, success and warning carry a status dot and `info` reads as neutral. */
 export function PluginDeclarativeBadge({
   tone,
+  appearance,
   children
-}: {
-  tone: PluginDeclarativeTone | undefined
+}: PluginDeclarativeProps<'Badge'> & {
   children: React.ReactNode
 }): React.JSX.Element {
+  if (appearance === 'soft') {
+    return <Badge variant={SOFT_BADGE_VARIANT[tone ?? 'neutral']}>{children}</Badge>
+  }
   switch (tone) {
     case 'accent':
       return <Badge variant="default">{children}</Badge>
@@ -35,6 +44,7 @@ export function PluginDeclarativeBadge({
           {children}
         </Badge>
       )
+    case 'info':
     case 'neutral':
     case undefined:
       return <Badge variant="secondary">{children}</Badge>

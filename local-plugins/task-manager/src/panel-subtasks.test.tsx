@@ -158,7 +158,7 @@ test('子任务与父任务的待发选择互不串', async () => {
   assert.equal(view.valueOf({ label: '重新指派 T-1' }), 'Chen')
   assert.equal(view.find({ text: '派给' }), null)
   await view.press({ label: '展开 T-1' })
-  await view.press({ type: 'ListItem', label: /T-1\.1/ })
+  await view.press({ type: 'ListItem', text: /T-1\.1/ })
   await view.press({ text: '派给' })
   assert.deepEqual(
     calls.filter((call) => call.name.endsWith('.assign')),
@@ -194,6 +194,7 @@ test('重新登记后进度读取失败时，旧提交的通过结果不出现',
     }
     return { ...progress, acceptance: { s1: result } }
   }, detail)
+  await view.select({ type: 'Tabs', label: '子任务内容' }, 'acceptance')
   assert.ok(view.find({ text: /通过 2\/2/ }))
   broken = true
   register(['orca=4444444444444444444444444444444444444444', 'web=3333'])

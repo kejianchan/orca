@@ -23423,6 +23423,11 @@
           },
           "Tree": {
             "loading": "Загрузка…"
+          },
+          "Steps": {
+            "done": "Готово",
+            "current": "Текущий",
+            "pending": "Не начато"
           }
         },
         "PluginCommandReplacementRow": {

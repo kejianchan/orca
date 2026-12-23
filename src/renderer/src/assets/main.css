@@ -187,6 +187,9 @@
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
   --color-status-success-border: var(--status-success-border);
+  --color-status-info: var(--status-info);
+  --color-status-info-background: var(--status-info-background);
+  --color-status-info-border: var(--status-info-border);
   --color-status-warning: var(--status-warning);
   --color-status-warning-text: var(--status-warning-text);
   --color-jira-priority-high: var(--jira-priority-high);
@@ -700,6 +703,9 @@
   --status-success: #147638;
   --status-success-background: color-mix(in srgb, var(--status-success) 10%, transparent);
   --status-success-border: color-mix(in srgb, var(--status-success) 25%, transparent);
+  --status-info: #0969da;
+  --status-info-background: color-mix(in srgb, var(--status-info) 10%, transparent);
+  --status-info-border: color-mix(in srgb, var(--status-info) 25%, transparent);
   /* Needs-attention states use yellow, separate from errors and working states. */
   --status-warning: #ca8a04;
   /* Why: raw amber is under 3:1 on white; small warning text needs the darker mix. */
@@ -743,6 +749,9 @@
   --status-success: #86efac;
   --status-success-background: color-mix(in srgb, var(--status-success) 10%, transparent);
   --status-success-border: color-mix(in srgb, var(--status-success) 25%, transparent);
+  --status-info: #4493f8;
+  --status-info-background: color-mix(in srgb, var(--status-info) 10%, transparent);
+  --status-info-border: color-mix(in srgb, var(--status-info) 25%, transparent);
   --status-warning: #eab308;
   --status-warning-text: var(--status-warning);
   --jira-priority-high: var(--destructive);

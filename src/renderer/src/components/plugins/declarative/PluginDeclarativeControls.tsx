@@ -9,9 +9,18 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/class-names'
 import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import type { PluginDeclarativeEventArg } from '../../../../../shared/plugins/declarative/plugin-declarative-messages'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
+
+const OPTION_DOT = {
+  neutral: 'bg-muted-foreground',
+  info: 'bg-status-info',
+  success: 'bg-status-success',
+  warning: 'bg-status-warning',
+  danger: 'bg-destructive'
+} as const
 
 /** A press on one of Orca's own controls, which may grant the panel one user gesture. */
 export type PluginDeclarativePress = {
@@ -151,7 +160,7 @@ export function PluginDeclarativeSelect({
       <Select value={value} onValueChange={change} disabled={props.disabled || readOnly}>
         <SelectTrigger
           id={id}
-          size="sm"
+          size={props.size ?? 'sm'}
           className="w-full"
           aria-label={props.labelHidden ? props.label : undefined}
         >
@@ -160,6 +169,12 @@ export function PluginDeclarativeSelect({
         <SelectContent>
           {props.options.map((option) => (
             <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+              {option.tone ? (
+                <span
+                  aria-hidden
+                  className={cn('size-2 shrink-0 rounded-full', OPTION_DOT[option.tone])}
+                />
+              ) : null}
               {option.label}
             </SelectItem>
           ))}

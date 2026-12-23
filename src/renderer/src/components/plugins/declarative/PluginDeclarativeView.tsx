@@ -229,7 +229,7 @@ function PluginDeclarativeNodeView({
         </Tooltip>
       )
     case 'Badge':
-      return <PluginDeclarativeBadge tone={node.props.tone}>{children}</PluginDeclarativeBadge>
+      return <PluginDeclarativeBadge {...node.props}>{children}</PluginDeclarativeBadge>
     case 'Card':
       return (
         <Card>

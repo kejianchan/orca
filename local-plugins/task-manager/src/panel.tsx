@@ -1,13 +1,11 @@
 // 任务管理面板：只通过 plugin.request('tasks.*') 访问数据；筛选、排序、逾期统计调用 domain 纯函数。
 import {
-  Box,
   Button,
   Callout,
   EmptyState,
   Heading,
   IconButton,
   Input,
-  Markdown,
   Row,
   Select,
   Skeleton,
@@ -34,33 +32,24 @@ import {
   type SortKey,
   type StatusFilter
 } from './domain/task-rules'
-import { Acceptance } from './panel-acceptance'
 import { AcceptanceCases } from './panel-acceptance-cases'
 import { casesViewAtom, startAcceptance } from './panel-acceptance-state'
 import { AcceptanceSettings } from './panel-acceptance-settings'
 import { openSettings, settingsAtom, startSettings } from './panel-settings-state'
-import { AssignControl, AssignDetails, AssignError, ReassignHint, isPicking } from './panel-assign'
-import { DueBadge, SubtaskLine } from './panel-card-lines'
+import { TaskCard } from './panel-card'
 import { FormView } from './panel-form'
-import { ProgressNotice } from './panel-progress-notice'
-import { startPolling, toggleCard } from './panel-progress-state'
+import { startPolling } from './panel-progress-state'
 import { loadBots } from './panel-assign-state'
 import {
   actionErrorAtom,
   assigneeFilterAtom,
-  changeStatus,
-  deleteArmAtom,
   detailAtom,
   draftAtom,
   expireDeleteArm,
-  expandedAtom,
-  formatDateTime,
   keywordAtom,
   loadErrorAtom,
   loadedAtom,
   openCreate,
-  openEdit,
-  pressDelete,
   priorityFilterAtom,
   refresh,
   sortAtom,
@@ -69,9 +58,7 @@ import {
   today,
   visibleTasks
 } from './panel-state'
-import { StatusControl } from './panel-status'
 import { SubtaskDetail } from './panel-subtask-detail'
-import { SubtaskSection } from './panel-subtasks'
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'open', label: '未完成' },
@@ -97,7 +84,6 @@ export function setup(ctx: PanelContext): void {
   void loadBots()
 }
 
-const PRIORITY_TONE = { high: 'danger', medium: 'warning', low: undefined } as const
 /** 「指派给」筛选里的 Bot 名：任务里出现过的，加上当前已选的（即使它已无任务）。 */
 function isAssigneeFilter(value: string): value is AssigneeFilter {
   return value === 'all' || value === 'unassigned' || value.startsWith('bot:')
@@ -114,111 +100,6 @@ function assigneeNames(tasks: Task[], selected: AssigneeFilter): string[] {
     names.add(selected.slice('bot:'.length))
   }
   return [...names].sort()
-}
-
-function TaskCard({ task, day }: { task: Task; day: string }) {
-  const expanded = read(expandedAtom)[task.id] === true
-  const armed = read(deleteArmAtom)?.id === task.id
-  const picking = isPicking(task.id)
-  const meta: string[] = [task.key]
-  if (task.source) {
-    meta.push(task.source)
-  }
-  if (task.planDate && task.dueDate) {
-    meta.push(`${task.planDate} → ${task.dueDate}`)
-  } else if (task.dueDate) {
-    meta.push(`截止 ${task.dueDate}`)
-  } else if (task.planDate) {
-    meta.push(`计划 ${task.planDate}`)
-  }
-  return (
-    <Box
-      border
-      radius="md"
-      paddingX="sm"
-      paddingY="sm"
-      gap="xs"
-      direction="column"
-      background="card"
-    >
-      <Row justify="between" align="start" gap="xs">
-        <Row gap="xs" align="start">
-          <Text
-            size="xs"
-            weight="semibold"
-            tone={PRIORITY_TONE[task.priority]}
-            muted={task.priority === 'low'}
-          >
-            {PRIORITY_LABELS[task.priority]}
-          </Text>
-          <Text size="md" weight="semibold">
-            {task.title}
-          </Text>
-        </Row>
-        <Row gap="xs" align="center">
-          <DueBadge task={task} day={day} />
-          <IconButton
-            icon={expanded ? 'collapse' : 'expand'}
-            label={`${expanded ? '收起' : '展开'} ${task.key}`}
-            tooltip={expanded ? '收起详情' : '展开详情'}
-            variant="ghost"
-            size="xs"
-            onPress={() => toggleCard(task.id)}
-          />
-        </Row>
-      </Row>
-      <Text size="xs" muted truncate>
-        {meta.join(' · ')}
-      </Text>
-      <SubtaskLine task={task} />
-      {expanded ? (
-        <Stack gap="xs">
-          {task.description ? (
-            <Markdown content={task.description} />
-          ) : (
-            <Text size="xs" muted>
-              没有描述
-            </Text>
-          )}
-          <Text size="xs" muted>
-            {`创建 ${formatDateTime(task.createdAt)} · 更新 ${formatDateTime(task.updatedAt)}`}
-          </Text>
-          <SubtaskSection task={task} />
-          <ProgressNotice taskId={task.id} />
-          <Acceptance task={task} />
-          <AssignDetails task={task} />
-          <Row gap="xs" align="center">
-            <Button size="xs" variant="outline" icon="edit" onPress={() => openEdit(task)}>
-              编辑
-            </Button>
-            <Box width={88}>
-              <Button
-                size="xs"
-                variant={armed ? 'solid' : 'outline'}
-                tone="danger"
-                icon="delete"
-                onPress={() => void pressDelete(task.id)}
-              >
-                {armed ? '确认删除' : '删除'}
-              </Button>
-            </Box>
-          </Row>
-        </Stack>
-      ) : null}
-      <Row justify={picking ? 'start' : 'between'} align="center" gap="xs">
-        {picking ? null : (
-          <StatusControl
-            itemKey={task.key}
-            status={task.status}
-            onChange={(status) => void changeStatus(task.id, status)}
-          />
-        )}
-        <AssignControl task={task} />
-      </Row>
-      <ReassignHint task={task} />
-      <AssignError id={task.id} />
-    </Box>
-  )
 }
 
 function ListView() {
