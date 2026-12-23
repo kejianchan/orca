@@ -1,10 +1,10 @@
 // 任务卡片的验收区：登记的提交、进入用例页的「验收」按钮与最近一次结果。
 // 结果的取法与显示也供子任务的「用例」页用。
 import { Box, Button, Row, Stack, Text, read } from 'orca'
-import { STATUS_LABELS, isClosed, type Task, type TaskStatus } from './domain/task-model'
+import { STATUS_LABELS, isClosed, type SubTask, type Task } from './domain/task-model'
 import type { AcceptanceRef, AcceptanceResult, AcceptanceRun } from './protocol'
-import { hideHome, shortProducts } from './panel-format'
-import { openCases, runsAtom, type RunEntry } from './panel-acceptance-state'
+import { hideHome, shortProducts, subtaskCounts } from './panel-format'
+import { caseListAtom, openCases, runsAtom, type RunEntry } from './panel-acceptance-state'
 import { progressAtom, registrationKey } from './panel-progress-state'
 import { formatDateTime } from './panel-state'
 
@@ -83,22 +83,66 @@ export function currentResult(
   return { entry, result }
 }
 
-/** 「可改为…」提示：只认面板运行且每条用例都通过（跳过的用例不算）。 */
-export function PassHint({
-  result,
-  status,
-  needsRelease
-}: {
-  result: Shown | undefined
-  status: TaskStatus
-  needsRelease?: boolean
-}) {
-  const passed =
-    result?.status === 'PASS' &&
-    result.source === 'panel' &&
-    result.expected > 0 &&
-    result.passed === result.expected
-  if (!passed || isClosed(status) || (needsRelease && status === 'release')) {
+/** 有人工用例时固定显示的计数与标记损坏提示；没有人工用例时什么都不显示。 */
+export function ManualSummary({ entry }: { entry: RunEntry | undefined }) {
+  const ids = entry?.manualIds
+  if (!ids?.length) {
+    return null
+  }
+  const count = (status: 'passed' | 'failed'): number =>
+    ids.filter((id) => entry?.manual?.[id]?.status === status).length
+  const passed = count('passed')
+  const failed = count('failed')
+  return (
+    <Stack gap="xs">
+      <Text size="xs">
+        {`人工用例：通过 ${passed} / 失败 ${failed} / 未标 ${ids.length - passed - failed}`}
+      </Text>
+      {entry?.marksCorrupt ? (
+        <Text size="xs" tone="warning">
+          标记读不出来，请重新标记
+        </Text>
+      ) : null}
+    </Stack>
+  )
+}
+
+/**
+ * 与命令的检查口径一致：当前登记最近一次面板运行的自动用例全过（只有人工用例的清单不看运行），
+ * 且人工用例全部通过。读不全时一律按没通过。
+ */
+function allPassed(itemId: string, registered: string): boolean {
+  const entry = read(runsAtom)[itemId]
+  if (entry?.registered !== registered || entry.failed || !entry.manualIds) {
+    return false
+  }
+  const { manualIds, manual, run } = entry
+  if (!manualIds.every((id) => manual?.[id]?.status === 'passed')) {
+    return false
+  }
+  if (manualIds.length > 0) {
+    const list = read(caseListAtom)[itemId]
+    if (list?.registered !== registered || !list.cases) {
+      return false
+    }
+    if (list.cases.every((item) => item.manual)) {
+      return true
+    }
+  }
+  return run?.state === 'passed' && run.total > 0 && run.passed === run.total
+}
+
+/** 「可改为…」提示；任务本身另要求未取消的子任务都已完成。 */
+export function PassHint({ item, needsRelease }: { item: Task | SubTask; needsRelease?: boolean }) {
+  const ref = item.acceptance
+  const counts = 'subtasks' in item ? subtaskCounts(item as Task) : null
+  if (
+    !ref ||
+    isClosed(item.status) ||
+    (needsRelease && item.status === 'release') ||
+    (counts && counts.done < counts.total) ||
+    !allPassed(item.id, registrationKey(ref))
+  ) {
     return null
   }
   return (
@@ -141,7 +185,8 @@ export function Acceptance({ task }: { task: Task }) {
       </Row>
       {running ? <Text size="xs">正在验收…</Text> : null}
       {result ? <ResultView result={result} /> : null}
-      <PassHint result={result} status={task.status} needsRelease={task.needsRelease} />
+      <ManualSummary entry={entry} />
+      <PassHint item={task} needsRelease={task.needsRelease} />
     </Stack>
   )
 }

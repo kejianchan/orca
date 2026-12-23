@@ -3,8 +3,9 @@ import { afterEach, assert, mockHost, mount, test, type TestPanel } from 'orca/t
 import type { SubTask, Task, TaskStatus } from './domain/task-model'
 import { applyRelease } from './domain/task-release'
 import { applyPatch, createTask, validateInput } from './domain/task-rules'
-import type { TaskProgress } from './protocol'
+import type { AcceptanceRun, TaskProgress } from './protocol'
 import * as panelModule from './panel'
+import { acceptanceTick } from './panel-acceptance-state'
 
 const at = '2026-12-01T00:00:00.000Z'
 const ref = `qa@${'1'.repeat(40)}:cases/demo`
@@ -47,6 +48,25 @@ const subtask: SubTask = {
   activity: [],
   createdAt: at,
   updatedAt: at
+}
+
+function panelRun(result: TaskProgress['acceptance'][string] | undefined): AcceptanceRun | null {
+  return result?.source === 'panel'
+    ? {
+        runId: result.runId,
+        ref,
+        products,
+        state: 'passed',
+        cases: {},
+        passed: result.passed,
+        failed: 0,
+        total: result.expected,
+        reasons: [],
+        startedAt: at,
+        finishedAt: at,
+        evidenceDir: ''
+      }
+    : null
 }
 
 let panel: TestPanel | undefined
@@ -111,7 +131,13 @@ async function open(
       projectRoot: '/Users/demo/work',
       cases: []
     }),
-    'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false })
+    // 提示看面板运行：面板来源的结果对应一次已结束的运行。
+    'acceptance.status': () => ({
+      run: panelRun(acceptance.t1),
+      manualIds: [],
+      manual: {},
+      marksCorrupt: false
+    })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the in-memory fake implements only the requests these tests use; the host mock type wants the full map.
   const host = mockHost({ requests: requests as never })
@@ -256,6 +282,8 @@ for (const [name, over, needsRelease, hint] of [
       { t1: result(over) }
     )
     await view.select({ type: 'Tabs' }, 'acceptance')
+    await acceptanceTick(Date.now() + 60_000)
+    await view.settled()
     assert.ok(view.find({ text: /✅ 通过/ }))
     if (hint) {
       assert.ok(view.find({ text: hint }))

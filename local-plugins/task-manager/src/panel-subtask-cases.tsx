@@ -1,7 +1,7 @@
 // 子任务详情的用例页：直接列出用例与最近一次结果；自己没登记时用父任务的登记。
 import { Box, Button, Callout, List, Row, Skeleton, Stack, Text, read } from 'orca'
 import type { SubTask, Task } from './domain/task-model'
-import { PassHint, ResultView, currentResult } from './panel-acceptance'
+import { ManualSummary, PassHint, ResultView, currentResult } from './panel-acceptance'
 import { CaseRow, SettingsLink } from './panel-acceptance-cases'
 import {
   caseListAtom,
@@ -89,8 +89,9 @@ function CasesBody({
     <Stack gap="xs">
       {run?.state === 'running' ? <Text size="xs">正在验收…</Text> : null}
       {result ? <ResultView result={result} /> : null}
+      <ManualSummary entry={entry} />
       {/* 父任务的结果不能当成这个子任务可以完成。 */}
-      {target.subId ? <PassHint result={result} status={item.status} /> : null}
+      {target.subId ? <PassHint item={item} /> : null}
       {entry?.failed ? (
         <Row gap="xs" align="center">
           <Text size="xs" tone="warning">
@@ -120,7 +121,13 @@ function CasesBody({
         // 执行状态读到之前不列，免得跑过的用例先闪一下「待执行」。
         <List label="验收用例">
           {list.cases.map((testCase) => (
-            <CaseRow key={testCase.id} ownerId={item.id} item={testCase} run={run} />
+            <CaseRow
+              key={testCase.id}
+              ownerId={item.id}
+              item={testCase}
+              run={run}
+              mark={entry.manual?.[testCase.id]}
+            />
           ))}
         </List>
       ) : (

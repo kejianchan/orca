@@ -137,8 +137,18 @@
 「发版」按钮调用 `tasks.release`，只登记已发版、不执行发版（按钮悬停提示写明），点一下即生效，失败走面板的「操作失败」提示。
 「待发布」时不再提示「子任务已全部完成，可确认任务」。
 
-用例通过提示（任务卡片「验收」页与子任务「用例」页同一判定）：只在面板运行的结果且每条用例都通过（跳过的不算）时显示
-「验收用例已通过，可改为已完成」；需要发版的任务改为「可改为待发布」，已在「待发布」的不再提示。终端手工执行的结果只显示、不提示。
+用例通过提示（任务卡片「验收」页与子任务「用例」页同一判定，与命令检查口径一致）：须同时满足
+当前登记最近一次面板运行已结束且通过数等于总数（在跑、被停止、没跑成都不算；只有人工用例的清单不看运行）、人工用例全部通过、
+清单读得出来、任务自己没有未完成的子任务（已取消不算）。显示「验收用例已通过，可改为已完成」；需要发版的任务改为「可改为待发布」，
+已在「待发布」的不再提示。终端手工执行的结果只显示、不提示。
+
+人工用例（用例页与子任务「用例」页的清单里，编号前带「人工」标签）：状态只看标记（通过 / 失败 / 待执行），与脚本执行无关；
+标过的行显示「主人 · 月-日 时:分」和失败原因。有人工用例时，用例页、子任务「用例」页、任务卡片的结果下方固定一行
+「人工用例：通过 X / 失败 Y / 未标 Z」，标记文件损坏时再加「标记读不出来，请重新标记」；没有人工用例时这些都不显示。
+只有用例页能标：展开人工用例后，紧跟其后的一行（不可点击，免得点按钮时用例收起）给「通过」「失败」；点「失败」出现原因输入框
+（选填，最多 500 字）与「确认失败」「取消」。脚本在跑时也能标；清单只有人工用例时不显示「开始验收」。
+标记失败在原处显示原因；登记已换时原因显示在结果下方，并换成新清单。收到 `tasks.changed` 重读眼前显示的验收状态。
+展开的用例与没提交的失败原因重开面板仍在，从别处进入用例页时清空。
 
 「待发布」只出现在需要发版或当前就是「待发布」的任务的状态下拉里（卡片与表单相同），子任务没有。
 状态下拉与指派下拉：推进按钮待处理→进行中→待验收→已完成（需要发版的任务为 待验收→待发布，「待发布」不显示推进），已完成 / 已取消不显示；指派占位「指派」，已指派时直接显示当前 Bot，
@@ -351,5 +361,5 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
 - 点「验收」只列清单；点「开始验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），卡片与子任务「用例」页随列表节奏读；重新登记后旧状态不显示。
 - 面板不提供修改阶段、取消手动归类、给已归类派发追加子任务的入口。
-- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
+- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
 ```
