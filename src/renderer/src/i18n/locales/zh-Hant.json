@@ -25508,6 +25508,10 @@
         "seconds": "{{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
+      },
+      "generatedScreens": {
+        "open": "在 Stitch 開啟",
+        "openProject": "在 Stitch 開啟 · {{title}}"
       }
     },
     "tab": {

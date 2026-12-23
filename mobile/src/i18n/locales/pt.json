@@ -1772,6 +1772,11 @@
       "waitingOnTasks_one": "Aguardando a conclusão de {{count}} tarefa em segundo plano",
       "waitingOnTasks_other": "Aguardando a conclusão de {{count}} tarefas em segundo plano",
       "waitingOnTasks_many": "Aguardando a conclusão de {{count}} tarefas em segundo plano"
+    },
+    "generatedScreens": {
+      "open": "Abrir no Stitch",
+      "openProject": "Abrir no Stitch · {{title}}",
+      "unavailable": "Visualização indisponível"
     }
   },
   "common": {

@@ -1,3 +1,4 @@
+import { nativeChatShownMcpApp } from '../../tools/generated-screens/native-chat-generated-screens'
 import { isQuietBotResult, quietBotSaysNothingToReport } from '../../../bot-quiet-result'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import {
@@ -70,7 +71,10 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
     hasVisibleOutput: message.blocks.some(
       (block) =>
         isNativeChatAskCall(block) ||
-        (block.type === 'tool-call' && (block.mcpApp !== undefined || block.state === 'failed')) ||
+        (block.type === 'tool-call' &&
+          (nativeChatShownMcpApp(block) !== undefined ||
+            Boolean(block.generatedScreens?.length) ||
+            block.state === 'failed')) ||
         (block.type === 'tool-result' && block.isError === true) ||
         block.type === 'background-task' ||
         block.type === 'subagent-group' ||

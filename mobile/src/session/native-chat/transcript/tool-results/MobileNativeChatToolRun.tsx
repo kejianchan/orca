@@ -1,4 +1,5 @@
 import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MobileNativeChatToolRunMedia } from './MobileNativeChatGeneratedScreens'
 import {
   Pressable,
   Platform,
@@ -163,12 +164,14 @@ export const ToolRun = memo(function ToolRun({
   previousUpdatePlan,
   fontScale = 1,
   viewedImages,
+  onLongPress,
   flat = false
 }: MobileNativeChatToolRunProps): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
+  const media = { blocks, fontScale, onLongPress, viewedImages, style: styles.viewedImages }
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
   const asideCount = asides
     ? asides.after.length +
@@ -235,7 +238,7 @@ export const ToolRun = memo(function ToolRun({
     // Its steps sit on the transcript's own columns, one per line, in the order they ran.
     return (
       <View testID={mobileNativeChatMemberId('run')}>
-        {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+        <MobileNativeChatToolRunMedia {...media} />
         {members}
         {interruptedCopy ? (
           <Text
@@ -297,7 +300,7 @@ export const ToolRun = memo(function ToolRun({
         </View>
       </Pressable>
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}
-      {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+      <MobileNativeChatToolRunMedia {...media} />
       {open ? (
         <ToolRunMembers
           followKey={blocks.length + asideCount}

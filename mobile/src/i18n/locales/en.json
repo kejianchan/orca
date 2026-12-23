@@ -5350,6 +5350,11 @@
       "waitingOnCommands_other": "Waiting on {{count}} commands",
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
+    "generatedScreens": {
+      "open": "Open in Stitch",
+      "openProject": "Open in Stitch · {{title}}",
+      "unavailable": "Preview unavailable"
     }
   },
   "sourceControl": {

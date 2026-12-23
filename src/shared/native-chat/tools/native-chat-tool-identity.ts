@@ -7,6 +7,16 @@ export type NativeChatWebSearchResult = { title: string; url: string }
 
 export type NativeChatMcpIdentity = { server: string; tool: string }
 
+export type NativeChatGeneratedScreen = {
+  id: string
+  title: string
+  width?: number
+  height?: number
+  /** Host attachment-store path; absent when the picture couldn't be fetched. */
+  imagePath?: string
+  projectUrl?: string
+}
+
 export type NativeChatToolMetadata = {
   mcpIdentity?: NativeChatMcpIdentity
   exitCode?: number
@@ -14,6 +24,8 @@ export type NativeChatToolMetadata = {
   webSearchResults?: NativeChatWebSearchResult[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
   outputImagePaths?: string[]
+  /** Designs the call made; their pictures are also listed in `outputImagePaths`. */
+  generatedScreens?: NativeChatGeneratedScreen[]
 }
 
 /** A block names its app's journal row; the host keeps where the app is stored. */

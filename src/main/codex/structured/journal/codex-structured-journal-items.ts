@@ -183,10 +183,10 @@ export class CodexJournalItems {
     // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
     // turn's call whose app is still being captured.
     if (source === 'live' && identity.provider === 'orca') {
-      this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
+      this.deps.mcpApps?.observe(event.threadId, turnId, item, (fields) => {
         if (body?.kind === 'tool-call') {
           const options = this.deps.attributionFor(event.threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options)
+          writeMcpAppRow(this.deps.sink, identity, { ...body, ...fields }, options)
         }
       })
     }

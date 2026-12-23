@@ -270,13 +270,15 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   const input = body.input ?? saved.input
   const images = body.outputImagePaths ?? saved.outputImagePaths
   const mcpApp = body.mcpApp ?? saved.mcpApp
+  const screens = body.generatedScreens ?? saved.generatedScreens
   const merged = {
     ...body,
     name: saved.name,
     input,
     ...(output ? { output } : {}),
     ...(images ? { outputImagePaths: images } : {}),
-    ...(mcpApp ? { mcpApp } : {})
+    ...(mcpApp ? { mcpApp } : {}),
+    ...(screens ? { generatedScreens: screens } : {})
   }
   return { ...resolution, body: merged }
 }

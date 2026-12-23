@@ -205,7 +205,7 @@ function readsFromChatStore(block: ImageRef): boolean {
 
 /** A sent image is stored with its chat, so when the chat's workspace does not resolve, a chat on
  *  another computer reads its stored images from that computer. Every other image keeps `runtimeContext`. */
-function useStoredImageContexts(
+export function useStoredImageContexts(
   images: readonly ImageRef[],
   runtimeContext: RuntimeFileOperationArgs | null | undefined,
   stagedScope?: string | null

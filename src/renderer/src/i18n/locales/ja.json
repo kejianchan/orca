@@ -24428,6 +24428,10 @@
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
         "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
         "seconds": "{{seconds}}秒"
+      },
+      "generatedScreens": {
+        "open": "Stitch で開く",
+        "openProject": "Stitch で開く · {{title}}"
       }
     },
     "tab": {

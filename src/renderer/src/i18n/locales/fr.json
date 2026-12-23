@@ -25395,6 +25395,10 @@
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
+      },
+      "generatedScreens": {
+        "open": "Ouvrir dans Stitch",
+        "openProject": "Ouvrir dans Stitch · {{title}}"
       }
     },
     "tab": {

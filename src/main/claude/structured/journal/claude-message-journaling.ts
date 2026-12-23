@@ -250,8 +250,8 @@ export function journalClaudeMessage(
       results.length === 1 && message.tool_use_result !== undefined
         ? message.tool_use_result
         : result.output
-    ctx.mcpApps?.observe(tool, toolUseResult, result.failed, (mcpApp) => {
-      const withApp = { ...resultBody, mcpApp }
+    ctx.mcpApps?.observe(tool, toolUseResult, result.failed, (fields) => {
+      const withApp = { ...resultBody, ...fields }
       // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
       const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
       writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)

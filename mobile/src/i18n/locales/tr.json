@@ -1721,6 +1721,11 @@
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
       "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+    },
+    "generatedScreens": {
+      "open": "Stitch'te aç",
+      "openProject": "Stitch'te aç · {{title}}",
+      "unavailable": "Önizleme kullanılamıyor"
     }
   },
   "common": {

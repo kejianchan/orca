@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Image, Pressable, Text, View, type HostInstance, type ImageStyle } from 'react-native'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
 import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import type { NativeChatImageRefBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -20,16 +20,24 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, typography } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
+/** A thumbnail with its own box, and what that box says when the image can't be read. */
+export type MobileNativeChatThumbnail = {
+  style: ImageStyle
+  unavailable: React.ReactNode
+}
+
 export function ImageAttachment({
   block,
   fontScale,
   onLongPress,
-  allowRemote = false
+  allowRemote = false,
+  thumbnail
 }: {
   block: NativeChatImageRefBlock
   fontScale: number
   onLongPress?: () => void
   allowRemote?: boolean
+  thumbnail?: MobileNativeChatThumbnail
 }): React.JSX.Element {
   const remote = !allowRemote ? classifyRemoteImageRefBlock(block) : null
   if (remote) {
@@ -50,7 +58,14 @@ export function ImageAttachment({
       />
     )
   }
-  return <ImageAttachmentContent block={block} fontScale={fontScale} onLongPress={onLongPress} />
+  return (
+    <ImageAttachmentContent
+      block={block}
+      fontScale={fontScale}
+      onLongPress={onLongPress}
+      thumbnail={thumbnail}
+    />
+  )
 }
 
 type HostRead = {
@@ -67,11 +82,13 @@ type HostRead = {
 function ImageAttachmentContent({
   block,
   fontScale,
-  onLongPress
+  onLongPress,
+  thumbnail
 }: {
   block: NativeChatImageRefBlock
   fontScale: number
   onLongPress?: () => void
+  thumbnail?: MobileNativeChatThumbnail
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -146,9 +163,10 @@ function ImageAttachmentContent({
   )
   // Never the host's path (another person's folders on a shared agent): the desktop's label.
   const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
+  const thumbStyle = [styles.imageThumb, thumbnail?.style]
   if (hostPath && !read) {
-    if (round === 0) {
-      return <View ref={thumb} style={styles.imageThumb} accessibilityLabel={label} />
+    if (round === 0 || thumbnail) {
+      return <View ref={thumb} style={thumbStyle} accessibilityLabel={label} />
     }
     // A retry keeps the row's place and says it is working; the read can wait up to 15 s.
     const loading = t('chat.nativeChatProse.imageLoading', 'Loading image…')
@@ -174,6 +192,18 @@ function ImageAttachmentContent({
       : failedDirect
         ? () => setFailedDirect(null)
         : null
+    if (thumbnail) {
+      return (
+        <Pressable
+          ref={thumb}
+          style={({ pressed }) => pressed && pressedStyle}
+          onPress={retry ?? undefined}
+          disabled={!retry}
+        >
+          {thumbnail.unavailable}
+        </Pressable>
+      )
+    }
     if (!retry) {
       return (
         <Text
@@ -225,7 +255,7 @@ function ImageAttachmentContent({
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" onError={onError} />
+      <Image source={{ uri }} style={thumbStyle} resizeMode="contain" onError={onError} />
     </Pressable>
   )
 }
