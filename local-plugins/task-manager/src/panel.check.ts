@@ -146,6 +146,21 @@ const blank = {
   error: ''
 }
 
+const releasing: Task[] = [
+  task({
+    key: 'T-3',
+    title: '订单导出支持 Excel',
+    source: '张三',
+    priority: 'high',
+    status: 'release',
+    needsRelease: true,
+    assignee: 'Chen',
+    dueDate: day(2),
+    description: '导出时带上筛选条件。'
+  }),
+  task({ key: 'T-4', title: '报表增加合计行', status: 'review', needsRelease: true })
+]
+
 export default defineCheck({
   ...subtaskScenarios,
   ...subtaskTabScenarios,
@@ -171,6 +186,26 @@ export default defineCheck({
           planDate: day(-5),
           dueDate: day(-2),
           description: '导出时带上筛选条件'
+        }
+      }
+    }
+  },
+  待发布卡片: withTasks(releasing),
+  待发布卡片展开: {
+    ...withTasks(releasing),
+    persisted: { plugin: { expanded: { 'id-T-3': true } } }
+  },
+  发版任务编辑表单: {
+    ...withTasks(releasing),
+    persisted: {
+      plugin: {
+        draft: {
+          ...blank,
+          id: 'id-T-3',
+          title: '订单导出支持 Excel',
+          priority: 'high',
+          status: 'release',
+          needsRelease: true
         }
       }
     }

@@ -1,7 +1,7 @@
 // 子任务详情的用例页：直接列出用例与最近一次结果；自己没登记时用父任务的登记。
 import { Box, Button, Callout, List, Row, Skeleton, Stack, Text, read } from 'orca'
-import { isClosed, type SubTask, type Task } from './domain/task-model'
-import { ResultView, currentResult } from './panel-acceptance'
+import type { SubTask, Task } from './domain/task-model'
+import { PassHint, ResultView, currentResult } from './panel-acceptance'
 import { CaseRow, SettingsLink } from './panel-acceptance-cases'
 import {
   caseListAtom,
@@ -90,14 +90,7 @@ function CasesBody({
       {run?.state === 'running' ? <Text size="xs">正在验收…</Text> : null}
       {result ? <ResultView result={result} /> : null}
       {/* 父任务的结果不能当成这个子任务可以完成。 */}
-      {target.subId &&
-      result?.status === 'PASS' &&
-      result.source !== 'local' &&
-      !isClosed(item.status) ? (
-        <Text size="xs" tone="success">
-          验收用例已通过，可改为已完成
-        </Text>
-      ) : null}
+      {target.subId ? <PassHint result={result} status={item.status} /> : null}
       {entry?.failed ? (
         <Row gap="xs" align="center">
           <Text size="xs" tone="warning">

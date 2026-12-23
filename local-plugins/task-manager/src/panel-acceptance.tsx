@@ -1,7 +1,7 @@
 // 任务卡片的验收区：登记的提交、进入用例页的「验收」按钮与最近一次结果。
 // 结果的取法与显示也供子任务的「用例」页用。
 import { Box, Button, Row, Stack, Text, read } from 'orca'
-import { isClosed, type Task } from './domain/task-model'
+import { STATUS_LABELS, isClosed, type Task, type TaskStatus } from './domain/task-model'
 import type { AcceptanceRef, AcceptanceResult, AcceptanceRun } from './protocol'
 import { hideHome, shortProducts } from './panel-format'
 import { openCases, runsAtom, type RunEntry } from './panel-acceptance-state'
@@ -83,6 +83,31 @@ export function currentResult(
   return { entry, result }
 }
 
+/** 「可改为…」提示：只认面板运行且每条用例都通过（跳过的用例不算）。 */
+export function PassHint({
+  result,
+  status,
+  needsRelease
+}: {
+  result: Shown | undefined
+  status: TaskStatus
+  needsRelease?: boolean
+}) {
+  const passed =
+    result?.status === 'PASS' &&
+    result.source === 'panel' &&
+    result.expected > 0 &&
+    result.passed === result.expected
+  if (!passed || isClosed(status) || (needsRelease && status === 'release')) {
+    return null
+  }
+  return (
+    <Text size="xs" tone="success">
+      {`验收用例已通过，可改为${STATUS_LABELS[needsRelease ? 'release' : 'done']}`}
+    </Text>
+  )
+}
+
 export function Acceptance({ task }: { task: Task }) {
   const ref = task.acceptance
   if (!ref) {
@@ -116,11 +141,7 @@ export function Acceptance({ task }: { task: Task }) {
       </Row>
       {running ? <Text size="xs">正在验收…</Text> : null}
       {result ? <ResultView result={result} /> : null}
-      {result?.status === 'PASS' && result.source !== 'local' && !isClosed(task.status) ? (
-        <Text size="xs" tone="success">
-          验收用例已通过，可改为已完成
-        </Text>
-      ) : null}
+      <PassHint result={result} status={task.status} needsRelease={task.needsRelease} />
     </Stack>
   )
 }

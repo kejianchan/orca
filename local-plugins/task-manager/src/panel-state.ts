@@ -30,6 +30,8 @@ export type Draft = {
   planDate: string
   dueDate: string
   description: string
+  /** 升级前保存的草稿没有这一项；缺少时保存不带它，任务保持原值。 */
+  needsRelease?: boolean
   error: string
   /** 有值表示这是子任务表单（只用标题和描述）；subId 为 null 表示添加。 */
   sub?: { taskId: string; subId: string | null }
@@ -78,6 +80,7 @@ export function blankDraft(): Draft {
     planDate: '',
     dueDate: '',
     description: '',
+    needsRelease: false,
     error: ''
   }
 }
@@ -130,6 +133,7 @@ export function openEdit(task: Task): void {
     planDate: task.planDate ?? '',
     dueDate: task.dueDate ?? '',
     description: task.description,
+    needsRelease: task.needsRelease === true,
     error: ''
   })
 }
@@ -176,7 +180,8 @@ function toInput(draft: Draft): TaskInput {
     priority: draft.priority,
     status: draft.status,
     planDate: draft.planDate,
-    dueDate: draft.dueDate
+    dueDate: draft.dueDate,
+    ...(draft.needsRelease === undefined ? {} : { needsRelease: draft.needsRelease })
   }
 }
 
@@ -223,6 +228,17 @@ export async function saveDraft(): Promise<void> {
 export async function changeStatus(id: string, status: TaskStatus): Promise<void> {
   try {
     await plugin.request('tasks.setStatus', { id, status })
+    set(actionErrorAtom, '')
+  } catch (error) {
+    set(actionErrorAtom, errorText(error))
+  }
+  await refresh()
+}
+
+/** 只登记已发版，不执行发版。 */
+export async function releaseTask(id: string): Promise<void> {
+  try {
+    await plugin.request('tasks.release', { id })
     set(actionErrorAtom, '')
   } catch (error) {
     set(actionErrorAtom, errorText(error))

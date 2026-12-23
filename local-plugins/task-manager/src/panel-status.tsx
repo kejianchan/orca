@@ -14,7 +14,7 @@ const TONE_OPTIONS = TASK_STATUSES.map((s) => ({
 }))
 const COMPACT_WIDTH = 96
 
-/** 已完成 / 已取消没有下一步。 */
+/** 已完成 / 已取消没有下一步；待发布只能点「发版」，也没有。 */
 const NEXT_STATUS: Partial<Record<TaskStatus, TaskStatus>> = {
   todo: 'doing',
   doing: 'review',
@@ -25,15 +25,20 @@ export function StatusControl({
   itemKey,
   status,
   onChange,
-  compact
+  compact,
+  needsRelease
 }: {
   compact?: boolean
+  needsRelease?: boolean
   itemKey: string
   status: TaskStatus
   onChange: (status: TaskStatus) => void
 }) {
-  const next = NEXT_STATUS[status]
+  const next = status === 'review' && needsRelease ? 'release' : NEXT_STATUS[status]
   const small = compact === true && RICH
+  const options = (small ? TONE_OPTIONS : STATUS_DOT_OPTIONS).filter(
+    (option) => option.value !== 'release' || needsRelease || status === 'release'
+  )
   return (
     <Row gap="xs" align="center">
       <Box width={small ? COMPACT_WIDTH : STATUS_WIDTH}>
@@ -41,9 +46,9 @@ export function StatusControl({
           label={`修改 ${itemKey} 的状态`}
           labelHidden
           value={status}
-          options={small ? TONE_OPTIONS : STATUS_DOT_OPTIONS}
+          options={options}
           {...(small ? { size: 'xs' as const } : {})}
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both option lists are built from TASK_STATUSES, so the emitted value is always a TaskStatus.
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the options are built from TASK_STATUSES, so the emitted value is always a TaskStatus.
           onChange={(value) => onChange(value as TaskStatus)}
         />
       </Box>
