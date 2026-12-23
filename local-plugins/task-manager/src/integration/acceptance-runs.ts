@@ -108,19 +108,36 @@ async function readReports(evidence: readonly string[]) {
 const modifiedAt = async (path: string): Promise<string> =>
   (await stat(path).catch(() => null))?.mtime.toISOString() ?? ''
 
-export async function readRun(dataDir: string, record: RunRecord): Promise<AcceptanceRun> {
+/** 停止标记与进程存活；不读日志和报告。 */
+export async function probeRun(dataDir: string, record: RunRecord) {
   const dir = join(runsRoot(dataDir), record.runId)
+  // stopping = 发起过停止；stopped = 确认进程已结束。
+  const stopping = await readJson(join(dir, 'stopping.json'))
   const stopped = await readJson(join(dir, 'stopped.json'))
   const readExit = () => readJson(join(dir, 'exit.json'))
   let exit = await readExit()
   let alive = false
-  if (!exit && !stopped) {
+  if (!stopped && (stopping || !exit)) {
     alive = await isRunAlive(record.pid, record.runId)
-    if (!alive) {
+    if (!alive && !exit) {
       // 脚本可能刚好在两次读取之间记下退出码并结束。
       exit = await readExit()
     }
   }
+  const marker = stopped ?? (alive ? null : stopping)
+  // 停止没成功、进程还在：仍算在跑，可以再停。
+  const running = !marker && alive && (!exit || Boolean(stopping))
+  return {
+    stoppedAt: isRecord(marker) ? String(marker.at) : null,
+    exit: running ? null : exit,
+    alive,
+    running
+  }
+}
+
+export async function readRun(dataDir: string, record: RunRecord): Promise<AcceptanceRun> {
+  const dir = join(runsRoot(dataDir), record.runId)
+  const { stoppedAt, exit, alive } = await probeRun(dataDir, record)
   // 退出记录之后再读证据，这时 result.json 已经写完。
   const evidence = await evidenceRuns(dir, record.caseName)
   const result = await findResult(record, evidence)
@@ -128,7 +145,7 @@ export async function readRun(dataDir: string, record: RunRecord): Promise<Accep
   return judgeRun({
     ...record,
     ...(await readReports(evidence)),
-    stoppedAt: isRecord(stopped) ? String(stopped.at) : null,
+    stoppedAt,
     result: result?.json ?? null,
     exit: isRecord(exit) ? { code: typeof exit.code === 'number' ? exit.code : null } : null,
     alive,
@@ -138,19 +155,13 @@ export async function readRun(dataDir: string, record: RunRecord): Promise<Accep
   })
 }
 
-/** 与登记完全一致的面板执行，新的在前。 */
-export async function readMatchingRuns(
-  dataDir: string,
+/** 与登记完全一致的记录，保持新的在前。 */
+export function matchingRecords(
   records: readonly RunRecord[],
   acceptance: AcceptanceRef
-): Promise<AcceptanceRun[]> {
+): RunRecord[] {
   const products = [...acceptance.products].sort().join(' ')
-  return Promise.all(
-    records
-      .filter(
-        (record) =>
-          record.ref === acceptance.ref && [...record.products].sort().join(' ') === products
-      )
-      .map((record) => readRun(dataDir, record))
+  return records.filter(
+    (record) => record.ref === acceptance.ref && [...record.products].sort().join(' ') === products
   )
 }

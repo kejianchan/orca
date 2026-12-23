@@ -1,10 +1,8 @@
 // 按项目设置读用例、启动 / 停止后台验收、读取结果。
-import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, openSync } from 'node:fs'
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import {
   checkAcceptance,
   matchResult,
@@ -21,13 +19,15 @@ import type {
   AcceptanceRun
 } from '../domain/task-model'
 import { AcceptanceError } from './acceptance-error'
+import { discardRun, launch, removeWorkDir } from './acceptance-launch'
 import { git } from './acceptance-paths'
 import { killRunGroup } from './acceptance-process'
 import { findProject } from './acceptance-projects'
 import {
   listRuns,
+  matchingRecords,
+  probeRun,
   readJson,
-  readMatchingRuns,
   readRun,
   runsRoot,
   type RunRecord
@@ -104,51 +104,21 @@ export async function listAcceptanceCases(target: AcceptanceTarget): Promise<{
   }
 }
 
-/** 启动脚本的环境：去掉会改变 node 行为或让脚本以为身处别的会话的变量。 */
-function scriptEnv(registry: string): Record<string, string | undefined> {
-  // 用例仓库位置只来自本次执行的地址表。
-  const env: Record<string, string | undefined> = { ...process.env, QA_REPOS_FILE: registry }
-  for (const key of [
-    'BUN_BE_BUN',
-    'BUN_OPTIONS',
-    'CLAUDECODE',
-    'ELECTRON_RUN_AS_NODE',
-    'NODE_OPTIONS',
-    'NODE_TEST_CONTEXT'
-  ]) {
-    delete env[key]
-  }
-  return env
-}
-
-/** 独立进程组，不随插件后台退出；返回进程号。 */
-async function launch(launcher: string, runDir: string): Promise<number> {
-  const output = openSync(join(runDir, 'output.log'), 'a')
-  try {
-    const child = spawn('node', [launcher, runDir], {
-      detached: true,
-      stdio: ['ignore', output, output],
-      env: scriptEnv(join(runDir, 'repos.json'))
-    })
-    await new Promise<void>((resolve, reject) => {
-      child.once('spawn', resolve)
-      child.once('error', reject)
-    })
-    child.unref()
-    if (!child.pid) {
-      throw new Error('没有拿到进程号')
-    }
-    return child.pid
-  } finally {
-    closeSync(output)
-  }
-}
-
 const starting = new Set<string>()
+const stopping = new Map<string, Promise<void>>()
+
+const targetKey = ({ dataDir, taskId, itemId }: AcceptanceTarget): string =>
+  `${dataDir}\n${taskId}\n${itemId}`
 
 export async function startAcceptance(
   target: AcceptanceTarget,
-  options: { pluginDir: string; platform?: string }
+  options: {
+    pluginDir: string
+    platform?: string
+    /** 仅测试用：制造启动前 / 启动后的失败。 */
+    node?: string
+    writeRecord?: (path: string, text: string) => Promise<void>
+  }
 ): Promise<AcceptanceRun> {
   const { dataDir, taskId, itemId } = target
   const busy = (): AcceptanceError => new AcceptanceError('busy', '正在验收中，请等它跑完或先停止')
@@ -156,15 +126,15 @@ export async function startAcceptance(
     throw new AcceptanceError('unsupported', '暂不支持在 Windows 上从面板运行验收')
   }
   // 占位在任何 await 之前：并发点击只启动一份。
-  const key = `${dataDir}\n${taskId}\n${itemId}`
-  if (starting.has(key)) {
+  const key = targetKey(target)
+  if (starting.has(key) || stopping.has(key)) {
     throw busy()
   }
   starting.add(key)
   try {
     const { acceptance, ref } = registration(target)
     for (const record of await listRuns(dataDir, taskId, itemId)) {
-      if ((await readRun(dataDir, record)).state === 'running') {
+      if ((await probeRun(dataDir, record)).running) {
         throw busy()
       }
     }
@@ -174,7 +144,12 @@ export async function startAcceptance(
     const runId = `acc-${startedAt.replace(/\D/g, '').slice(0, 14)}-${randomBytes(4).toString('hex')}`
     const runDir = join(runsRoot(dataDir), runId)
     const snapshot = { ref: acceptance.ref, products: [...acceptance.products] }
+    // 上面读文件期间可能有人点了停止。
+    if (stopping.has(key)) {
+      throw busy()
+    }
     let record: RunRecord
+    let pid: number | null = null
     try {
       await mkdir(runDir, { recursive: true })
       await writeFile(
@@ -187,7 +162,8 @@ export async function startAcceptance(
         join(runDir, 'request.json'),
         JSON.stringify({ ...snapshot, source, sha, profile, envFile })
       )
-      const pid = await launch(join(options.pluginDir, 'bin', 'acceptance-launcher.mjs'), runDir)
+      const launcher = join(options.pluginDir, 'bin', 'acceptance-launcher.mjs')
+      pid = await launch(options.node ?? 'node', launcher, runDir)
       record = {
         runId,
         taskId,
@@ -198,12 +174,14 @@ export async function startAcceptance(
         pid,
         cases
       }
-      await writeFile(join(runDir, 'run.json'), JSON.stringify(record))
+      const write = options.writeRecord ?? writeFile
+      await write(join(runDir, 'run.json'), JSON.stringify(record))
     } catch (error) {
-      throw new AcceptanceError(
-        'start_failed',
-        `启动验收失败：${error instanceof Error ? error.message : String(error)}`
-      )
+      let reason = error instanceof Error ? error.message : String(error)
+      await discardRun(runDir, pid).catch((cleanup: unknown) => {
+        reason += `；清理也失败了（${runDir}）：${cleanup instanceof Error ? cleanup.message : String(cleanup)}`
+      })
+      throw new AcceptanceError('start_failed', `启动验收失败：${reason}`)
     }
     return await readRun(dataDir, record)
   } finally {
@@ -220,33 +198,38 @@ export async function acceptanceStatus(
     return { run: null }
   }
   const records = await listRuns(target.dataDir, target.taskId, target.itemId)
-  const runs = await readMatchingRuns(target.dataDir, records, acceptance)
-  return { run: runs.find((run) => run.state === 'running') ?? runs[0] ?? null }
+  // 同时只有一份在跑且上一份结束才能开下一份，所以在跑的只可能是最新这份。
+  const [latest] = matchingRecords(records, acceptance)
+  return { run: latest ? await readRun(target.dataDir, latest) : null }
 }
 
-/** 被强制结束时启动进程来不及清理临时克隆。 */
-async function removeWorkDir(runDir: string): Promise<void> {
-  const work = await readFile(join(runDir, 'work-dir'), 'utf8').catch(() => '')
-  if (basename(work).startsWith('orca-acc-') && join(work, '..') === join(tmpdir())) {
-    await rm(work, { recursive: true, force: true })
+async function stopRuns({ dataDir, taskId, itemId }: AcceptanceTarget): Promise<void> {
+  // 登记换过或取消之后，旧的执行仍要能停。
+  for (const record of await listRuns(dataDir, taskId, itemId)) {
+    // running 即已确认进程组属于本次执行。
+    if (!(await probeRun(dataDir, record)).running) {
+      continue
+    }
+    const runDir = join(runsRoot(dataDir), record.runId)
+    const marker = JSON.stringify({ at: new Date().toISOString() })
+    await writeFile(join(runDir, 'stopping.json'), marker)
+    await killRunGroup(record.pid)
+    await writeFile(join(runDir, 'stopped.json'), marker)
+    await removeWorkDir(runDir)
   }
 }
 
 export async function stopAcceptance(
   target: AcceptanceTarget
 ): Promise<{ run: AcceptanceRun | null }> {
-  const { dataDir, taskId, itemId } = target
-  // 登记换过或取消之后，旧的执行仍要能停。
-  for (const record of await listRuns(dataDir, taskId, itemId)) {
-    if ((await readRun(dataDir, record)).state !== 'running') {
-      continue
-    }
-    // state 为 running 即已确认进程组属于本次执行。
-    const runDir = join(runsRoot(dataDir), record.runId)
-    await writeFile(join(runDir, 'stopped.json'), JSON.stringify({ at: new Date().toISOString() }))
-    await killRunGroup(record.pid)
-    await removeWorkDir(runDir)
+  const key = targetKey(target)
+  let pending = stopping.get(key)
+  if (!pending) {
+    // 停完之前不能开始新的一份。
+    pending = stopRuns(target).finally(() => stopping.delete(key))
+    stopping.set(key, pending)
   }
+  await pending
   return acceptanceStatus(target)
 }
 
@@ -260,6 +243,23 @@ async function readResultFiles(root: string, local: boolean): Promise<ResultFile
     })
   )
   return files.filter((file): file is ResultFile => file !== null)
+}
+
+/** 新的在前逐份看，读到第一份有结果的为止；停止与在跑的不算结果。 */
+async function latestPanelResult(
+  dataDir: string,
+  records: readonly RunRecord[]
+): Promise<AcceptanceResult | null> {
+  for (const record of records) {
+    const { stoppedAt, running } = await probeRun(dataDir, record)
+    if (!stoppedAt && !running) {
+      const result = panelResult(await readRun(dataDir, record))
+      if (result) {
+        return result
+      }
+    }
+  }
+  return null
 }
 
 export async function readAcceptanceResult(
@@ -277,8 +277,6 @@ export async function readAcceptanceResult(
     readResultFiles(join(root, '_local', ref.caseName), true)
   ])
   const records = await listRuns(dataDir, taskId, itemId)
-  const panel = (await readMatchingRuns(dataDir, records, acceptance))
-    .map(panelResult)
-    .filter((result): result is AcceptanceResult => result !== null)
-  return matchResult(acceptance, files.flat(), panel)
+  const panel = await latestPanelResult(dataDir, matchingRecords(records, acceptance))
+  return matchResult(acceptance, files.flat(), panel ? [panel] : [])
 }

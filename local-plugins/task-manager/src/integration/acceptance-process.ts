@@ -39,17 +39,23 @@ export async function isRunAlive(pid: number, runId: string): Promise<boolean> {
   )
 }
 
-function signalGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void {
+const hasMembers = async (pid: number): Promise<boolean> =>
+  (await listProcesses()).some((member) => member.pgid === pid)
+
+async function signalGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
   try {
     process.kill(-pid, signal)
-  } catch {
-    // 已经全部退出。
+  } catch (error) {
+    // 组里已经没有进程时的报错可以忽略（macOS 上只剩僵尸会报 EPERM）。
+    if (await hasMembers(pid)) {
+      throw error
+    }
   }
 }
 
 async function groupGone(pid: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
-  while ((await listProcesses()).some((member) => member.pgid === pid)) {
+  while (await hasMembers(pid)) {
     if (Date.now() >= deadline) {
       return false
     }
@@ -64,9 +70,11 @@ export async function killRunGroup(pid: number): Promise<void> {
   if (!Number.isInteger(pid) || pid <= 1) {
     return
   }
-  signalGroup(pid, 'SIGTERM')
+  await signalGroup(pid, 'SIGTERM')
   if (!(await groupGone(pid, TERM_WAIT_MS))) {
-    signalGroup(pid, 'SIGKILL')
-    await groupGone(pid, KILL_WAIT_MS)
+    await signalGroup(pid, 'SIGKILL')
+    if (!(await groupGone(pid, KILL_WAIT_MS))) {
+      throw new Error('验收进程结束不掉，请稍后再停一次')
+    }
   }
 }
