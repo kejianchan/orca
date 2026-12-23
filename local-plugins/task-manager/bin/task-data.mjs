@@ -2,7 +2,7 @@
 // src/storage/task-cli.test.ts 有互通测试）。随 task.mjs 一起复制到固定位置。
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const SCHEMA_VERSION = 2
 export const DATA_FILE = 'tasks.json'
@@ -12,6 +12,11 @@ const PRIORITIES = ['high', 'medium', 'low']
 const LOCK_STALE_MS = 30_000
 const LOCK_WAIT_MS = 10_000
 export const STAGES = ['plan', 'dev', 'test', 'review']
+export const RELATIONS_ENV = 'ORCA_TASK_MANAGER_RELATIONS_FILE'
+const SESSION_ENV = 'CLAUDE_CODE_SESSION_ID'
+export const DISPATCH_ID = /^ctx_[A-Za-z0-9_-]{1,100}$/
+// 同 src/storage/plan-store.ts：id 来自数据文件，可能被外部改过，不能带出 plans 目录。
+const PLAN_ID = /^[A-Za-z0-9_-]{1,100}$/
 
 export class CliError extends Error {
   constructor(message, exitCode = 1) {
@@ -33,6 +38,86 @@ export function resolveDataDir(env = process.env, platform = process.platform, h
     return join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'orca', 'task-manager')
   }
   return join(env.XDG_CONFIG_HOME || join(home, '.config'), 'orca', 'task-manager')
+}
+
+// ---------- 派发记录（只读） ----------
+
+/** 设了数据目录却没指定记录文件时返回 null：避免测试数据认到真实派发。 */
+function relationsPath(env) {
+  if (env[RELATIONS_ENV]) {
+    return env[RELATIONS_ENV]
+  }
+  return env[DATA_DIR_ENV] ? null : join(dirname(resolveDataDir(env)), 'session-relations.json')
+}
+
+/** 当前 Claude 会话自己的最新一条派发编号；认不出或读不了返回 null，不影响回写。 */
+export async function findOwnDispatch(env) {
+  const session = env[SESSION_ENV]
+  const path = session ? relationsPath(env) : null
+  if (!path) {
+    return null
+  }
+  try {
+    let latest = null
+    for (const r of JSON.parse(await readFile(path, 'utf8')).relations) {
+      if (
+        r?.child?.sessionId === session &&
+        typeof r.recordedAt === 'number' &&
+        typeof r.dispatchId === 'string' &&
+        DISPATCH_ID.test(r.dispatchId) &&
+        (!latest || r.recordedAt > latest.recordedAt)
+      ) {
+        latest = r
+      }
+    }
+    return latest?.dispatchId ?? null
+  } catch {
+    return null
+  }
+}
+
+// ---------- 方案存档 ----------
+
+/** <数据目录>/plans/<子任务 id>.md；id 不能当文件名时返回 null。 */
+function planPath(dataDir, subId) {
+  return PLAN_ID.test(subId) ? join(dataDir, 'plans', `${subId}.md`) : null
+}
+
+/** 清理用：删不掉返回 false，不抛错。 */
+const tryRemove = (path) =>
+  rm(path, { force: true }).then(
+    () => true,
+    () => false
+  )
+
+/** 新正文先写到临时文件；数据写成功后再 commit 落位，最后总要 discard 清掉临时文件。 */
+export async function stagePlan(dataDir, subId, content) {
+  const path = planPath(dataDir, subId)
+  if (!path) {
+    throw new CliError('子任务内部编号异常，无法保存方案')
+  }
+  const tmp = `${path}.${process.pid}.tmp`
+  const failed = (error) => new CliError(`保存方案失败：${error.message}`)
+  try {
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(tmp, content, 'utf8')
+  } catch (error) {
+    await tryRemove(tmp)
+    throw failed(error)
+  }
+  return {
+    commit: () =>
+      rename(tmp, path).catch((error) => {
+        throw failed(error)
+      }),
+    discard: () => tryRemove(tmp)
+  }
+}
+
+/** 返回没删掉的存档路径；删掉了或本来就没有返回 null。 */
+export async function removePlan(dataDir, subId) {
+  const path = planPath(dataDir, subId)
+  return !path || (await tryRemove(path)) ? null : path
 }
 
 // ---------- 文件锁（同 src/storage/file-lock.ts） ----------
@@ -172,6 +257,11 @@ const isAcceptance = (v) =>
     isStrings(v.products)
   )
 
+const isPlan = (v) =>
+  v === undefined ||
+  v === null ||
+  Boolean(typeof v === 'object' && allStrings(v, ['path', 'by', 'at']))
+
 const isSubTask = (s) =>
   allStrings(s, ['id', 'key', 'title', 'description', 'createdAt', 'updatedAt']) &&
   STATUSES.includes(s.status) &&
@@ -184,6 +274,7 @@ const isSubTask = (s) =>
     )) &&
   isStrings(s.dispatches) &&
   isAcceptance(s.acceptance) &&
+  isPlan(s.plan) &&
   isList(
     s.activity,
     (r) =>
@@ -283,6 +374,7 @@ export async function readData(filePath) {
   return parseFile(text, filePath)
 }
 
+/** fn 在锁内执行，可以是异步的；返回的 after 在数据写完后、解锁前执行，它抛错则数据退回原样。 */
 export async function transact(dataDir, fn) {
   const filePath = join(dataDir, DATA_FILE)
   // 临时文件名带进程号：0.3.0 旧脚本固定写 tasks.json.tmp，撞名会写坏文件。
@@ -296,16 +388,27 @@ export async function transact(dataDir, fn) {
   const release = await acquireLock(`${filePath}.lock`)
   try {
     const current = await readData(filePath)
-    const outcome = fn(current)
+    const outcome = await fn(current)
     if (outcome.data === null) {
       return outcome.result
     }
+    const write = async (data) => {
+      await writeFile(tmpPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+      await rename(tmpPath, filePath)
+    }
     try {
       await copyFile(filePath, bakPath)
-      await writeFile(tmpPath, `${JSON.stringify(outcome.data, null, 2)}\n`, 'utf8')
-      await rename(tmpPath, filePath)
+      await write(outcome.data)
     } catch (error) {
       throw new CliError(`写入任务数据失败：${error.message}`)
+    }
+    try {
+      await outcome.after?.()
+    } catch (error) {
+      await write(current).catch((restoreError) => {
+        throw new CliError(`${error.message}；任务数据也没能退回：${restoreError.message}`)
+      })
+      throw error
     }
     return outcome.result
   } finally {

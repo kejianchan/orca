@@ -4,6 +4,7 @@ import { defineCheck } from 'orca/testing'
 import type { Task } from './domain/task-model'
 import { formatLocalDate } from './domain/task-rules'
 import { settingsScenarios } from './panel-settings-fixtures'
+import { subtaskTabScenarios } from './panel-subtask-tabs-fixtures'
 import { subtaskScenarios } from './panel-subtasks-fixtures'
 
 const DAY = 86_400_000
@@ -147,6 +148,7 @@ const blank = {
 
 export default defineCheck({
   ...subtaskScenarios,
+  ...subtaskTabScenarios,
   ...settingsScenarios,
   空列表: withTasks([]),
   有数据: {

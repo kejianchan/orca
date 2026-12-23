@@ -1,4 +1,4 @@
-// 子任务详情：标题行（状态、指派与菜单）、描述、进展总览卡，进度 / 验收 / 记录三个标签页。
+// 子任务详情：标题行（状态、指派与菜单）、描述、进展总览卡，进度 / 方案 / 用例 / 记录四个标签页。
 import {
   Box,
   Button,
@@ -14,11 +14,12 @@ import {
   set
 } from 'orca'
 import type { SubTask, Task } from './domain/task-model'
-import { Acceptance } from './panel-acceptance'
+import { reloadDetailCases } from './panel-acceptance-state'
 import { AssignControl, AssignError, ReassignHint, isPicking } from './panel-assign'
 import { loadBots } from './panel-assign-state'
 import { MenuButton, MenuRows, type MenuTarget } from './panel-card-menu'
 import { RecordLog } from './panel-card-records'
+import { reloadPlan } from './panel-plan-state'
 import { loadProgress } from './panel-progress-state'
 import {
   actionErrorAtom,
@@ -30,8 +31,10 @@ import {
   refresh
 } from './panel-state'
 import { StatusControl } from './panel-status'
+import { CasesTab } from './panel-subtask-cases'
 import { DispatchTab } from './panel-subtask-dispatches'
 import { SubtaskOverview } from './panel-subtask-overview'
+import { PlanTab } from './panel-subtask-plan'
 import { TitleRow } from './panel-title-row'
 
 export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
@@ -94,13 +97,23 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
       <Tabs
         label="子任务内容"
         value={read(detailTabAtom)}
-        onChange={(value) => set(detailTabAtom, value)}
+        onChange={(value) => {
+          set(detailTabAtom, value)
+          if (value === 'plan') {
+            void reloadPlan()
+          } else if (value === 'acceptance') {
+            void reloadDetailCases()
+          }
+        }}
       >
         <Tab value="progress" label="进度">
           <DispatchTab task={task} sub={sub} />
         </Tab>
-        <Tab value="acceptance" label="验收">
-          <Acceptance task={task} sub={sub} />
+        <Tab value="plan" label="方案">
+          <PlanTab sub={sub} />
+        </Tab>
+        <Tab value="acceptance" label="用例">
+          <CasesTab task={task} sub={sub} />
         </Tab>
         <Tab value="records" label={`记录 ${sub.activity.length}`}>
           <Stack gap="sm">

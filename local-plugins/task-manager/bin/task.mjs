@@ -1,17 +1,23 @@
 #!/usr/bin/env node
-// 任务回写命令：status / add / progress / show / acceptance / link（node bin/task.mjs --help）。
+// 任务回写命令：status / add / progress / show / acceptance / plan / link（node bin/task.mjs --help）。
 //
 // 无构建步骤、无依赖，用系统 node（>=18）直接运行；与 Orca 插件 worker 读写同一个 tasks.json。
 import { statSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   CliError,
   DATA_DIR_ENV,
   DATA_FILE,
+  DISPATCH_ID,
+  RELATIONS_ENV,
   STAGES,
   STATUSES,
+  findOwnDispatch,
   readData,
+  removePlan,
   resolveDataDir,
+  stagePlan,
   transact
 } from './task-data.mjs'
 
@@ -32,7 +38,7 @@ const MAX_SUBTASKS = 50
 // 标题只能一行（同 task-model.ts 的 singleLine）。
 // oxlint-disable-next-line no-control-regex -- 正是要替换控制字符
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
-const DISPATCH_ID = /^ctx_[A-Za-z0-9_-]{1,100}$/
+const PLAN_MAX_BYTES = 1024 * 1024
 // 与 src/domain/acceptance.ts 一致。
 const ACCEPTANCE_REF = /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:cases\/[a-z0-9][a-z0-9-]*$/
 const PRODUCT = /^[a-z0-9][a-z0-9_-]*=[0-9a-f]{40}$/
@@ -46,6 +52,9 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
   node task.mjs show <T-3> [--json]
   node task.mjs acceptance <T-3 或 T-3.1> --ref <引用> --product <仓库>=<40位SHA> [--product …] [--workdir <目录>] [--by "回写人"]
   node task.mjs acceptance <T-3 或 T-3.1> --remove
+  node task.mjs plan <T-3.1> --file <方案文档> [--by "回写人"]
+  node task.mjs plan <T-3.1> --text "方案说明" [--by "回写人"]
+  node task.mjs plan <T-3.1> --remove
   node task.mjs link <T-3.1> --dispatch <ctx_…> [--remove]
   node task.mjs --help
 
@@ -56,6 +65,11 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
   --ref      验收引用：<QA仓库名>@<40位SHA>:cases/<用例名>
   --product  待验收的提交，可写 1–5 个
   --workdir  登记所在的项目目录，面板据此认项目；缺省为当前目录
+  --file     方案文档（UTF-8 文本，不超过 1 MB）；登记时存一份，文档改了要重新登记
+  --text     方案说明文字（与 --file、--remove 三选一）
+
+派发关联：一条派发可关联多个子任务，link 只改目标子任务。worker 对子任务执行 status / progress 时，
+按环境变量 CLAUDE_CODE_SESSION_ID 自动关联自己的派发；派发记录文件可用 ${RELATIONS_ENV} 指定。
 
 示例：
   node task.mjs status T-3 doing --note "开始处理" --by Chen
@@ -76,7 +90,9 @@ const VALUE_OPTIONS = [
   'ref',
   'product',
   'workdir',
-  'dispatch'
+  'dispatch',
+  'file',
+  'text'
 ]
 const FLAGS = ['remove', 'json']
 
@@ -189,6 +205,17 @@ function replaceItem(task, before, after, by) {
   return next
 }
 
+/** 需要补到子任务上的派发编号；不需要时为 null。 */
+const dispatchToAdd = (item, dispatch) =>
+  dispatch && !item.dispatches.includes(dispatch) ? dispatch : null
+const withDispatch = (item, dispatch) =>
+  dispatch ? { dispatches: [...item.dispatches, dispatch] } : {}
+const printLinked = (dispatch) => {
+  if (dispatch) {
+    print(`已自动关联派发 ${dispatch}`)
+  }
+}
+
 async function runStatus([, rawKey, status], options, env) {
   const key = keyOf('status', rawKey, 'any')
   if (!STATUSES.includes(status)) {
@@ -196,17 +223,24 @@ async function runStatus([, rawKey, status], options, env) {
   }
   const note = noteOf(options)
   const by = actorOf(options, env)
+  const own = key.includes('.') ? await findOwnDispatch(env) : null
   const result = await transact(resolveDataDir(env), (data) => {
     const { task, item } = find(data, key)
-    if (item.status === status) {
-      return { data: null, result: { unchanged: true, item } }
+    const linked = dispatchToAdd(item, own)
+    const unchanged = item.status === status
+    if (unchanged && !linked) {
+      return { data: null, result: { unchanged, item } }
     }
     const now = new Date().toISOString()
-    const entry = { at: now, by, action: 'status', from: item.status, to: status, note }
-    const after = { ...item, status, updatedAt: now, activity: [...item.activity, entry] }
+    const after = { ...item, ...withDispatch(item, linked), updatedAt: now }
+    if (!unchanged) {
+      const entry = { at: now, by, action: 'status', from: item.status, to: status, note }
+      after.status = status
+      after.activity = [...item.activity, entry]
+    }
     return {
       data: withTask(data, replaceItem(task, item, after, by)),
-      result: { unchanged: false, item: after, from: item.status }
+      result: { unchanged, item: after, from: item.status, linked }
     }
   })
   const { item } = result
@@ -219,6 +253,7 @@ async function runStatus([, rawKey, status], options, env) {
       `已更新 ${label}：${STATUS_LABELS[result.from]} → ${STATUS_LABELS[item.status]}（回写人：${by}${note ? `；说明：${note}` : ''}）`
     )
   }
+  printLinked(result.linked)
 }
 
 async function runAdd([, rawKey], options, env) {
@@ -282,23 +317,30 @@ async function runProgress([, rawKey], options, env) {
     throw usage('请用 --note 写一句进展说明')
   }
   const by = actorOf(options, env)
-  const sub = await transact(resolveDataDir(env), (data) => {
+  const own = await findOwnDispatch(env)
+  const { sub, linked } = await transact(resolveDataDir(env), (data) => {
     const { task, item } = find(data, key)
+    const linked = dispatchToAdd(item, own)
     const now = new Date().toISOString()
     const next = stage ?? item.stage
     const entry = { at: now, by, action: 'progress', from: item.stage, to: next ?? '', note }
     const after = {
       ...item,
+      ...withDispatch(item, linked),
       stage: next,
       progress: { note, by, at: now },
       activity: [...item.activity, entry],
       updatedAt: now
     }
-    return { data: withTask(data, replaceItem(task, item, after, by)), result: after }
+    return {
+      data: withTask(data, replaceItem(task, item, after, by)),
+      result: { sub: after, linked }
+    }
   })
   print(
     `已记录 ${sub.key}「${sub.title}」的进展：阶段 ${STAGE_LABELS[sub.stage] ?? '未设置'}；说明：${note}（回写人：${by}）`
   )
+  printLinked(linked)
 }
 
 function describeTask(task) {
@@ -322,6 +364,9 @@ function describeTask(task) {
     }
     if (s.dispatches.length > 0) {
       lines.push(`  关联派发：${s.dispatches.join(' ')}`)
+    }
+    if (s.plan) {
+      lines.push(`  方案：${s.plan.path || '文字说明'}（${s.plan.by}，${s.plan.at}）`)
     }
     lines.push(...acceptance(s.acceptance, '  '))
   }
@@ -386,6 +431,86 @@ async function runAcceptance([, rawKey], options, env) {
   }
 }
 
+/** 读方案文档；任何不合格都按用法有误处理，此时数据还没动。 */
+async function readPlanFile(file) {
+  const path = resolve(file)
+  let info
+  let bytes
+  try {
+    info = await stat(path)
+    // 先看类型与大小再读：管道会卡住，超大文件不必读进来。
+    bytes = info.isFile() && info.size <= PLAN_MAX_BYTES ? await readFile(path) : null
+  } catch (error) {
+    throw usage(`读不到方案文档：${path}（${error.code ?? error.message}）`)
+  }
+  if (!info.isFile()) {
+    throw usage(`--file 须是普通文件：${path}`)
+  }
+  if (!bytes || bytes.length > PLAN_MAX_BYTES) {
+    throw usage('方案文档不能超过 1 MB')
+  }
+  let content
+  try {
+    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw usage('方案文档须是 UTF-8 文本')
+  }
+  if (content.trim() === '') {
+    throw usage('方案文档内容为空')
+  }
+  return { path, content }
+}
+
+async function runPlan([, rawKey], options, env) {
+  const key = keyOf('plan', rawKey, 'sub')
+  const { file, text, remove } = options
+  if ([file !== undefined, text !== undefined, Boolean(remove)].filter(Boolean).length !== 1) {
+    throw usage('请在 --file、--text、--remove 中选一个')
+  }
+  if (text !== undefined && text.trim() === '') {
+    throw usage('--text 不能为空')
+  }
+  const by = actorOf(options, env)
+  const source = file !== undefined ? await readPlanFile(file) : { path: '', content: text }
+  const dataDir = resolveDataDir(env)
+  let staged
+  const dropArchive = async (subId) => {
+    const left = await removePlan(dataDir, subId)
+    if (left) {
+      print(`方案存档没删掉，可手动删除：${left}`)
+    }
+  }
+  let changed
+  try {
+    changed = await transact(dataDir, async (data) => {
+      const { task, item } = find(data, key)
+      if (remove && !item.plan) {
+        // 顺手清掉没人引用的残留存档。
+        await dropArchive(item.id)
+        return { data: null, result: false }
+      }
+      if (!remove) {
+        staged = await stagePlan(dataDir, item.id, source.content)
+      }
+      const now = new Date().toISOString()
+      const plan = remove ? null : { path: source.path, by, at: now }
+      const after = { ...item, plan, updatedAt: now }
+      return {
+        data: withTask(data, replaceItem(task, item, after, by)),
+        result: true,
+        after: remove ? () => dropArchive(item.id) : staged.commit
+      }
+    })
+  } finally {
+    await staged?.discard()
+  }
+  if (!remove) {
+    print(`已登记 ${key} 的方案（回写人：${by}）：${source.path || '文字说明'}`)
+  } else {
+    print(changed ? `已取消 ${key} 的方案登记` : `${key} 没有登记方案，无需取消`)
+  }
+}
+
 async function runLink([, rawKey], options, env) {
   const key = keyOf('link', rawKey, 'sub')
   const { dispatch, remove } = options
@@ -396,19 +521,17 @@ async function runLink([, rawKey], options, env) {
     const target = find(data, key).item
     const now = new Date().toISOString()
     let touched = false
-    // 一条派发只属于一个子任务：关联时从其他子任务移除。
+    // 一条派发可关联多个子任务：只改目标这一个。
     const tasks = data.tasks.map((task) => {
       let hit = false
       const subtasks = task.subtasks?.map((s) => {
-        const has = s.dispatches.includes(dispatch)
-        const wanted = remove ? has && s.id !== target.id : s.id === target.id
-        if (has === wanted) {
+        if (s.id !== target.id || s.dispatches.includes(dispatch) !== Boolean(remove)) {
           return s
         }
         hit = true
-        const dispatches = wanted
-          ? [...s.dispatches, dispatch]
-          : s.dispatches.filter((id) => id !== dispatch)
+        const dispatches = remove
+          ? s.dispatches.filter((id) => id !== dispatch)
+          : [...s.dispatches, dispatch]
         return { ...s, dispatches, updatedAt: now }
       })
       touched ||= hit
@@ -451,6 +574,12 @@ const COMMANDS = {
     options: ['ref', 'product', 'workdir', 'by', 'remove'],
     usage:
       'acceptance <编号> --ref <引用> --product <仓库>=<SHA> [--workdir <目录>] [--by "回写人"] | --remove'
+  },
+  plan: {
+    run: runPlan,
+    args: 2,
+    options: ['file', 'text', 'remove', 'by'],
+    usage: 'plan <子任务编号> --file <方案文档> | --text "方案说明" | --remove [--by "回写人"]'
   },
   link: {
     run: runLink,

@@ -23,6 +23,14 @@ function isAcceptance(value: unknown): boolean {
   )
 }
 
+function isPlan(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (isRecord(value) && allStrings(value, ['path', 'by', 'at']))
+  )
+}
+
 function isSubActivity(r: Fields): boolean {
   return (
     allStrings(r, ['at', 'by', 'to', 'note']) &&
@@ -43,6 +51,7 @@ function isSubTask(s: Fields): boolean {
     Array.isArray(s.dispatches) &&
     s.dispatches.every(isString) &&
     isAcceptance(s.acceptance) &&
+    isPlan(s.plan) &&
     isListOf(s.activity, isSubActivity)
   )
 }

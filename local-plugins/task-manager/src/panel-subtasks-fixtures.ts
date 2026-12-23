@@ -60,7 +60,7 @@ function subtask(seq: number, title: string, over: Partial<SubTask> = {}): SubTa
 }
 
 export const sha = '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d'
-const registered = {
+export const registered = {
   ref: `qa@${sha}:cases/task-subtasks`,
   products: [`orca=${sha}`],
   by: 'Chen',
@@ -119,7 +119,7 @@ const view = (over: {
   ...over
 })
 
-const progress = {
+export const progress = {
   subtasks: {
     'sub-2': [
       view({
@@ -197,7 +197,7 @@ const cases = [
 ]
 
 type CaseStatus = 'pending' | 'passed' | 'failed' | 'not_run'
-const run = (
+export const run = (
   state: 'running' | 'failed' | 'blocked',
   statuses: CaseStatus[],
   reasons: string[] = []
@@ -225,7 +225,7 @@ const run = (
   evidenceDir: '/Users/demo/Library/Application Support/orca/task-manager/acceptance-runs/run-3'
 })
 
-const casesScenario = (current: ReturnType<typeof run> | null) => {
+export const casesScenario = (current: ReturnType<typeof run> | null) => {
   const base = subtaskScenario({ acceptanceView: { taskId: 'id-T-3', subId: 'sub-2' } })
   return {
     ...base,

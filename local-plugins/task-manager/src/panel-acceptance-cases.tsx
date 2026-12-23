@@ -1,5 +1,6 @@
 // 用例页：清单、开始 / 停止、逐条结果与整体结论。
 import { Box, Button, Callout, List, ListItem, Row, Skeleton, Stack, Text, read } from 'orca'
+import { findSubtask } from './domain/subtask-rules'
 import type { SubTask, Task } from './domain/task-model'
 import type { AcceptanceCase, AcceptanceRun } from './protocol'
 import {
@@ -18,7 +19,7 @@ import {
 import { formatDuration, hideHome, shortProducts, shortRefSha, tildePath } from './panel-format'
 import { registrationKey } from './panel-progress-state'
 import { setupProject, viewSettings } from './panel-settings-state'
-import { formatDateTime } from './panel-state'
+import { detailAtom, formatDateTime } from './panel-state'
 
 function caseMark(run: AcceptanceRun | null | undefined, id: string): [string, string] {
   const status = run?.cases[id]?.status ?? 'pending'
@@ -57,13 +58,23 @@ function Lines({ text }: { text: string }) {
   )
 }
 
-function CaseRow({ item, run }: { item: AcceptanceCase; run: AcceptanceRun | null | undefined }) {
-  const open = read(openCasesAtom)[item.id] === true
+export function CaseRow({
+  ownerId,
+  item,
+  run
+}: {
+  /** 清单属于谁：不同清单的用例编号会重复，展开状态分开记。 */
+  ownerId: string
+  item: AcceptanceCase
+  run: AcceptanceRun | null | undefined
+}) {
+  const openKey = `${ownerId}:${item.id}`
+  const open = read(openCasesAtom)[openKey] === true
   const [icon, label] = caseMark(run, item.id)
   const reason = run?.cases[item.id]?.status === 'failed' ? run.cases[item.id].reason : ''
   const { scenario } = item
   return (
-    <ListItem onPress={() => toggleCase(item.id)}>
+    <ListItem onPress={() => toggleCase(openKey)}>
       <Row gap="xs" align="center" justify="between">
         <Box grow minWidth={0}>
           <Text size="xs" truncate={!open}>
@@ -109,7 +120,13 @@ function CaseRow({ item, run }: { item: AcceptanceCase; run: AcceptanceRun | nul
 }
 
 /** 项目没设置或对不上时给出去处。 */
-function SettingsLink({ code, target }: { code: string | undefined; target: AcceptanceTarget }) {
+export function SettingsLink({
+  code,
+  target
+}: {
+  code: string | undefined
+  target: AcceptanceTarget
+}) {
   if (code !== 'project_unset' && code !== 'project_mismatch') {
     return null
   }
@@ -170,10 +187,13 @@ export function AcceptanceCases({ task, sub }: { task: Task; sub?: SubTask }) {
   const item = sub ?? task
   const target: AcceptanceTarget = { taskId: task.id, subId: sub?.id ?? null }
   const ref = item.acceptance
+  // 子任务借看父任务的用例时，返回的是那个子任务。
+  const detail = read(detailAtom)
+  const from = detail?.taskId === task.id ? findSubtask(task, detail.subId) : undefined
   const back = (
     <Row>
       <Button size="xs" variant="ghost" onPress={closeCases}>
-        {`‹ 返回 ${item.key}`}
+        {`‹ 返回 ${(from ?? item).key}`}
       </Button>
     </Row>
   )
@@ -278,7 +298,7 @@ export function AcceptanceCases({ task, sub }: { task: Task; sub?: SubTask }) {
       ) : cases ? (
         <List label="验收用例">
           {cases.map((testCase) => (
-            <CaseRow key={testCase.id} item={testCase} run={run} />
+            <CaseRow key={testCase.id} ownerId={item.id} item={testCase} run={run} />
           ))}
         </List>
       ) : (

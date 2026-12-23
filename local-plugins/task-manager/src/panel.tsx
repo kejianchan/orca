@@ -38,6 +38,7 @@ import { AcceptanceSettings } from './panel-acceptance-settings'
 import { openSettings, settingsAtom, startSettings } from './panel-settings-state'
 import { TaskCard } from './panel-card'
 import { FormView } from './panel-form'
+import { startPlan } from './panel-plan-state'
 import { startPolling } from './panel-progress-state'
 import { loadBots } from './panel-assign-state'
 import {
@@ -79,6 +80,7 @@ const SORT_OPTIONS = [
 export function setup(ctx: PanelContext): void {
   startPolling(ctx)
   startAcceptance(ctx)
+  startPlan(ctx)
   startSettings()
   expireDeleteArm()
   void loadBots()

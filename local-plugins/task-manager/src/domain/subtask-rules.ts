@@ -222,7 +222,7 @@ export function assignSubtask(
   return { ok: true, task: replaceSubtask(task, sub, after, by) }
 }
 
-/** 一条派发只属于一个子任务：先从所有子任务移除，再加到目标上（subId 为 null 只移除）。 */
+/** 把派发加到目标子任务，不动其他子任务；subId 为 null 则从所有子任务移除。 */
 export function linkDispatch(
   tasks: readonly Task[],
   target: { taskId: string; dispatchId: string; subId: string | null },
@@ -239,8 +239,9 @@ export function linkDispatch(
   const next = tasks.map((task) => {
     let changed = false
     const subtasks = task.subtasks?.map((sub) => {
-      const wanted = task.id === taskId && sub.id === subId
-      if (sub.dispatches.includes(dispatchId) === wanted) {
+      const has = sub.dispatches.includes(dispatchId)
+      const wanted = subId !== null && (has || (task.id === taskId && sub.id === subId))
+      if (has === wanted) {
         return sub
       }
       changed = true

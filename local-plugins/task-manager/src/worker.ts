@@ -15,6 +15,7 @@ import {
   resolveDataDir,
   type TaskFileStore
 } from './storage/task-file-store'
+import { removePlans } from './storage/plan-store'
 import { registerAcceptanceHandlers } from './worker-acceptance'
 import { registerProgressHandlers } from './worker-progress'
 import {
@@ -231,13 +232,16 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('tasks.delete', async ({ id }) => {
-    const count = await store().transact((data) => {
-      if (!data.tasks.some((t) => t.id === id)) {
+    const { count, subIds } = await store().transact((data) => {
+      const current = data.tasks.find((t) => t.id === id)
+      if (!current) {
         throw notFound()
       }
       const tasks = data.tasks.filter((t) => t.id !== id)
-      return { data: { ...data, tasks }, result: tasks.length }
+      const subIds = (current.subtasks ?? []).map((sub) => sub.id)
+      return { data: { ...data, tasks }, result: { count: tasks.length, subIds } }
     })
+    await removePlans(store().dataDir, subIds, (message) => orca.log(message))
     changed(count)
     return { ok: true as const }
   })
