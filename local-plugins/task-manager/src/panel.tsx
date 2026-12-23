@@ -1,6 +1,5 @@
 // 任务管理面板：只通过 plugin.request('tasks.*') 访问数据；筛选、排序、逾期统计调用 domain 纯函数。
 import {
-  Badge,
   Box,
   Button,
   Callout,
@@ -9,7 +8,6 @@ import {
   IconButton,
   Input,
   Markdown,
-  Progress,
   Row,
   Select,
   Skeleton,
@@ -24,15 +22,12 @@ import {
   STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_STATUSES,
-  isClosed,
   taskAssignees,
   type Task
 } from './domain/task-model'
 import { findSubtask } from './domain/subtask-rules'
 import {
   countDue,
-  dueState,
-  overdueDays,
   assigneeFilterOf,
   type AssigneeFilter,
   type PriorityFilter,
@@ -40,8 +35,12 @@ import {
   type StatusFilter
 } from './domain/task-rules'
 import { Acceptance } from './panel-acceptance'
+import { AcceptanceCases } from './panel-acceptance-cases'
+import { casesViewAtom, startAcceptance } from './panel-acceptance-state'
+import { AcceptanceSettings } from './panel-acceptance-settings'
+import { openSettings, settingsAtom, startSettings } from './panel-settings-state'
 import { AssignControl, AssignDetails, AssignError, ReassignHint, isPicking } from './panel-assign'
-import { subtaskCounts } from './panel-format'
+import { DueBadge, SubtaskLine } from './panel-card-lines'
 import { FormView } from './panel-form'
 import { ProgressNotice } from './panel-progress-notice'
 import { startPolling, toggleCard } from './panel-progress-state'
@@ -92,6 +91,8 @@ const SORT_OPTIONS = [
 /** 每次面板运行一次：订阅 worker 推送并拉取列表。 */
 export function setup(ctx: PanelContext): void {
   startPolling(ctx)
+  startAcceptance(ctx)
+  startSettings()
   expireDeleteArm()
   void loadBots()
 }
@@ -113,39 +114,6 @@ function assigneeNames(tasks: Task[], selected: AssigneeFilter): string[] {
     names.add(selected.slice('bot:'.length))
   }
   return [...names].sort()
-}
-
-function DueBadge({ task, day }: { task: Task; day: string }) {
-  const state = dueState(task, day)
-  if (state === 'overdue') {
-    return <Badge tone="danger">{`逾期 ${overdueDays(task, day)} 天`}</Badge>
-  }
-  if (state === 'today') {
-    return <Badge tone="warning">今天到期</Badge>
-  }
-  return null
-}
-
-/** 有子任务时卡片上的完成情况；全部取消时不显示。 */
-function SubtaskLine({ task }: { task: Task }) {
-  const { done, total, review } = subtaskCounts(task)
-  if (total === 0) {
-    return null
-  }
-  const text =
-    done === total && !isClosed(task.status)
-      ? '子任务已全部完成，可确认任务'
-      : `子任务 ${done}/${total}${review > 0 ? ` · ${review} 个待验收` : ''}`
-  return (
-    <Row gap="xs" align="center">
-      <Box width={72} shrink={false}>
-        <Progress label={`${task.key} 子任务进度`} labelHidden value={(done / total) * 100} />
-      </Box>
-      <Text size="xs" muted truncate>
-        {text}
-      </Text>
-    </Row>
-  )
 }
 
 function TaskCard({ task, day }: { task: Task; day: string }) {
@@ -320,9 +288,19 @@ function ListView() {
     <Stack gap="xs">
       <Row justify="between" align="center">
         <Heading level={3}>任务管理</Heading>
-        <Button size="xs" icon="add" onPress={openCreate}>
-          新建
-        </Button>
+        <Row gap="xs" align="center">
+          <IconButton
+            icon="settings"
+            label="验收设置"
+            tooltip="验收设置"
+            variant="ghost"
+            size="xs"
+            onPress={openSettings}
+          />
+          <Button size="xs" icon="add" onPress={openCreate}>
+            新建
+          </Button>
+        </Row>
       </Row>
       <Row gap="xs" wrap>
         <Select
@@ -401,6 +379,18 @@ export default function Panel() {
   const detail = read(detailAtom)
   if (draft) {
     return <FormView draft={draft} />
+  }
+  const settings = read(settingsAtom)
+  if (settings) {
+    return <AcceptanceSettings form={settings.form} />
+  }
+  const view = read(casesViewAtom)
+  if (view) {
+    const owner = read(tasksAtom).find((t) => t.id === view.taskId)
+    const item = owner && view.subId ? findSubtask(owner, view.subId) : undefined
+    if (owner && (!view.subId || item)) {
+      return <AcceptanceCases task={owner} sub={item} />
+    }
   }
   // 任务或子任务已被删掉时退回列表。
   const task = detail ? read(tasksAtom).find((t) => t.id === detail.taskId) : undefined

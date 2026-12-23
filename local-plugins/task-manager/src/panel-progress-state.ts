@@ -1,5 +1,5 @@
 // 派发进度与验收：状态、动作，以及面板可见时的定时刷新。
-import { atom, plugin, read, set, update, type PanelContext, type ReadonlyAtom } from 'orca'
+import { atom, plugin, read, update, type PanelContext, type ReadonlyAtom } from 'orca'
 import type { AcceptanceRef, TaskProgress } from './protocol'
 import {
   detailAtom,
@@ -20,12 +20,6 @@ const PROGRESS_TIMEOUT_MS = 120_000
 /** data 是最近一次读到的结果；failed 表示最近一次读取没成功。 */
 export type ProgressEntry = { data: TaskProgress | null; failed: boolean }
 export const progressAtom = atom<Record<string, ProgressEntry>>('progress', {})
-
-export type AcceptanceRun =
-  | { status: 'opening' }
-  | { status: 'code'; code: string; registered: string; at: number }
-  | { status: 'error'; message: string; registered: string }
-export const acceptanceRunAtom = atom<Record<string, AcceptanceRun>>('acceptanceRun', {})
 
 export const linkErrorAtom = atom<Record<string, string>>('linkError', {})
 
@@ -165,26 +159,6 @@ export async function linkDispatch(
   await loadProgress(taskId)
 }
 
-/** 登记内容的指纹（产品顺序无关）：引用或任一产品提交变了，旧的结果、确认码和报错都作废。 */
+/** 登记内容的指纹（产品顺序无关）：引用或任一产品提交变了，旧的结果和执行状态都作废。 */
 export const registrationKey = (item: Pick<AcceptanceRef, 'ref' | 'products'>): string =>
   JSON.stringify([item.ref, [...item.products].sort()])
-
-/** subId 为 null = 任务本身。成功只表示终端已打开。 */
-export async function runAcceptance(
-  target: { taskId: string; subId: string | null },
-  registered: string
-): Promise<void> {
-  const id = target.subId ?? target.taskId
-  const put = (run: AcceptanceRun): void =>
-    set(acceptanceRunAtom, { ...read(acceptanceRunAtom), [id]: run })
-  if (read(acceptanceRunAtom)[id]?.status === 'opening') {
-    return
-  }
-  put({ status: 'opening' })
-  try {
-    const answer = await plugin.request('acceptance.run', target)
-    put({ status: 'code', code: answer.confirmPrefix, registered, at: Date.now() })
-  } catch (error) {
-    put({ status: 'error', message: errorText(error), registered })
-  }
-}

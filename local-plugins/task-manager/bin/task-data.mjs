@@ -164,7 +164,13 @@ const isStrings = (v) => Array.isArray(v) && v.every(isString)
 
 const isAcceptance = (v) =>
   v === null ||
-  Boolean(v && typeof v === 'object' && allStrings(v, ['ref', 'by', 'at']) && isStrings(v.products))
+  Boolean(
+    v &&
+    typeof v === 'object' &&
+    allStrings(v, ['ref', 'by', 'at']) &&
+    (v.workdir === undefined || isString(v.workdir)) &&
+    isStrings(v.products)
+  )
 
 const isSubTask = (s) =>
   allStrings(s, ['id', 'key', 'title', 'description', 'createdAt', 'updatedAt']) &&

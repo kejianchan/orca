@@ -1,6 +1,9 @@
-// 验收登记与终端命令：登记内容进终端，必须挡住注入与路径穿越。
+// 验收登记与结果判定：登记内容进进程参数与路径，必须挡住注入与路径穿越。
 import { assert, test } from 'orca/testing'
-import { buildRunnerCommand, checkAcceptance, matchResult } from './acceptance'
+import { checkAcceptance, matchResult } from './acceptance'
+import { parseCases } from './acceptance-cases'
+import { parseTap } from './acceptance-report'
+import { judgeRun, type RunFacts } from './acceptance-run'
 
 const SHA = 'a'.repeat(40)
 const good = {
@@ -26,16 +29,6 @@ test('登记格式：夹带命令字符或路径穿越的一律不认', () => {
   assert.equal(checkAcceptance({ ...good, products: [] }), null)
 })
 
-test('终端命令：配置里的引号不能跳出单引号', () => {
-  const command = buildRunnerCommand(
-    { source: "/r/it's; touch x", sha: SHA, worktree: 'w', qaRepos: {} },
-    good,
-    { profile: '$(id)', envFile: '~/.qa/a b.env' }
-  )
-  assert.ok(command.includes(`'/r/it'\\''s; touch x'`), command)
-  assert.ok(command.includes(`--profile '$(id)' --env-file '~/.qa/a b.env'`), command)
-})
-
 test('结果匹配：提交不一致的不认，权威结果优先于更新的本地自测', () => {
   const file = (finished: string, local: boolean, sha = SHA) => ({
     local,
@@ -54,4 +47,83 @@ test('结果匹配：提交不一致的不认，权威结果优先于更新的�
   ]
   assert.equal(matchResult(good, files)?.status, 'PASS')
   assert.equal(matchResult(good, files.slice(1))?.status, 'LOCAL_ADVISORY')
+})
+
+test('进度解析：反转义测试名，跳过、缩进和没写完的行不算结果', () => {
+  const tap = [
+    'TAP version 13',
+    'ok 1 - a \\# b \\\\ c',
+    '    not ok 1 - nested',
+    'not ok 2 - boom',
+    '  ---',
+    '  error: |-',
+    '    line1',
+    '    line2',
+    '  ...',
+    'ok 3 - later # SKIP',
+    'ok 4 - half'
+  ].join('\n')
+  assert.deepEqual(parseTap(tap), [
+    { name: 'a # b \\ c', passed: true, reason: '' },
+    { name: 'boom', passed: false, reason: 'line1\nline2' }
+  ])
+})
+
+test('判定：停止不显示通过；Runner 退出后以 result.json 覆盖进度标记；没跑到的记未执行', () => {
+  const cases = parseCases(
+    {
+      suites: [
+        {
+          framework: 'command',
+          tests: ['T1', 'T2'].map((id) => ({ id, match: `test#${id} x` }))
+        }
+      ]
+    },
+    ''
+  )!
+  const facts: RunFacts = {
+    runId: 'r',
+    ref: good.ref,
+    products: good.products,
+    startedAt: '',
+    cases,
+    stoppedAt: null,
+    result: null,
+    exit: null,
+    alive: true,
+    taps: ['not ok 1 - T1 x\n'],
+    junits: [],
+    output: '',
+    endedAt: '',
+    evidenceDir: ''
+  }
+  const result = { outcome: 'FAIL', suites: [{ tests: [{ id: 'T1', status: 'passed' }] }] }
+  const statuses = (over: Partial<RunFacts>) => {
+    const run = judgeRun({ ...facts, ...over })
+    return [run.state, run.cases.T1.status, run.cases.T2.status]
+  }
+  assert.deepEqual(statuses({}), ['running', 'failed', 'pending'])
+  assert.deepEqual(statuses({ alive: false }), ['blocked', 'failed', 'not_run'])
+  // Runner 还没退出：写好的 result.json 不算数。
+  assert.deepEqual(statuses({ result }), ['running', 'failed', 'pending'])
+  assert.deepEqual(statuses({ result, exit: { code: 1 } }), ['failed', 'passed', 'not_run'])
+  assert.deepEqual(statuses({ result: { outcome: 'PASS' }, stoppedAt: 't' }), [
+    'stopped',
+    'failed',
+    'not_run'
+  ])
+
+  const passed = { ...result, outcome: 'PASS' }
+  for (const code of [0, 3]) {
+    assert.equal(statuses({ result: passed, exit: { code } })[0], 'passed')
+  }
+  // PASS 但退出码不对：不算通过，单条标记照常。
+  const bad = judgeRun({ ...facts, result: passed, exit: { code: 1 }, output: 'tail line' })
+  assert.deepEqual(
+    [bad.state, bad.cases.T1.status, bad.reasons],
+    ['blocked', 'passed', ['证据自检没过或脚本异常退出', 'tail line']]
+  )
+  // PASS 但没有退出码。
+  assert.equal(statuses({ result: passed, alive: false })[0], 'blocked')
+  assert.equal(statuses({ result: passed, exit: { code: null } })[0], 'blocked')
 })

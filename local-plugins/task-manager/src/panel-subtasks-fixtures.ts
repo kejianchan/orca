@@ -3,8 +3,8 @@ import type { SubTask, Task } from './domain/task-model'
 
 const DAY = 86_400_000
 const now = Date.now()
-const iso = (offset: number): string => new Date(now + offset * DAY).toISOString()
-const bots = [
+export const iso = (offset: number): string => new Date(now + offset * DAY).toISOString()
+export const bots = [
   { name: 'Chen', agent: 'claude', specialty: '前端', paused: false },
   { name: 'Starting Bot', agent: 'claude', specialty: '', paused: false }
 ]
@@ -59,7 +59,7 @@ function subtask(seq: number, title: string, over: Partial<SubTask> = {}): SubTa
   }
 }
 
-const sha = '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d'
+export const sha = '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d'
 const registered = {
   ref: `qa@${sha}:cases/task-subtasks`,
   products: [`orca=${sha}`],
@@ -67,7 +67,7 @@ const registered = {
   at: iso(-0.1)
 }
 
-const withSubtasks: Task[] = [
+export const withSubtasks: Task[] = [
   task({
     key: 'T-3',
     title: 'Orca任务追踪功能开发',
@@ -149,6 +149,7 @@ const progress = {
       failed: 0,
       expected: 16,
       reasons: [],
+      source: 'panel' as const,
       runId: 'run-1',
       finishedAt: iso(-0.01),
       evidenceDir: ''
@@ -161,6 +162,7 @@ const progress = {
       failed: 0,
       expected: 16,
       reasons: ['依赖服务没有启动'],
+      source: 'terminal' as const,
       runId: 'run-2',
       finishedAt: iso(-0.01),
       evidenceDir: ''
@@ -169,7 +171,7 @@ const progress = {
   fetchedAt: iso(0)
 }
 
-const subtaskScenario = (plugin: Record<string, unknown>) => ({
+export const subtaskScenario = (plugin: Record<string, unknown>) => ({
   requests: {
     'tasks.list': () => ({ tasks: withSubtasks }),
     'tasks.bots': () => ({ bots }),
@@ -178,7 +180,87 @@ const subtaskScenario = (plugin: Record<string, unknown>) => ({
   persisted: { plugin }
 })
 
+const cases = [
+  {
+    id: 'T01',
+    title: '旧数据由新版读取后子任务与进度保持原样，不丢任何字段',
+    scenario: {
+      id: 'S01',
+      category: '数据',
+      precondition: '有一份旧版任务数据',
+      action: '用新版打开面板',
+      expected: '任务原样显示'
+    }
+  },
+  { id: 'T02', title: '编号依次递增且删除后不回收', scenario: null },
+  { id: 'T03', title: '两个子任务分别派给不同的 Bot', scenario: null }
+]
+
+type CaseStatus = 'pending' | 'passed' | 'failed' | 'not_run'
+const run = (
+  state: 'running' | 'failed' | 'blocked',
+  statuses: CaseStatus[],
+  reasons: string[] = []
+) => ({
+  runId: 'run-3',
+  ref: registered.ref,
+  products: registered.products,
+  state,
+  cases: Object.fromEntries(
+    cases.map((item, index) => [
+      item.id,
+      {
+        status: statuses[index],
+        reason:
+          statuses[index] === 'failed' ? '期望 T-3.3，实际 T-3.2\n位置 /Users/demo/a.test.ts' : ''
+      }
+    ])
+  ),
+  passed: statuses.filter((status) => status === 'passed').length,
+  failed: statuses.filter((status) => status === 'failed').length,
+  total: cases.length,
+  reasons,
+  startedAt: iso(-0.0001),
+  finishedAt: state === 'running' ? null : iso(0),
+  evidenceDir: '/Users/demo/Library/Application Support/orca/task-manager/acceptance-runs/run-3'
+})
+
+const casesScenario = (current: ReturnType<typeof run> | null) => {
+  const base = subtaskScenario({ acceptanceView: { taskId: 'id-T-3', subId: 'sub-2' } })
+  return {
+    ...base,
+    requests: {
+      ...base.requests,
+      'acceptance.cases': () => ({
+        ref: registered.ref,
+        products: registered.products,
+        projectId: 'proj-1',
+        projectRoot: '/Users/demo/Documents/workspace/demo',
+        cases
+      }),
+      'acceptance.status': () => ({ run: current })
+    }
+  }
+}
+
 export const subtaskScenarios = {
+  用例页未开始: casesScenario(null),
+  用例页执行中: casesScenario(run('running', ['passed', 'pending', 'pending'])),
+  用例页有失败: casesScenario(run('failed', ['passed', 'failed', 'not_run'], ['1 条用例失败'])),
+  用例页没跑成: casesScenario(
+    run('blocked', ['not_run', 'not_run', 'not_run'], ['依赖服务没有启动'])
+  ),
+  用例清单读取失败: {
+    ...subtaskScenario({ acceptanceView: { taskId: 'id-T-3', subId: 'sub-2' } }),
+    requests: {
+      'tasks.list': () => ({ tasks: withSubtasks }),
+      'tasks.bots': () => ({ bots }),
+      'acceptance.cases': () => {
+        throw new Error('读不到验收用例：仓库未登记')
+      },
+      'acceptance.status': () => ({ run: null })
+    }
+  },
   子任务卡片: subtaskScenario({}),
   子任务展开: subtaskScenario({ expanded: { 'id-T-3': true } }),
   子任务详情: subtaskScenario({ detail: { taskId: 'id-T-3', subId: 'sub-2' } }),

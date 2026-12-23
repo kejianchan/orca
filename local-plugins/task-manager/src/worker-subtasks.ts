@@ -21,6 +21,7 @@ import {
   mutateTask,
   newId,
   reason,
+  syncCli,
   type WorkerContext
 } from './worker-shared'
 
@@ -29,15 +30,6 @@ function unwrap(result: RuleResult): Task {
     throw fail(result.code, result.message)
   }
   return result.task
-}
-
-/** 回写脚本跟着子任务改动同步；失败不影响保存。 */
-async function syncCli(context: WorkerContext): Promise<void> {
-  try {
-    await installCli({ pluginDir: context.deps().pluginDir, dataDir: context.store().dataDir })
-  } catch (error) {
-    context.orca.log(`同步回写命令失败：${reason(error)}`)
-  }
 }
 
 export function registerSubtaskHandlers(context: WorkerContext): void {

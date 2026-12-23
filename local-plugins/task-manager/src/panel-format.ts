@@ -52,6 +52,34 @@ export function hideHome(value: string): string {
   return value.replace(/(?:\/Users|\/home|\b[A-Za-z]:\\Users)[/\\][^/\\\s'"]+/g, '~')
 }
 
+/** 每项 `仓库=40位SHA` -> `仓库@7位`。 */
+export function shortProducts(products: string[]): string {
+  return products
+    .map((product) => {
+      const [repo, sha = ''] = product.split('=')
+      return `${repo}@${sha.slice(0, 7)}`
+    })
+    .join(' · ')
+}
+
+/** `仓库@SHA:cases/名` 里的 7 位提交号。 */
+export function shortRefSha(ref: string): string {
+  return (ref.split('@')[1] ?? '').slice(0, 7)
+}
+
+export function formatDuration(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  return seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`
+}
+
+/**
+ * 只把开头的用户目录换成 `~`（文字里提到的路径也算开头）；
+ * 用于还要交回后台的值，网址和 /Volumes/…/Users 之类的路径不能被改坏。
+ */
+export function tildePath(value: string): string {
+  return value.replace(/(^|[\s「（：，])(?:\/Users|\/home)\/(?!Shared\b)[^/\s'"]+/g, '$1~')
+}
+
 /** 长路径只留开头和文件名。 */
 export function shortPath(path: string): string {
   const parts = hideHome(path).split('/')

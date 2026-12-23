@@ -11,7 +11,7 @@
 - 删除需二次确认：展开卡片后，第一次点「删除」原地变成「确认删除」，3 秒内再点才会删。编辑、删除按钮在展开详情里。
 - 任务可指派给 Orca 里的 Bot：以插件身份（经宿主方法 `bots.handoff`，需要在安装时批准「给 Bot 发消息」权限，Orca 1.4.319 及以上）给它新开一个会话发 handoff，消息里带任务内容和状态回写命令；插件不接收回复，Bot 用回写命令汇报进展；Bot 干活时用命令回写状态，面板自动刷新（见下文）。
 - 一条任务可拆成最多 50 个子任务（`T-3.1`…，删除后不回收），各自有状态、阶段（方案 / 开发 / 测试 / 审查）和进展，可分别指派给不同的 Bot。
-- 按指派会话自动显示派出的 worker 的状态；代码提交后可从面板打开终端跑验收用例（见下文）。
+- 按指派会话自动显示派出的 worker 的状态；代码提交后可在面板后台跑验收用例，逐条看结果（见下文）。
 - 与 Orca 的任务页互不影响；派发记录只读，不改编排和工作区。
 
 ## 数据文件位置与备份
@@ -60,30 +60,27 @@ node bin/task.mjs status T-3.1 review --note "已交付"
 node bin/task.mjs progress T-3.1 [--stage plan|dev|test|review] --note "一句话进展"
 node bin/task.mjs show T-3 [--json]
 node bin/task.mjs link T-3.1 --dispatch ctx_… [--remove]
-node bin/task.mjs acceptance T-3.1 --ref chen-qa@<40位SHA>:cases/<用例名> --product orca=<40位SHA>
+node bin/task.mjs acceptance T-3.1 --ref chen-qa@<40位SHA>:cases/<用例名> --product orca=<40位SHA> [--workdir <目录>]   # 缺省记当前目录
 node bin/task.mjs acceptance T-3.1 --remove
 ```
 
-脚本分两个文件（`task.mjs` 与 `task-data.mjs`），在指派前、面板新增或修改子任务时一起同步到 `<数据目录>/bin/`。
+脚本分两个文件（`task.mjs` 与 `task-data.mjs`），在指派前、面板新增或修改子任务、保存验收设置时一起同步到 `<数据目录>/bin/`。
 
 - 派发进度读 Orca 用户数据目录的 `session-relations.json`（只读）和 `orca orchestration worker-show` / `task-list`；没有会话编号的老指派需手动关联。已结束派发的标题与报告路径缓存在 `<数据目录>/dispatch-cache.json`，可随时删除。
 
 ## 面板验收
 
-代码提交到任务分支（不推送）→ Bot 用 `acceptance` 登记 → 在面板点「验收」→ 在打开的终端里输入确认码 → 面板显示结果。结果不改任务状态；Windows 暂不支持。
+代码提交到任务分支（不推送）→ Bot 用 `acceptance` 登记 → 在面板点「验收」看用例清单 → 点「开始验收」→ 插件后台执行 Runner 并逐条更新结果。主人在面板上跑出的结果即正式验收；Bot 不代跑。结果不改任务状态；Windows 暂不支持。
 
-需要先在 `~/.qa/runner.json` 放好配置（插件只读）：
+执行不随插件后台回收或面板关闭而中断；脚本输出与 Runner 证据保存在 `<数据目录>/acceptance-runs/<runId>/`（不自动清理，可手动删除已结束的目录）。执行中的逐条标记来自 Runner 证据里的 `progress.tap`，没有该文件时跑完一起标。
 
-```json
-{
-  "source": "/绝对路径/Runner 所在 git 仓库（或 http(s) 地址）",
-  "sha": "Runner 版本的 40 位提交号",
-  "worktree": "打开终端的 Orca 工作区选择器",
-  "qaRepos": { "chen-qa": { "profile": "orca", "envFile": "~/.qa/chen.env" } }
-}
-```
+### 验收设置
 
-测试用环境变量：`ORCA_TASK_MANAGER_RELATIONS_FILE`、`ORCA_TASK_MANAGER_QA_DIR`、`ORCA_TASK_MANAGER_EVIDENCE_DIR`。
+在任务面板的「验收设置」里按项目填写，存 `<数据目录>/acceptance-projects.json`（带 `.bak`，损坏时不覆盖）：项目根目录、用例仓库名与位置、环境配置名、环境变量文件（只记路径，不读内容）、验收脚本仓库与版本。修改对下一次「开始验收」生效。
+
+按登记时的目录认项目（取包含它的最深根目录）；没有目录的旧登记，只在用例仓库名唯一时认。旧的 `~/.qa/runner.json`、`repos.json` 只用来预填建议值，保存后才生效。
+
+测试用环境变量：`ORCA_TASK_MANAGER_RELATIONS_FILE`、`ORCA_TASK_MANAGER_QA_DIR`（只影响建议值）、`ORCA_TASK_MANAGER_EVIDENCE_DIR`。
 
 ## 安装、更新、卸载
 

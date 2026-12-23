@@ -4,7 +4,7 @@ declare module 'node:fs/promises' {
   export function writeFile(
     path: string,
     data: string,
-    options: 'utf8' | { encoding?: 'utf8'; flag?: string }
+    options?: 'utf8' | { encoding?: 'utf8'; flag?: string }
   ): Promise<void>
   export function copyFile(from: string, to: string): Promise<void>
   export function rename(from: string, to: string): Promise<void>
@@ -15,13 +15,24 @@ declare module 'node:fs/promises' {
     options?: { recursive?: boolean; force?: boolean }
   ): Promise<void>
   export function readdir(path: string): Promise<string[]>
-  export function stat(path: string): Promise<{ mtimeMs: number; isFile(): boolean }>
+  export function readdir(
+    path: string,
+    options: { withFileTypes: true }
+  ): Promise<{ name: string; isDirectory(): boolean }[]>
+  export function stat(
+    path: string
+  ): Promise<{ mtimeMs: number; mtime: Date; isFile(): boolean; isDirectory(): boolean }>
+  export function realpath(path: string): Promise<string>
+  export function symlink(target: string, path: string): Promise<void>
+  export function open(path: string, flags: string): Promise<{ close(): Promise<void> }>
 }
 declare module 'node:fs' {
   export type FSWatcher = {
     close(): void
     on(event: 'error', listener: (error: Error) => void): FSWatcher
   }
+  export function openSync(path: string, flags: string): number
+  export function closeSync(fd: number): void
   export function watch(
     path: string,
     listener: (event: string, filename: string | null) => void
@@ -34,7 +45,23 @@ declare module 'node:os' {
 declare module 'node:path' {
   export function join(...parts: string[]): string
   export function dirname(path: string): string
+  export function basename(path: string): string
+  export function resolve(...parts: string[]): string
+  export function relative(from: string, to: string): string
+  export function isAbsolute(path: string): boolean
+  export const sep: string
   export const delimiter: string
+}
+declare module 'node:crypto' {
+  export function randomBytes(size: number): { toString(encoding: 'hex'): string }
+}
+declare module 'node:timers/promises' {
+  export function setTimeout(ms: number): Promise<void>
+}
+declare module 'node:util' {
+  export function promisify(
+    fn: unknown
+  ): (file: string, args: string[]) => Promise<{ stdout: string; stderr: string }>
 }
 declare module 'node:url' {
   export function fileURLToPath(url: string): string
@@ -46,6 +73,22 @@ declare module 'node:child_process' {
     stdout?: string
     stderr?: string
   }
+  export type ChildProcess = {
+    pid?: number
+    once(event: 'spawn', listener: () => void): ChildProcess
+    once(event: 'error', listener: (error: Error) => void): ChildProcess
+    unref(): void
+    kill(signal?: string): boolean
+  }
+  export function spawn(
+    file: string,
+    args: string[],
+    options: {
+      detached?: boolean
+      stdio?: 'ignore' | ('ignore' | number)[]
+      env?: Record<string, string | undefined>
+    }
+  ): ChildProcess
   export function execFile(
     file: string,
     args: string[],

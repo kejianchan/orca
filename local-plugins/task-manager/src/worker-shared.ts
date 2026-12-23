@@ -1,13 +1,14 @@
 // worker 各组处理器共用的小工具与依赖。
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Task } from './domain/task-model'
+import { installCli } from './integration/cli-installer'
 import type { RunOrca } from './integration/orca-cli'
 import { HandoffError, sendHandoff } from './integration/orca-host-handoff'
 import type { TaskFileStore } from './storage/task-file-store'
 
 /** worker 对外部世界的依赖；测试注入替身，绝不真的执行 orca。 */
 export type WorkerDeps = {
-  /** 读 Bot 列表、派发状态、打开验收终端；发消息走宿主方法 bots.handoff。 */
+  /** 读 Bot 列表、派发状态；发消息走宿主方法 bots.handoff。 */
   runOrca: RunOrca
   /** 插件安装目录（含 bin/task.mjs）。 */
   pluginDir: string
@@ -79,5 +80,14 @@ export async function handoff(
       error instanceof HandoffError ? error : new HandoffError('send_failed', reason(error))
     orca.log(`指派 ${key} 给 ${message.bot} 失败（${failure.code}）：${failure.detail}`)
     throw fail(failure.code, failure.message)
+  }
+}
+
+/** 回写脚本跟着子任务与验收设置的改动同步；失败只写日志，不影响保存。 */
+export async function syncCli(context: WorkerContext): Promise<void> {
+  try {
+    await installCli({ pluginDir: context.deps().pluginDir, dataDir: context.store().dataDir })
+  } catch (error) {
+    context.orca.log(`同步回写命令失败：${reason(error)}`)
   }
 }

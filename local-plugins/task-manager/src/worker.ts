@@ -15,6 +15,7 @@ import {
   resolveDataDir,
   type TaskFileStore
 } from './storage/task-file-store'
+import { registerAcceptanceHandlers } from './worker-acceptance'
 import { registerProgressHandlers } from './worker-progress'
 import {
   fail,
@@ -86,6 +87,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const context: WorkerContext = { orca, store, changed, deps: resolveDeps }
   registerSubtaskHandlers(context)
   registerProgressHandlers(context)
+  registerAcceptanceHandlers(context)
   const inflightAssign = new Set<string>()
   // 回写脚本只在指派前、子任务改动时复制到数据目录下的固定位置；激活时不写数据目录，
   // 否则 orca plugin test / check 也会写到真实数据目录。

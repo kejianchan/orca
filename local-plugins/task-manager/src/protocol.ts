@@ -1,9 +1,27 @@
 // 面板 <-> worker 请求契约：src/panel.tsx 与 src/worker.ts 都读它。
-import type { SubStage, Task, TaskInput, TaskProgress, TaskStatus } from './domain/task-model'
+import type {
+  AcceptanceCase,
+  AcceptanceProject,
+  AcceptanceProjectDraft,
+  AcceptanceRun,
+  SubStage,
+  Task,
+  TaskInput,
+  TaskProgress,
+  TaskStatus
+} from './domain/task-model'
 
 export type {
+  AcceptanceCase,
+  AcceptanceCaseStatus,
+  AcceptanceProject,
+  AcceptanceProjectDraft,
   AcceptanceRef,
   AcceptanceResult,
+  AcceptanceRun,
+  AcceptanceRunState,
+  AcceptanceScenario,
+  AcceptanceSource,
   DispatchState,
   DispatchView,
   SubActivity,
@@ -76,11 +94,47 @@ declare module 'orca' {
       output: Task
     }
     'tasks.progress': { input: { taskId: string }; output: TaskProgress }
-    /** 成功只表示终端已打开；confirmPrefix 是主人要输入的 12 位。subId 为 null = 任务本身。 */
-    'acceptance.run': {
+    /** 以下四个 subId 为 null = 任务本身。按清单顺序列出登记版本里的用例。 */
+    'acceptance.cases': {
       input: { taskId: string; subId: string | null }
-      output: { confirmPrefix: string }
+      output: {
+        ref: string
+        products: string[]
+        projectId: string
+        projectRoot: string
+        cases: AcceptanceCase[]
+      }
     }
+    'acceptance.start': { input: { taskId: string; subId: string | null }; output: AcceptanceRun }
+    /** 只返回与当前登记一致的最近一次面板验收。 */
+    'acceptance.status': {
+      input: { taskId: string; subId: string | null }
+      output: { run: AcceptanceRun | null }
+    }
+    /** 没有在跑的不报错。 */
+    'acceptance.stop': {
+      input: { taskId: string; subId: string | null }
+      output: { run: AcceptanceRun | null }
+    }
+    /** suggestions = 旧配置里有、还没保存过的项目；设置文件损坏时带 error。 */
+    'acceptance.projects': {
+      output: {
+        projects: AcceptanceProject[]
+        suggestions: AcceptanceProjectDraft[]
+        error?: string
+      }
+    }
+    /** 按目录或按任务的登记识别建议值，不保存。 */
+    'acceptance.detect': {
+      input: { root: string } | { taskId: string; subId: string | null }
+      output: AcceptanceProjectDraft
+    }
+    /** 有 id 为修改。 */
+    'acceptance.saveProject': {
+      input: { id?: string; project: AcceptanceProjectDraft }
+      output: AcceptanceProject
+    }
+    'acceptance.removeProject': { input: { id: string }; output: { ok: true } }
   }
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declare module 声明合并只对 interface 生效
   interface PluginPanelEvents {

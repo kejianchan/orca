@@ -230,7 +230,7 @@ export async function changeStatus(id: string, status: TaskStatus): Promise<void
 }
 
 /** 第一次按「删除」进入确认态；3 秒内再按一次才真正删除。 */
-async function pressArmed(id: string, remove: () => Promise<unknown>): Promise<void> {
+export async function pressArmed(id: string, remove: () => Promise<unknown>): Promise<void> {
   const arm = read(deleteArmAtom)
   const now = Date.now()
   if (arm && arm.id === id && now - arm.at <= DELETE_CONFIRM_MS) {

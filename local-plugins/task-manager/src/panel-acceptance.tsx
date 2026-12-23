@@ -1,14 +1,10 @@
-// 验收区：登记的提交、「验收」按钮、确认码与最近一次结果；任务与子任务共用。
-import { Box, Button, Code, Row, Stack, Text, read } from 'orca'
+// 验收区：登记的提交、进入用例页的「验收」按钮与最近一次结果；任务与子任务共用。
+import { Box, Button, Row, Stack, Text, read } from 'orca'
 import { isClosed, type SubTask, type Task } from './domain/task-model'
-import type { AcceptanceResult } from './protocol'
-import { hideHome } from './panel-format'
-import {
-  acceptanceRunAtom,
-  progressAtom,
-  registrationKey,
-  runAcceptance
-} from './panel-progress-state'
+import type { AcceptanceResult, AcceptanceRun } from './protocol'
+import { hideHome, shortProducts } from './panel-format'
+import { openCases, runsAtom } from './panel-acceptance-state'
+import { progressAtom, registrationKey } from './panel-progress-state'
 import { formatDateTime } from './panel-state'
 
 const RESULT_LABELS: Record<AcceptanceResult['status'], string> = {
@@ -18,20 +14,43 @@ const RESULT_LABELS: Record<AcceptanceResult['status'], string> = {
   LOCAL_ADVISORY: '本地自测，不算验收'
 }
 
-/** `仓库=40位SHA` -> `仓库@7位`。 */
-const shortProduct = (product: string): string => {
-  const [repo, sha = ''] = product.split('=')
-  return `${repo}@${sha.slice(0, 7)}`
+type Shown = Pick<
+  AcceptanceResult,
+  'status' | 'passed' | 'expected' | 'reasons' | 'finishedAt' | 'source'
+>
+
+/** 比读到的结果更新的面板执行没通过时，以它为准，免得过时的「通过」还挂着。 */
+function newestResult(
+  result: AcceptanceResult | undefined,
+  run: AcceptanceRun | null | undefined
+): Shown | undefined {
+  if (!run?.finishedAt || (run.state !== 'failed' && run.state !== 'blocked')) {
+    return result
+  }
+  if (result && Date.parse(result.finishedAt) >= Date.parse(run.finishedAt)) {
+    return result
+  }
+  return {
+    status: run.state === 'failed' ? 'FAIL' : 'BLOCKED',
+    passed: run.passed,
+    expected: run.total,
+    reasons: run.reasons,
+    finishedAt: run.finishedAt,
+    source: 'panel'
+  }
 }
 
-function ResultView({ result }: { result: AcceptanceResult }) {
-  const counts = result.status === 'BLOCKED' ? '' : ` ${result.passed}/${result.expected}`
+function ResultView({ result }: { result: Shown }) {
+  const local = result.source === 'local' || result.status === 'LOCAL_ADVISORY'
+  const status = local ? 'LOCAL_ADVISORY' : result.status
+  const counts =
+    status === 'PASS' || status === 'FAIL' ? ` ${result.passed}/${result.expected}` : ''
   return (
     <Stack gap="xs">
       <Text size="xs">
-        {`${RESULT_LABELS[result.status]}${counts} · ${formatDateTime(result.finishedAt)}`}
+        {`${RESULT_LABELS[status]}${counts} · ${formatDateTime(result.finishedAt)}`}
       </Text>
-      {result.status === 'PASS'
+      {status === 'PASS'
         ? null
         : result.reasons.map((reason) => (
             <Text key={reason} size="xs" muted>
@@ -53,16 +72,14 @@ export function Acceptance({ task, sub }: { task: Task; sub?: SubTask }) {
     )
   }
   const registered = registrationKey(ref)
-  // 进度可能还是重新登记前读到的：只认与当前登记一致的结果。
+  // 进度和执行状态都可能还是重新登记前读到的：只认与当前登记一致的。
   const latest = read(progressAtom)[task.id]?.data?.acceptance[item.id]
-  const result = latest && registrationKey(latest) === registered ? latest : undefined
-  const stored = read(acceptanceRunAtom)[item.id]
-  // 重新登记后（常见是引用不变、只换产品提交），旧的确认码和报错不再有意义。
-  const run =
-    stored && stored.status !== 'opening' && stored.registered !== registered ? undefined : stored
-  // 出了比这次点击更新的结果，确认码就用完了。
-  const waiting =
-    run?.status === 'code' && !(result && Date.parse(result.finishedAt) > run.at) ? run : undefined
+  const stored = read(runsAtom)[item.id]
+  const run = stored?.registered === registered ? stored.run : undefined
+  const running = run?.state === 'running'
+  const result = running
+    ? undefined
+    : newestResult(latest && registrationKey(latest) === registered ? latest : undefined, run)
   return (
     <Stack gap="xs">
       <Row justify="between" align="center" gap="xs">
@@ -71,34 +88,21 @@ export function Acceptance({ task, sub }: { task: Task; sub?: SubTask }) {
             验收
           </Text>
           <Text size="xs" muted>
-            {ref.products.map(shortProduct).join(' · ')}
+            {shortProducts(ref.products)}
           </Text>
         </Box>
         <Button
           size="xs"
           variant="outline"
           icon="play"
-          disabled={run?.status === 'opening'}
-          onPress={() =>
-            void runAcceptance({ taskId: task.id, subId: sub?.id ?? null }, registered)
-          }
+          onPress={() => openCases({ taskId: task.id, subId: sub?.id ?? null })}
         >
-          {run?.status === 'opening' ? '打开中…' : '验收'}
+          验收
         </Button>
       </Row>
-      {waiting ? (
-        <Stack gap="xs">
-          <Text size="xs">已打开终端，请输入确认码</Text>
-          <Code block>{waiting.code}</Code>
-        </Stack>
-      ) : null}
-      {run?.status === 'error' ? (
-        <Text size="xs" tone="danger">
-          {hideHome(run.message)}
-        </Text>
-      ) : null}
+      {running ? <Text size="xs">正在验收…</Text> : null}
       {result ? <ResultView result={result} /> : null}
-      {result?.status === 'PASS' && !isClosed(item.status) ? (
+      {result?.status === 'PASS' && result.source !== 'local' && !isClosed(item.status) ? (
         <Text size="xs" tone="success">
           验收用例已通过，可改为已完成
         </Text>

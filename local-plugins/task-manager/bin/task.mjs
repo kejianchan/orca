@@ -2,7 +2,8 @@
 // 任务回写命令：status / add / progress / show / acceptance / link（node bin/task.mjs --help）。
 //
 // 无构建步骤、无依赖，用系统 node（>=18）直接运行；与 Orca 插件 worker 读写同一个 tasks.json。
-import { join } from 'node:path'
+import { statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import {
   CliError,
   DATA_DIR_ENV,
@@ -43,7 +44,7 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
   node task.mjs add <T-3> --title "标题" [--desc "描述"] [--by "回写人"]
   node task.mjs progress <T-3.1> [--stage plan|dev|test|review] --note "说明" [--by "回写人"]
   node task.mjs show <T-3> [--json]
-  node task.mjs acceptance <T-3 或 T-3.1> --ref <引用> --product <仓库>=<40位SHA> [--product …] [--by "回写人"]
+  node task.mjs acceptance <T-3 或 T-3.1> --ref <引用> --product <仓库>=<40位SHA> [--product …] [--workdir <目录>] [--by "回写人"]
   node task.mjs acceptance <T-3 或 T-3.1> --remove
   node task.mjs link <T-3.1> --dispatch <ctx_…> [--remove]
   node task.mjs --help
@@ -54,6 +55,7 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
   --by       回写人（可选，最多 ${ACTOR_MAX} 字）；缺省取环境变量 ORCA_TASK_BY，都没有则记为「${DEFAULT_ACTOR}」
   --ref      验收引用：<QA仓库名>@<40位SHA>:cases/<用例名>
   --product  待验收的提交，可写 1–5 个
+  --workdir  登记所在的项目目录，面板据此认项目；缺省为当前目录
 
 示例：
   node task.mjs status T-3 doing --note "开始处理" --by Chen
@@ -65,7 +67,17 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
 
 // ---------- 命令 ----------
 
-const VALUE_OPTIONS = ['note', 'by', 'title', 'desc', 'stage', 'ref', 'product', 'dispatch']
+const VALUE_OPTIONS = [
+  'note',
+  'by',
+  'title',
+  'desc',
+  'stage',
+  'ref',
+  'product',
+  'workdir',
+  'dispatch'
+]
 const FLAGS = ['remove', 'json']
 
 function parseArgs(argv) {
@@ -323,12 +335,27 @@ async function runShow([, rawKey], options, env) {
   print(options.json ? JSON.stringify(task, null, 2) : describeTask(task))
 }
 
+/** 面板靠它认项目：存绝对路径，目录必须存在。 */
+function workdirOf(options) {
+  const dir = resolve(options.workdir ?? process.cwd())
+  let isDir = false
+  try {
+    isDir = statSync(dir).isDirectory()
+  } catch {
+    // 不存在。
+  }
+  if (!isDir || options.workdir === '' || dir.search(CONTROL_CHARS) !== -1) {
+    throw usage(`--workdir 指定的目录不存在或不可用：${options.workdir ?? dir}`)
+  }
+  return dir
+}
+
 async function runAcceptance([, rawKey], options, env) {
   const key = keyOf('acceptance', rawKey, 'any')
   const { ref, product: products = [], remove } = options
   if (remove) {
-    if (ref !== undefined || products.length > 0) {
-      throw usage('--remove 不能和 --ref / --product 一起用')
+    if (ref !== undefined || products.length > 0 || options.workdir !== undefined) {
+      throw usage('--remove 不能和 --ref / --product / --workdir 一起用')
     }
   } else {
     if (!ref || !ACCEPTANCE_REF.test(ref)) {
@@ -341,13 +368,14 @@ async function runAcceptance([, rawKey], options, env) {
     }
   }
   const by = actorOf(options, env)
+  const workdir = remove ? '' : workdirOf(options)
   const changed = await transact(resolveDataDir(env), (data) => {
     const { task, item } = find(data, key)
     if (remove && !item.acceptance) {
       return { data: null, result: false }
     }
     const now = new Date().toISOString()
-    const acceptance = remove ? null : { ref, products, by, at: now }
+    const acceptance = remove ? null : { ref, products, workdir, by, at: now }
     const after = { ...item, acceptance, updatedAt: now }
     return { data: withTask(data, replaceItem(task, item, after, by)), result: true }
   })
@@ -420,8 +448,9 @@ const COMMANDS = {
   acceptance: {
     run: runAcceptance,
     args: 2,
-    options: ['ref', 'product', 'by', 'remove'],
-    usage: 'acceptance <编号> --ref <引用> --product <仓库>=<SHA> [--by "回写人"] | --remove'
+    options: ['ref', 'product', 'workdir', 'by', 'remove'],
+    usage:
+      'acceptance <编号> --ref <引用> --product <仓库>=<SHA> [--workdir <目录>] [--by "回写人"] | --remove'
   },
   link: {
     run: runLink,

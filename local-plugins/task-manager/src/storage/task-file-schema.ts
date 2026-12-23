@@ -17,6 +17,7 @@ function isAcceptance(value: unknown): boolean {
     value === null ||
     (isRecord(value) &&
       allStrings(value, ['ref', 'by', 'at']) &&
+      (value.workdir === undefined || isString(value.workdir)) &&
       Array.isArray(value.products) &&
       value.products.every(isString))
   )

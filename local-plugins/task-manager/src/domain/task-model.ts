@@ -31,9 +31,30 @@ export type AcceptanceRef = {
   ref: string
   /** 1–5 个 `<仓库名>=<40位SHA>` */
   products: string[]
+  /** 登记时所在目录的绝对路径，用来认项目；0.5.0 及之前的登记没有。 */
+  workdir?: string
   by: string
   at: string
 }
+
+/** 一个项目的验收设置（面板「验收设置」维护）。 */
+export type AcceptanceProject = {
+  id: string
+  /** 项目根目录，绝对路径，不重复。 */
+  root: string
+  /** 用例仓库名，与登记引用 @ 前的部分一致。 */
+  qaName: string
+  qaPath: string
+  profile: string
+  envFile: string
+  /** 验收脚本仓库：本地路径或 http(s) 地址。 */
+  runnerSource: string
+  runnerSha: string
+  updatedAt: string
+}
+
+/** 识别不出的字段为空串。 */
+export type AcceptanceProjectDraft = Omit<AcceptanceProject, 'id' | 'updatedAt'>
 
 export type SubTask = {
   id: string
@@ -55,10 +76,14 @@ export type SubTask = {
   updatedAt: string
 }
 
+export type AcceptanceSource = 'panel' | 'terminal' | 'local'
+
 export type AcceptanceResult = {
   /** 这份结果对应的登记（取自结果文件），面板用来核对是否仍是当前登记。 */
   ref: string
   products: string[]
+  /** 主人面板验收 / 主人终端验收 / 自测。 */
+  source: AcceptanceSource
   status: 'PASS' | 'FAIL' | 'BLOCKED' | 'LOCAL_ADVISORY'
   passed: number
   failed: number
@@ -67,6 +92,40 @@ export type AcceptanceResult = {
   reasons: string[]
   runId: string
   finishedAt: string
+  evidenceDir: string
+}
+
+export type AcceptanceScenario = {
+  id: string
+  category: string
+  precondition: string
+  action: string
+  expected: string
+}
+
+export type AcceptanceCase = {
+  id: string
+  title: string
+  scenario: AcceptanceScenario | null
+}
+
+export type AcceptanceCaseStatus = 'pending' | 'passed' | 'failed' | 'not_run'
+
+/** blocked = 没跑成。 */
+export type AcceptanceRunState = 'running' | 'passed' | 'failed' | 'blocked' | 'stopped'
+
+export type AcceptanceRun = {
+  runId: string
+  ref: string
+  products: string[]
+  state: AcceptanceRunState
+  cases: Record<string, { status: AcceptanceCaseStatus; reason: string }>
+  passed: number
+  failed: number
+  total: number
+  reasons: string[]
+  startedAt: string
+  finishedAt: string | null
   evidenceDir: string
 }
 

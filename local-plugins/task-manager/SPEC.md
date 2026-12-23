@@ -236,7 +236,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 请求
 
-`subtasks.create` / `update` / `delete` / `assign` / `link`、`tasks.progress`、`acceptance.run`，入参出参见 `src/protocol.ts`。
+`subtasks.create` / `update` / `delete` / `assign` / `link`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
 
 ### 规则
 
@@ -244,11 +244,17 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 指派成功才记录负责人、历史（含会话编号）与操作记录；父任务负责人不变；同一子任务指派中返回 `busy`，关闭的返回 `closed`。
 - 派发归类（自上而下）：手动关联 → 发起会话是子任务指派会话 → 上一条派发（`followUpDispatchId`）已归到子任务 → 发起会话是父任务指派会话（未归类）→ 不显示。
 - 派发状态：有验收记录或手动完成 `accepted`；完成且等主人且有续派 `handed_on`；`review` / `reply`；`done`；`failed`；`running`；其余 `unknown`。归类与状态里的续派取派发文件，缺时用 `worker-show` 的 `followUpOf` / `handedOnTo`；手动归类（含继承）且还不知道续派的已结束派发最多每分钟复查一次。
-- 验收：引用 `<QA仓库>@<SHA>:cases/<用例>`、产品 `<仓库>=<SHA>`；名称以小写字母或数字开头，用例名不含 `_`。终端命令把 Runner 克隆到临时目录、切到配置的 `sha` 后执行 `accept.mjs run`，取值全部单引号转义。结果只认引用与提交完全一致的，权威优先于 `_local`。
+- 验收登记：引用 `<QA仓库>@<SHA>:cases/<用例>`、产品 `<仓库>=<SHA>`；名称以小写字母或数字开头，用例名不含 `_`。读数据、读用例、执行前都校验。命令另记 `workdir`（缺省当前目录）；旧登记没有该字段。
+- 验收设置（0.5.1）：`<数据目录>/acceptance-projects.json`，只经面板请求修改，加锁、原子写、`.bak`、损坏拒绝写入。保存时校验目录、git 仓库、可读的环境变量文件、用例仓库 `HEAD` 的 `envs/<profile>.json`、本地 Runner 仓库含指定提交。
+- 认项目：有 `workdir` 取包含它的最深根目录（先解析软链接），仓库名不一致 `project_mismatch`；没有则仓库名唯一时认；否则 `project_unset`。执行不读 `~/.qa`，建议值才读。
+- 用例清单：从项目设置的用例仓库的登记提交读 `manifest.json` 与 `acceptance.md`；用例编号重复按清单格式不对处理。
+- 执行：独立进程组运行 `bin/acceptance-launcher.mjs <执行目录>`，把项目设置指定版本的 Runner 克隆到临时目录（用例仓库位置经本次执行的 `repos.json` 与 `QA_REPOS_FILE` 传入）执行 `accept.mjs run --evidence-root <执行目录>/evidence`；取值作为独立参数传递（`node --` 避免 Node 截走 `--env-file`）。状态只由执行目录文件与进程存活得出；停止前确认进程组里有命令行带本次 `runId` 的进程。
+- 状态：停止 > Runner 未退出且进程在 `running` > 已退出且有一致的 `result.json`（按 `outcome`；PASS 但退出码不是 0 / 3 按 `blocked`）> `blocked`。启动脚本在 Runner 退出时立即写 `exit.json`，之后才清理临时克隆。
+- 结果：面板与终端的权威结果取结束时间最新的（`source`），都没有才显示 `_local` 自测。
 
 ### 文件
 
-`src/domain/subtask-rules.ts`、`dispatch-view.ts`、`acceptance.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`；`src/storage/task-file-schema.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）与 `bin/task-data.mjs`（数据层）。
+`src/domain/subtask-rules.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）与 `bin/task-data.mjs`（数据层）。
 
 ### 界面
 
@@ -259,6 +265,11 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
   🟢 T-3.1 标题                      ›     负责人：单独指派的 Bot / 跟随 X / 未指派
   未归类派发（n）   标题        [归到子任务 ▾]
   验收  orca@1a2b3c4             [验收]     没登记时只写「Bot 还没登记验收用例」
+验收用例页（点「验收」进入，替换整个面板）：‹ 返回 → 代码与用例版本 → [开始验收 / 停止 / 重新验收]、进度与用时
+  → 整体结果 → 逐条用例（失败的带原因首行，点开看场景与完整原因）
+  顶部显示所属项目根目录；项目没设置时给「去设置」（按任务预填，保存后回到用例页），对不上时给「查看设置」
+验收设置页（列表顶部的齿轮进入）：项目列表、旧配置「核对并保存」（只预填）→ 编辑页：七项设置、识别（只填空着的）、
+  保存（出错写在对应项下面）、删除（二次确认）；未保存的内容重开面板仍在
 子任务详情（替换整个面板）：‹ 返回 T-3 / 刷新 → 标题、描述 → 状态与指派 →
   [进度] 阶段条（仅进行中）、最近进展、派发、验收、更新于 HH:mm　[记录] 子任务操作记录
   → 编辑 / 删除（二次确认）
@@ -268,5 +279,6 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 面板可见时每 15 秒刷新任务列表，派发进度只读展开的卡片或打开的详情；隐藏时不发请求，重新可见后立即补一次；同一任务的进度读取不重叠。
 - 进度读取失败保留上次结果并提示「暂时取不到最新进度（上次 HH:mm）」；后台返回 `error` 时提示「部分进度暂时取不到」。
 - 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
+- 点「验收」只列清单；点「开始验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），卡片与详情随列表节奏读；重新登记后旧状态不显示。
 - 面板不提供修改阶段、取消手动归类的入口。
-- 界面文件：`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-acceptance.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`。
+- 界面文件：`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-settings-state.ts`。

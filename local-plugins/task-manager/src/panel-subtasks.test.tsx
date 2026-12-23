@@ -187,6 +187,7 @@ test('重新登记后进度读取失败时，旧提交的通过结果不出现',
       failed: 0,
       expected: 2,
       reasons: [],
+      source: 'panel' as const,
       runId: 'r1',
       finishedAt: at,
       evidenceDir: ''
