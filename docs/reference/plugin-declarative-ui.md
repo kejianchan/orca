@@ -211,7 +211,8 @@ test('adds a task', async () => {
   any of `type`, `role`, `text`, `label` (a control's `label`, a list item's or card's `title`) and
   `testId` (the element's `key`); `text` and `label` match exactly or by RegExp.
 - Act with `press`, `type(el, text, { replace?, submit? })` (Input, Textarea), `submit`, `toggle`
-  (Switch, Checkbox, Collapsible), `select(el, value)` (Select, RadioGroup, Tabs) and `slide(el, n)`
+  (Switch, Checkbox, Collapsible), `select(el, value)` (Select, RadioGroup, Tabs), `choose(el, key)`
+  (Menu; its items are in `props.items`, so `find` does not match them) and `slide(el, n)`
   (Slider), on an element or a query. Tables take `sort(el, column)`, `selectRows(el, keys)`,
   `activateRow(el, key)` and `loadMore(el)`; Trees take `expand`/`collapse(el, key)`,
   `selectItem(el, key)` and `activateItem(el, key)`. Each act resolves once the panel has settled: its
@@ -431,6 +432,42 @@ such as a hex colour, `'50px'` or `'120%'`, is dropped with a warning like any o
 </Box>
 ```
 
+### Added in `ui.catalog` 5
+
+Check `ui.catalog >= 5` once and use either the new props or the old ones: an older Orca drops a
+whole `options` list that has a `tone` in it. To probe one feature, use `ui.has('Menu')`,
+`ui.has('Badge', 'appearance')` or `ui.has('Select', 'size')`.
+
+| Component | Props                                                                                                                                                                                                         | Children |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `Menu`    | `label` (required, the button's name and tooltip), `items` (required: `{ key, label, icon?, tone?, disabled? }[]`, at most 50, keys unique), `icon` (default `more`), `size`, `disabled`, `onAction({ key })` | none     |
+| `Badge`   | adds `appearance: 'soft'`, a tinted pill, where `tone` may also be `info`                                                                                                                                     | text     |
+| `Select`  | adds `size: 'xs'` (28px high, 12px text) and `tone` (`neutral` `info` `success` `warning` `danger`) on an option, drawn as a dot before its label                                                             | none     |
+
+Picking a `Menu` item closes the menu. Only `tone: 'danger'` colours an item. A `Menu` cannot sit
+inside a `ListItem` with `onPress`, and picking an item grants no user gesture. `info` exists only on
+a soft `Badge` and an option dot, not in the shared tones.
+
+```tsx
+<Badge appearance="soft" tone="info">In progress</Badge>
+<Select
+  label="Status"
+  labelHidden
+  size="xs"
+  value={read(status)}
+  options={[{ value: 'done', label: 'Done', tone: 'success' }]}
+  onChange={(value) => set(status, value)}
+/>
+<Menu
+  label="More actions"
+  items={[{ key: 'delete', label: 'Delete', icon: 'delete', tone: 'danger' }]}
+  onAction={({ key }) => run(key)}
+/>
+```
+
+A panel that also runs on an older Orca must not import `Menu` by name; see forward compatibility
+below.
+
 `maxHeight` (`sm` `md` `lg` `none`) gives long content its own scroll area: a `Table` and a `CodeView`
 default to `md`, a `Tree` to `none`.
 
@@ -543,7 +580,7 @@ last good render.
 A render is refused, and the last good one kept, beyond 5000 nodes, depth 64, about 512 KiB of data,
 16 KiB per text, 1 KiB per label prop, 32 props per node or 500 `Select` options. A component whose data
 is over its own cap is drawn as a placeholder instead (with a warning): 50 `RadioGroup` options, 32
-`Table` columns, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200 `KeyValue` items, and 64 KiB
+`Table` columns, 50 `Menu` items, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200 `KeyValue` items, and 64 KiB
 of `Markdown` or `CodeView` text. Row, column and item keys must be unique.
 
 ## User gestures
@@ -555,7 +592,7 @@ the same place in the tree, the same label and target, and the same position on 
 moves it (including a sibling growing above it) restarts the wait, so a panel cannot slide a control under
 the pointer just before a click. Scrolling the panel does not count as a move.
 
-Presses on the 1.4.247 controls (tabs, checkboxes, table rows, tree items) never grant a gesture: put
+Presses on the 1.4.247 controls (tabs, checkboxes, table rows, tree items) and `Menu` items never grant a gesture: put
 the call behind a `Button` or `IconButton`. A link in `Markdown` opens only once its block has been
 stationary for 500 ms, and grants nothing to the panel.
 

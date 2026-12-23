@@ -47,7 +47,7 @@ re-checks changed commands and shortcuts), `ORCA plugin dev unload <dir>`.
 - `--act '<json>'` drives a components panel before the capture, in the test kit's verbs:
   `[{"type":{"label":"New task"},"text":"Ship","submit":true},{"press":{"text":"Add"}},
   {"select":{"label":"View"},"value":"done"},{"toggle":{"label":"Hide done"}}]` (at most 20;
-  queries take `text`, `label`, `testId`, `type`, `role`). Also `{"slide":Q,"value":7}`, for a
+  queries take `text`, `label`, `testId`, `type`, `role`). Also `{"slide":Q,"value":7}`, `{"choose":Q,"key":"edit"}` (a Menu item), for a
   Table `{"sort":Q,"column":"name"}`, `{"selectRows":Q,"keys":["a"]}`,
   `{"activateRow":Q,"key":"a"}`, `{"loadMore":Q}`, and for a Tree `{"expand":Q,"key":"src"}`,
   `collapse`, `selectItem`, `activateItem` (same `key`). Each act goes through Orca's own control,

@@ -32,7 +32,7 @@ export const PLUGIN_DECLARATIVE_MESSAGES = {
 } as const
 
 /** Grows with the component catalog, so plugins can feature-detect with `ui.catalog`. */
-export const PLUGIN_DECLARATIVE_CATALOG_VERSION = 4
+export const PLUGIN_DECLARATIVE_CATALOG_VERSION = 5
 
 /** Each catalog component's prop names, mirrored by the zod catalog (parity-tested). */
 export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
@@ -42,7 +42,7 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   Heading: ['level'],
   Button: ['variant', 'tone', 'size', 'icon', 'tooltip', 'disabled', 'onPress'],
   IconButton: ['icon', 'label', 'tooltip', 'variant', 'tone', 'size', 'disabled', 'onPress'],
-  Badge: ['tone'],
+  Badge: ['tone', 'appearance'],
   Card: ['title', 'description'],
   List: ['label'],
   ListItem: ['title', 'description', 'icon', 'current', 'disabled', 'onPress'],
@@ -67,6 +67,7 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     'defaultValue',
     'placeholder',
     'options',
+    'size',
     'disabled',
     'onChange'
   ],
@@ -180,7 +181,9 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     'border',
     'radius',
     'background'
-  ]
+  ],
+  // Catalog 5.
+  Menu: ['label', 'icon', 'size', 'disabled', 'items', 'onAction']
 } as const satisfies Record<string, readonly string[]>
 
 export type PluginDeclarativeComponentTag = keyof typeof PLUGIN_DECLARATIVE_COMPONENT_PROPS

@@ -28,6 +28,16 @@ export const PLUGIN_DECLARATIVE_TONES = [
   'danger'
 ] as const
 
+/** `info` is only for a soft Badge and a Select option's dot, so it stays out of the shared tones. */
+export const PLUGIN_DECLARATIVE_BADGE_TONES = [...PLUGIN_DECLARATIVE_TONES, 'info'] as const
+export const PLUGIN_DECLARATIVE_DOT_TONES = [
+  'neutral',
+  'info',
+  'success',
+  'warning',
+  'danger'
+] as const
+
 export const label = lazyZodSchema(() => z.string().max(LIMITS.maxLabelLength))
 export const requiredLabel = label.min(1)
 export const callback = lazyZodSchema(() => pluginDeclarativeCallbackSchema.optional())

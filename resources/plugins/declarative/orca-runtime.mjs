@@ -406,7 +406,7 @@ var PLUGIN_DECLARATIVE_MESSAGES = {
   /** host → guest, `{ document }`: put the atoms back to the last `ui.snapshot`. */
   restore: "ui.restore"
 };
-var PLUGIN_DECLARATIVE_CATALOG_VERSION = 4;
+var PLUGIN_DECLARATIVE_CATALOG_VERSION = 5;
 var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   Stack: ["gap", "align"],
   Row: ["gap", "align", "justify", "wrap"],
@@ -414,7 +414,7 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   Heading: ["level"],
   Button: ["variant", "tone", "size", "icon", "tooltip", "disabled", "onPress"],
   IconButton: ["icon", "label", "tooltip", "variant", "tone", "size", "disabled", "onPress"],
-  Badge: ["tone"],
+  Badge: ["tone", "appearance"],
   Card: ["title", "description"],
   List: ["label"],
   ListItem: ["title", "description", "icon", "current", "disabled", "onPress"],
@@ -439,6 +439,7 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     "defaultValue",
     "placeholder",
     "options",
+    "size",
     "disabled",
     "onChange"
   ],
@@ -552,7 +553,9 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     "border",
     "radius",
     "background"
-  ]
+  ],
+  // Catalog 5.
+  Menu: ["label", "icon", "size", "disabled", "items", "onAction"]
 };
 var PLUGIN_DECLARATIVE_VALUE_CONTROLS = {
   Input: { value: "value", change: "onChange" },
@@ -1579,6 +1582,7 @@ var Callout = "Callout";
 var Skeleton = "Skeleton";
 var RelativeTime = "RelativeTime";
 var Box = "Box";
+var Menu = "Menu";
 export {
   Badge,
   Box,
@@ -1602,6 +1606,7 @@ export {
   List,
   ListItem,
   Markdown,
+  Menu,
   Progress,
   RadioGroup,
   RelativeTime,

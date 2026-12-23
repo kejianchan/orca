@@ -537,7 +537,7 @@ image to see what it built.
 (at most 20) such as `[{"type":{"label":"New task"},"text":"Ship","submit":true},
 {"press":{"text":"Add"}},{"select":{"label":"View"},"value":"done"},{"toggle":{"label":"Hide
 done"}}]`, whose queries match like the kit's (`text`, `label`, `testId`, `type`, `role`). The
-kit's Slider, Table and Tree verbs work too: `{"slide":Q,"value":7}`, `{"sort":Q,"column":"name"}`,
+kit's Slider, Table and Tree verbs work too: `{"slide":Q,"value":7}`, `{"choose":Q,"key":"edit"}` (a Menu item), `{"sort":Q,"column":"name"}`,
 `{"selectRows":Q,"keys":["a"]}`, `{"activateRow":Q,"key":"a"}`, `{"loadMore":Q}`, and
 `expand`, `collapse`, `selectItem`, `activateItem` with a `key`. Each act goes through Orca's own
 control, as your typing or click would, and waits for the panel to redraw and its host calls to

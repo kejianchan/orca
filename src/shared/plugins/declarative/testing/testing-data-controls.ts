@@ -51,6 +51,16 @@ export function treeItem(tree: TestElement, key: string, verb: string): TreeItem
   return item
 }
 
+/** The item a person could pick from a Menu's open list. */
+export function enabledMenuItem(menu: TestElement, key: string, verb: string): Row {
+  const items = Array.isArray(menu.props.items) ? menu.props.items.filter(isKeyed) : []
+  const item = items.find((entry) => entry.key === key)
+  if (!item || item.disabled === true) {
+    throw new Error(`${verb}: the Menu has no enabled item "${key}"`)
+  }
+  return item
+}
+
 export function isExpandable(item: TreeItem): boolean {
   return item.hasChildren === true || (Array.isArray(item.children) && item.children.length > 0)
 }

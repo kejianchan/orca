@@ -22,13 +22,13 @@ Everything a components panel (`"ui": "components"`) imports comes from `orca`. 
 - `Heading` (children: text, Text, Link, Code, Badge, RelativeTime): `level?: 1 | 2 | 3`
 - `Button` (children: text): `variant?: Variant; tone?: Tone; size?: Size; icon?: IconName; tooltip?: string; disabled?: boolean; onPress?: Press`
 - `IconButton` (children: none): `icon: IconName; label: string; tooltip?: string; variant?: Variant; tone?: Tone; size?: Size; disabled?: boolean; onPress?: Press`
-- `Badge` (children: text): `tone?: Tone`
+- `Badge` (children: text): `tone?: Tone | 'info'; appearance?: 'soft'`
 - `Card` (children: any): `title?: string; description?: string`
 - `List` (children: ListItem only): `label?: string`
 - `ListItem` (children: any): `title?: string; description?: string; icon?: IconName; current?: boolean; disabled?: boolean; onPress?: Press`
 - `Input` (children: none): `label: string; labelHidden?: boolean; value?: string; defaultValue?: string; placeholder?: string; type?: 'text' | 'search' | 'password'; maxLength?: number; invalid?: boolean; disabled?: boolean; onChange?: (value: string) => void; onSubmit?: (value: string) => void`
 - `Switch` (children: none): `label: string; checked?: boolean; defaultChecked?: boolean; disabled?: boolean; onChange?: (checked: boolean) => void`
-- `Select` (children: none): `label: string; labelHidden?: boolean; value?: string; defaultValue?: string; placeholder?: string; options: readonly { value: string; label: string; disabled?: boolean }[]; disabled?: boolean; onChange?: (value: string) => void`
+- `Select` (children: none): `label: string; labelHidden?: boolean; value?: string; defaultValue?: string; placeholder?: string; options: readonly { value: string; label: string; disabled?: boolean; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }[]; size?: 'xs'; disabled?: boolean; onChange?: (value: string) => void`
 - `Separator` (children: none): `orientation?: 'horizontal' | 'vertical'`
 - `Progress` (children: none): `label: string; labelHidden?: boolean; value?: number`
 - `Spinner` (children: none): `label: string; labelHidden?: boolean`
@@ -47,6 +47,7 @@ Everything a components panel (`"ui": "components"`) imports comes from `orca`. 
 - `Grid` (children: any): `columns?: 1 | 2 | 3 | 4 | 5 | 6; minItemWidth?: 'xs' | 'sm' | 'md' | 'lg'; gap?: Gap`
 - `Table` (children: none): `label: string; columns: readonly TableColumn[]; rows: readonly TableRow[]; sort?: TableSort; selectionMode?: 'none' | 'single' | 'multiple'; selected?: readonly string[]; defaultSelected?: readonly string[]; hasMore?: boolean; loading?: boolean; emptyText?: string; maxHeight?: MaxHeight; onSortChange?: (sort: TableSort) => void; onSelectionChange?: (selection: { keys: string[] }) => void; onRowAction?: (row: { key: string }) => void; onLoadMore?: () => void`
 - `Tree` (children: none): `label: string; items: readonly TreeItem[]; selected?: string; defaultSelected?: string; expanded?: readonly string[]; defaultExpanded?: readonly string[]; maxHeight?: MaxHeight; onSelect?: (item: { key: string }) => void; onToggle?: (item: { key: string; expanded: boolean }) => void; onAction?: (item: { key: string }) => void`
+- `Menu` (children: none): `label: string; icon?: IconName; size?: Size; disabled?: boolean; items: readonly MenuItem[]; onAction?: (item: { key: string }) => void`
 - `Markdown` (children: none): `content: string`
 - `CodeView` (children: none): `code: string; language?: string; label?: string; lineNumbers?: boolean; wrap?: boolean; maxHeight?: MaxHeight`
 - `Image` (children: none): `src: string; alt: string; size?: 'xs' | 'sm' | 'md' | 'lg' | 'full'; fit?: 'contain' | 'cover'; rounded?: boolean`

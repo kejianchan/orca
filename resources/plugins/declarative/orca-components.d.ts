@@ -114,7 +114,12 @@ declare module 'orca' {
     disabled?: boolean
     onPress?: Press
   }
-  export type BadgeProps = WithChildren & { tone?: Tone }
+  export type BadgeProps = WithChildren & {
+    /** `info` (blue) is coloured only with `appearance: 'soft'`. */
+    tone?: Tone | 'info'
+    /** Catalog 5: a tinted pill. */
+    appearance?: 'soft'
+  }
   export type CardProps = WithChildren & { title?: string; description?: string }
   export type ListProps = WithChildren & { label?: string }
   /** With `onPress` the whole row is the press target, so it cannot contain other controls. */
@@ -156,7 +161,15 @@ declare module 'orca' {
     value?: string
     defaultValue?: string
     placeholder?: string
-    options: readonly { value: string; label: string; disabled?: boolean }[]
+    /** `tone` (catalog 5) draws a colour dot before the label. */
+    options: readonly {
+      value: string
+      label: string
+      disabled?: boolean
+      tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+    }[]
+    /** Catalog 5: the compact 28px control. */
+    size?: 'xs'
     disabled?: boolean
     onChange?: (value: string) => void
   }
@@ -231,6 +244,28 @@ declare module 'orca' {
     error?: string
     required?: boolean
   }
+  // Catalog 5: check `ui.catalog >= 5`.
+  export type MenuItem = {
+    /** Unique in the menu; `onAction` reports it. */
+    key: string
+    label: string
+    icon?: IconName
+    /** Only `danger` is coloured. */
+    tone?: Tone
+    disabled?: boolean
+  }
+  /** An icon button that opens a list of actions; not allowed inside a pressable ListItem. */
+  export type MenuProps = Leaf & {
+    /** Accessible name and tooltip of the button. */
+    label: string
+    /** Defaults to `more`. */
+    icon?: IconName
+    size?: Size
+    disabled?: boolean
+    /** At most 50. */
+    items: readonly MenuItem[]
+    onAction?: (item: { key: string }) => void
+  }
   export const Stack: OrcaComponent<StackProps>
   export const Row: OrcaComponent<RowProps>
   export const Text: OrcaComponent<TextProps>
@@ -255,6 +290,7 @@ declare module 'orca' {
   export const RadioGroup: OrcaComponent<RadioGroupProps>
   export const Slider: OrcaComponent<SliderProps>
   export const Field: OrcaComponent<FieldProps>
+  export const Menu: OrcaComponent<MenuProps>
 
   export type ComponentName =
     | 'Stack'
@@ -296,4 +332,5 @@ declare module 'orca' {
     | 'Skeleton'
     | 'RelativeTime'
     | 'Box'
+    | 'Menu'
 }

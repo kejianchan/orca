@@ -68,6 +68,7 @@ const ROLES: Record<string, string> = {
   Skeleton: 'status',
   RelativeTime: 'time',
   Box: 'group',
+  Menu: 'button',
   Unsupported: 'unsupported'
 }
 
@@ -125,6 +126,10 @@ function textOf(node: PluginDeclarativeChild): string {
   )
   if (node.type === 'RelativeTime') {
     return relativeText(props.at, props.format)
+  }
+  // A menu's items are not on screen until a person opens it.
+  if (node.type === 'Menu') {
+    return ''
   }
   // A tab's words are its label; its children are the panel it shows.
   if (node.type === 'Tab') {

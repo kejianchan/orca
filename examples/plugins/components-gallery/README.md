@@ -3,8 +3,9 @@
 One build-less TSX panel that uses every component in the components catalog: form controls
 (`Textarea`, `Checkbox`, `RadioGroup`, `Slider`, `Field`), layout (`Tabs`, `Collapsible`, `Toolbar`,
 `Grid`, `Box`, tooltips), a paged and sortable `Table`, a lazily loaded `Tree`, `Markdown`, `CodeView`, a
-plugin `Image`, `KeyValue`, `Callout` and `Skeleton`. It needs Orca 1.4.248 or newer
-(`Box` is catalog 4).
+plugin `Image`, `KeyValue`, `Callout` and `Skeleton`, plus `Menu`, soft `Badge` pills and a compact
+`Select` with colour dots. It needs Orca 1.4.248 or newer (`Box` is catalog 4); the Actions tab
+asks for `ui.catalog` 5.
 
 ```sh
 orca plugin dev load .   # also writes .orca/types, the typings tsconfig.json extends

@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 /**
  * `orca plugin shot --act`: input run against the live components panel before the capture, in
  * the test kit's vocabulary: `press(query)`, `type(query, text, { replace, submit })`,
- * `select(query, value)`, `toggle(query)`, `slide(query, value)`, and the Table and Tree verbs
+ * `select(query, value)`, `choose(query, key)`, `toggle(query)`, `slide(query, value)`, and the Table and Tree verbs
  * (`sort`, `selectRows`, `activateRow`, `loadMore`, `expand`, `collapse`, `selectItem`,
  * `activateItem`). Queries match as the kit's do, with plain strings.
  */
@@ -48,6 +48,7 @@ const ACT_SCHEMAS = {
   select: lazyZodSchema(() =>
     z.strictObject({ select: pluginShotQuerySchema, value: z.string().max(QUERY_TEXT_MAX) })
   ),
+  choose: lazyZodSchema(() => z.strictObject({ choose: pluginShotQuerySchema, key: keyText })),
   toggle: lazyZodSchema(() => z.strictObject({ toggle: pluginShotQuerySchema })),
   slide: lazyZodSchema(() =>
     z.strictObject({ slide: pluginShotQuerySchema, value: z.number().finite() })
@@ -78,6 +79,7 @@ export const pluginShotActSchema = lazyZodSchema(() =>
     ACT_SCHEMAS.press,
     ACT_SCHEMAS.type,
     ACT_SCHEMAS.select,
+    ACT_SCHEMAS.choose,
     ACT_SCHEMAS.toggle,
     ACT_SCHEMAS.slide,
     ACT_SCHEMAS.sort,
@@ -111,6 +113,7 @@ const VERBS = [
   'press',
   'type',
   'select',
+  'choose',
   'toggle',
   'slide',
   'sort',

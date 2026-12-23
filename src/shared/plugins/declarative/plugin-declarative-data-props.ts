@@ -13,10 +13,12 @@ import {
   itemKey,
   label,
   maxHeight,
-  requiredLabel
+  requiredLabel,
+  size,
+  tone
 } from './plugin-declarative-prop-schemas'
 
-/** Data components added in catalog 2 (Orca 1.4.247): their content is data, not child nodes. */
+/** Components whose content is data, not child nodes: catalog 2 (Orca 1.4.247) and 5 (Menu). */
 
 const columnKey = lazyZodSchema(() => z.string().min(1).max(64))
 const cell = lazyZodSchema(() =>
@@ -187,7 +189,36 @@ const treeProps = lazyZodSchema(() =>
     .strict()
 )
 
+const menuProps = lazyZodSchema(() =>
+  z
+    .object({
+      label: requiredLabel,
+      icon: icon.optional(),
+      size,
+      disabled: flag,
+      items: z
+        .array(
+          z
+            .object({
+              key: itemKey,
+              label: requiredLabel,
+              icon: icon.optional(),
+              /** Only `danger` is coloured. */
+              tone,
+              disabled: flag
+            })
+            .strict()
+        )
+        .max(LIMITS.maxMenuItems)
+        .refine(uniqueKeys, 'item keys must be unique'),
+      /** `{ key }` of the item the person picked. */
+      onAction: callback
+    })
+    .strict()
+)
+
 export const PLUGIN_DECLARATIVE_DATA_CATALOG = {
   Table: component(tableProps, 'none'),
-  Tree: component(treeProps, 'none')
+  Tree: component(treeProps, 'none'),
+  Menu: component(menuProps, 'none')
 } as const

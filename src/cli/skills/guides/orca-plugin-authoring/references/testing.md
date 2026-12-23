@@ -34,6 +34,7 @@
 - `submit(target: Target)`
 - `toggle(target: Target)`: A Switch, Checkbox or Collapsible.
 - `select(target: Target, value: string)`: A Select or RadioGroup option, or a Tabs tab, by value.
+- `choose(target: Target, key: string)`: A Menu item, by key; throws on a disabled Menu or item.
 - `slide(target: Target, value: number)`
 - `sort(target: Target, column: string)`: Table: a header click (ascending first, then flipping).
 - `selectRows(target: Target, keys: readonly string[])`: Table: replaces the selection with exactly these rows.

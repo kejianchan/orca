@@ -11,6 +11,7 @@ export const PLUGIN_DECLARATIVE_LIMITS = {
   maxEventArgs: 8,
   maxCallbackIdLength: 64,
   maxRadioOptions: 50,
+  maxMenuItems: 50,
   maxTableColumns: 32,
   maxTableRows: 5000,
   /** Items across every level of one Tree, and how deep it nests. */
