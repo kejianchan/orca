@@ -6,6 +6,7 @@ import { installCli } from './integration/cli-installer'
 import { buildAssignMessage } from './domain/assign-message'
 import { LIMITS, isTaskStatus, type Task } from './domain/task-model'
 import { applyAssign, applyPatch, createTask, validateInput } from './domain/task-rules'
+import { applyRelease } from './domain/task-release'
 import { createRunOrca, listBots } from './integration/orca-cli'
 import { HandoffError, ORCA_UPDATE_MESSAGE, hostCanHandoff } from './integration/orca-host-handoff'
 import { createTaskFileWatcher, type TaskFileWatcher } from './storage/task-file-watcher'
@@ -21,6 +22,7 @@ import { registerProgressHandlers } from './worker-progress'
 import {
   fail,
   handoff,
+  mutateTask,
   newId,
   notFound,
   reason,
@@ -164,6 +166,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     changed(count)
     return task
   })
+
+  // 只登记，不执行任何命令、不发消息。
+  orca.panels.handle('tasks.release', ({ id }) =>
+    mutateTask(context, id, (current) => {
+      const applied = applyRelease(current, new Date().toISOString())
+      if (!applied.ok) {
+        throw fail('invalid', applied.message)
+      }
+      return applied.task
+    })
+  )
 
   orca.panels.handle('tasks.bots', async () => {
     // 旧版 Orca 没有发消息的宿主方法：列出来也指派不了，直接告诉面板要更新。

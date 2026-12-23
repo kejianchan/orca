@@ -1,4 +1,4 @@
-// 改为「已完成」前的用例检查，只读面板的执行记录。随 task.mjs 一起复制到固定位置。
+// 改为「已完成」「待发布」前的检查（发版规则与验收用例），只读面板的执行记录。随 task.mjs 一起复制到固定位置。
 // 判定与面板一致（src/integration/acceptance-runs.ts 的 listRuns / probeRun / readRun、
 // src/domain/acceptance-run.ts 的 judgeRun；改那边时必须同步改这里，src/storage/task-cli-gate.test.ts 逐项对照）。
 import { execFile } from 'node:child_process'
@@ -190,8 +190,26 @@ async function runReason(dataDir, taskId, itemId, acceptance) {
   return result.outcome === 'PASS' && passed === total ? null : notAllPassed(passed, total)
 }
 
+/** 发版相关的拒绝（先于子任务与用例检查）；status 为 done 或 release，不拦返回 null。 */
+export function releaseRefusal(task, item, status) {
+  if (status === 'release') {
+    if (item !== task) {
+      return '子任务没有「待发布」，用例全部通过后请改为 done（已完成）'
+    }
+    return task.needsRelease
+      ? null
+      : `${task.key} 不需要发版，用例全部通过后请直接改为 done（已完成）`
+  }
+  if (item !== task || !task.needsRelease) {
+    return null
+  }
+  return task.status === 'release'
+    ? `${task.key} 正在「待发布」，请等主人发版后在面板点「发版」`
+    : `${task.key} 需要发版，不能直接改为「已完成」。用例全部通过后请改为 release（待发布），主人发版并登记后才算完成`
+}
+
 /**
- * item（task 本身或它的子任务）能否改为已完成：能返回 null，否则返回原因。
+ * item（task 本身或它的子任务）能否改为已完成 / 待发布：能返回 null，否则返回原因。
  * 父任务先看子任务；子任务没登记时用父任务的登记和父任务的执行记录。
  */
 export async function checkGate(dataDir, task, item) {

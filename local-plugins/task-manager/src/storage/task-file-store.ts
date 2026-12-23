@@ -103,6 +103,7 @@ function isTask(value: unknown): value is Task {
     isListOf(t.activity, isActivityEntry) &&
     typeof t.createdAt === 'string' &&
     typeof t.updatedAt === 'string' &&
+    (t.needsRelease === undefined || typeof t.needsRelease === 'boolean') &&
     hasValidSubtaskFields(t)
   )
 }

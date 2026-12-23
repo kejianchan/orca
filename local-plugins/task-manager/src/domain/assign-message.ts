@@ -64,12 +64,21 @@ function commands(context: Context): { script: string; by: string } {
   }
 }
 
-function statusCommands(id: string, context: Context): string[] {
+const DONE_RULE = '主人在面板跑过验收且全部通过后才能改，否则命令会拒绝'
+
+/** needsRelease：这个编号是需要发版的父任务，通过后进「待发布」。 */
+function statusCommands(id: string, context: Context, needsRelease = false): string[] {
   const { script, by } = commands(context)
+  const finish = needsRelease
+    ? [
+        `- 改为「待发布」（${DONE_RULE}）：${script} status ${id} release --note "验收通过" ${by}`,
+        '- 「已完成」由主人发版后在面板点「发版」登记，不要对这个任务用 done。'
+      ]
+    : [`- 改为「已完成」（${DONE_RULE}）：${script} status ${id} done --note "验收通过" ${by}`]
   return [
     `- 开工时：${script} status ${id} doing --note "开始处理" ${by}`,
     `- 交付时改为「待验收」：${script} status ${id} review --note "已交付：<一句话说明交付了什么>" ${by}`,
-    `- 改为「已完成」（主人在面板跑过验收且全部通过后才能改，否则命令会拒绝）：${script} status ${id} done --note "验收通过" ${by}`
+    ...finish
   ]
 }
 
@@ -103,13 +112,20 @@ function subtaskCommands(id: string, context: Context): string[] {
   ]
 }
 
-function conventions(ids: string[], rest: boolean, context: Context): string[] {
+function conventions(
+  ids: string[],
+  rest: boolean,
+  context: Context,
+  needsRelease = false
+): string[] {
   return [
     '--note 在 status 命令里可省略；命令成功会打印结果，失败会给出原因。',
     '派 worker 时，请把子任务编号和命令一并转交。',
     '',
     '—— 完成与验收约定 ——',
-    '交付时改到「待验收」。改为「已完成」：主人在面板跑过验收且全部通过后才能改，否则命令会拒绝。',
+    needsRelease
+      ? `交付时改到「待验收」。子任务改为「已完成」、父任务改为「待发布」：${DONE_RULE}。父任务的「已完成」由主人点「发版」登记。`
+      : `交付时改到「待验收」。改为「已完成」：${DONE_RULE}。`,
     '交付前先把代码提交到任务分支（不推送），再登记验收用例：',
     '每个子任务登记自己的验收用例（只放该子任务的场景，共用场景各放一份），不要只登记到父任务上。',
     ...ids.map((id) => `  ${acceptanceCommand(id, context)}`),
@@ -149,6 +165,7 @@ export function buildAssignMessage(
     `优先级：${PRIORITY_LABELS[task.priority]}`,
     `计划日期：${task.planDate ?? '（未设置）'}`,
     `截止日期：${task.dueDate ?? '（未设置）'}`,
+    `是否需要发版：${task.needsRelease ? '需要' : '不需要'}`,
     '描述：',
     task.description || '（无）',
     '',
@@ -163,12 +180,12 @@ export function buildAssignMessage(
     '—— 状态回写方法 ——',
     COMMAND_HINT,
     `- 拆分：${script} add ${task.key} --title "<子任务标题>" --desc "<说明>" ${by}`,
-    ...statusCommands(task.key, context),
+    ...statusCommands(task.key, context, task.needsRelease),
     `子任务用子任务编号回写（下面以 ${example} 为例）：`,
     `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
     ...subtaskCommands(example, context),
     ...planCommands(registerIds, hasMore, context),
-    ...conventions(registerIds, hasMore, context),
+    ...conventions(registerIds, hasMore, context, task.needsRelease),
     '整套用例可以另外登记到父任务作整体验收：',
     `  ${acceptanceCommand(task.key, context)}`
   ].join('\n')
@@ -186,6 +203,7 @@ export function buildSubtaskMessage(
     '',
     `父任务编号：${task.key}`,
     `父任务标题：${task.title}`,
+    `父任务是否需要发版：${task.needsRelease ? '需要（子任务没有「待发布」，通过后仍改为「已完成」）' : '不需要'}`,
     '父任务描述：',
     task.description || '（无）',
     '',

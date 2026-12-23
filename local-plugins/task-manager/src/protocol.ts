@@ -60,6 +60,8 @@ declare module 'orca' {
     'tasks.update': { input: { id: string; patch: Partial<TaskInput> }; output: Task }
     'tasks.setStatus': { input: { id: string; status: TaskStatus }; output: Task }
     'tasks.delete': { input: { id: string }; output: { ok: true } }
+    /** 主人登记已发版：待发布 → 已完成。任务不存在 'not_found'；状态不是「待发布」'invalid'。 */
+    'tasks.release': { input: { id: string }; output: Task }
     /**
      * 实时读取 `orca bot list`；读取失败抛 code 'orca_unavailable' + 中文 message。
      * 本机 Orca 太旧、没有给 Bot 发消息的宿主方法（bots.handoff，Orca >= 1.4.319）时抛

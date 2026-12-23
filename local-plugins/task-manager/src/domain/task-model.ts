@@ -1,7 +1,7 @@
 // 任务模型：类型、常量与中文名。纯 TS，不依赖 Node / Orca。
 
 export type TaskPriority = 'high' | 'medium' | 'low'
-export type TaskStatus = 'todo' | 'doing' | 'review' | 'done' | 'cancelled'
+export type TaskStatus = 'todo' | 'doing' | 'review' | 'release' | 'done' | 'cancelled'
 /** 对齐 Linear `state.type` 的状态分类。 */
 export type StateCategory = 'unstarted' | 'started' | 'completed' | 'canceled'
 
@@ -218,6 +218,8 @@ export type Task = {
   nextSubSeq?: number
   subtasks?: SubTask[]
   acceptance?: AcceptanceRef | null
+  /** 是否需要发版；缺少按不需要。 */
+  needsRelease?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -231,6 +233,7 @@ export type TaskInput = {
   status?: TaskStatus
   planDate?: string | null
   dueDate?: string | null
+  needsRelease?: boolean
 }
 
 export type TaskFile = {
@@ -241,13 +244,21 @@ export type TaskFile = {
 
 export const SCHEMA_VERSION = 2
 
-export const TASK_STATUSES: readonly TaskStatus[] = ['todo', 'doing', 'review', 'done', 'cancelled']
+export const TASK_STATUSES: readonly TaskStatus[] = [
+  'todo',
+  'doing',
+  'review',
+  'release',
+  'done',
+  'cancelled'
+]
 export const TASK_PRIORITIES: readonly TaskPriority[] = ['high', 'medium', 'low']
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   todo: '待处理',
   doing: '进行中',
   review: '待验收',
+  release: '待发布',
   done: '已完成',
   cancelled: '已取消'
 }
@@ -262,6 +273,7 @@ export const STATUS_CATEGORY: Record<TaskStatus, StateCategory> = {
   todo: 'unstarted',
   doing: 'started',
   review: 'started',
+  release: 'started',
   done: 'completed',
   cancelled: 'canceled'
 }

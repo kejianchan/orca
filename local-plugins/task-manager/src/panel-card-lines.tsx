@@ -11,6 +11,7 @@ export const STATUS_TONE: Record<TaskStatus, PillTone> = {
   todo: 'neutral',
   doing: 'info',
   review: 'warning',
+  release: 'warning',
   done: 'success',
   cancelled: 'neutral'
 }

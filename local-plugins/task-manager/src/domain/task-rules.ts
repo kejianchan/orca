@@ -13,6 +13,9 @@ import {
   type TaskPriority,
   type TaskStatus
 } from './task-model'
+import { dayNumber, isValidDate } from './task-date'
+
+export { formatLocalDate, isValidDate } from './task-date'
 
 export type ValidationResult = { ok: true; value: NormalizedInput } | { ok: false; message: string }
 
@@ -24,6 +27,8 @@ export type NormalizedInput = {
   status: TaskStatus
   planDate: string | null
   dueDate: string | null
+  /** 没填就不带这个字段：旧任务改别的内容时不凭空多出一项。 */
+  needsRelease?: boolean
 }
 
 export type StatusFilter = 'all' | 'open' | TaskStatus
@@ -46,30 +51,6 @@ export function assigneeFilterOf(bot: string): AssigneeFilter {
 }
 
 export type DueState = 'overdue' | 'today' | null
-
-/** 本机日期 YYYY-MM-DD。 */
-export function formatLocalDate(date: Date): string {
-  const y = String(date.getFullYear()).padStart(4, '0')
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-/** 是否为真实存在的 YYYY-MM-DD（2026-13-40 不合法）。 */
-export function isValidDate(value: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match) {
-    return false
-  }
-  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])]
-  const date = new Date(Date.UTC(y, m - 1, d))
-  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
-}
-
-function dayNumber(value: string): number {
-  const [y, m, d] = value.split('-').map(Number)
-  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000)
-}
 
 function normalizeDate(raw: unknown, label: string): { value: string | null } | { error: string } {
   if (raw === undefined || raw === null) {
@@ -118,6 +99,10 @@ export function validateInput(input: Partial<TaskInput> | null | undefined): Val
   if (!isTaskStatus(status)) {
     return { ok: false, message: '状态不正确' }
   }
+  const { needsRelease } = data
+  if (needsRelease !== undefined && typeof needsRelease !== 'boolean') {
+    return { ok: false, message: '是否需要发版只能是 需要 / 不需要' }
+  }
   const plan = normalizeDate(data.planDate, '计划日期')
   if ('error' in plan) {
     return { ok: false, message: plan.error }
@@ -138,7 +123,8 @@ export function validateInput(input: Partial<TaskInput> | null | undefined): Val
       priority,
       status,
       planDate: plan.value,
-      dueDate: due.value
+      dueDate: due.value,
+      ...(needsRelease === undefined ? {} : { needsRelease })
     }
   }
 }
@@ -178,7 +164,8 @@ export function toInput(task: Task): TaskInput {
     priority: task.priority,
     status: task.status,
     planDate: task.planDate,
-    dueDate: task.dueDate
+    dueDate: task.dueDate,
+    ...(task.needsRelease === undefined ? {} : { needsRelease: task.needsRelease })
   }
 }
 
