@@ -45,6 +45,17 @@ export function ActionsTab() {
           onAction: ({ key }: { key: string }) => set(picked, key)
         })}
       </Row>
+      {ui.has('Steps')
+        ? h('Steps', {
+            label: 'Stage',
+            steps: [
+              { key: 'plan', label: 'Plan', status: 'done' },
+              { key: 'dev', label: 'Build', status: 'current' },
+              { key: 'test', label: 'Test', status: 'pending' },
+              { key: 'review', label: 'Review', status: 'pending' }
+            ]
+          })
+        : null}
       <Text muted size="xs">
         {read(picked) ? `Picked: ${read(picked)}` : 'Nothing picked yet.'}
       </Text>

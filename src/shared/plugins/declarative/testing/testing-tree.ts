@@ -69,6 +69,7 @@ const ROLES: Record<string, string> = {
   RelativeTime: 'time',
   Box: 'group',
   Menu: 'button',
+  Steps: 'list',
   Unsupported: 'unsupported'
 }
 

@@ -18,7 +18,7 @@ import {
   tone
 } from './plugin-declarative-prop-schemas'
 
-/** Components whose content is data, not child nodes: catalog 2 (Orca 1.4.247) and 5 (Menu). */
+/** Components whose content is data, not child nodes: catalog 2 (Orca 1.4.247) and 5. */
 
 const columnKey = lazyZodSchema(() => z.string().min(1).max(64))
 const cell = lazyZodSchema(() =>
@@ -217,8 +217,29 @@ const menuProps = lazyZodSchema(() =>
     .strict()
 )
 
+const stepsProps = lazyZodSchema(() =>
+  z
+    .object({
+      label: requiredLabel,
+      steps: z
+        .array(
+          z
+            .object({
+              key: itemKey,
+              label: requiredLabel,
+              status: z.enum(['done', 'current', 'pending'])
+            })
+            .strict()
+        )
+        .max(LIMITS.maxSteps)
+        .refine(uniqueKeys, 'step keys must be unique')
+    })
+    .strict()
+)
+
 export const PLUGIN_DECLARATIVE_DATA_CATALOG = {
   Table: component(tableProps, 'none'),
   Tree: component(treeProps, 'none'),
-  Menu: component(menuProps, 'none')
+  Menu: component(menuProps, 'none'),
+  Steps: component(stepsProps, 'none')
 } as const

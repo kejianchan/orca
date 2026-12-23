@@ -80,3 +80,35 @@ export const menuOpen = defineFixture({
   render,
   interact: (frame) => press(frame.querySelector('[aria-label="More actions"]'), 'Enter')
 })
+
+const steps = (statuses: string[], labels = ['方案', '开发', '测试', '审查']) =>
+  node('Steps', {
+    label: '阶段',
+    steps: labels.map((label, index) => ({ key: `${index}`, label, status: statuses[index] }))
+  })
+
+const STAGE = ['done', 'current', 'pending', 'pending']
+
+const stepsParsed = parsePluginDeclarativeTree(
+  node('Stack', {}, [
+    node('Box', { padding: 'sm', background: 'muted', radius: 'md' }, [steps(STAGE)], 'muted'),
+    node('Card', {}, [steps(STAGE)], 'card'),
+    node(
+      'List',
+      {},
+      [node('ListItem', { title: 'T-1.4', onPress: { $callback: 'open' } }, [steps(STAGE)])],
+      'list'
+    ),
+    steps(
+      ['done', 'done', 'current', 'pending'],
+      ['Planning', 'Implementation', 'Verification', 'Review']
+    )
+  ])
+)
+
+export const steps360 = defineFixture({
+  width: 360,
+  render: () => (
+    <PluginDeclarativeView tree={stepsParsed.ok ? stepsParsed.tree : null} onEvent={onEvent} />
+  )
+})

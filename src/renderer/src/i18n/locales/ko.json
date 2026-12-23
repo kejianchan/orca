@@ -21569,6 +21569,11 @@
           },
           "Tree": {
             "loading": "로드 중…"
+          },
+          "Steps": {
+            "done": "완료",
+            "current": "현재 단계",
+            "pending": "시작 전"
           }
         },
         "PluginCommandReplacementRow": {

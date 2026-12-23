@@ -436,17 +436,22 @@ such as a hex colour, `'50px'` or `'120%'`, is dropped with a warning like any o
 
 Check `ui.catalog >= 5` once and use either the new props or the old ones: an older Orca drops a
 whole `options` list that has a `tone` in it. To probe one feature, use `ui.has('Menu')`,
-`ui.has('Badge', 'appearance')` or `ui.has('Select', 'size')`.
+`ui.has('Badge', 'appearance')`, `ui.has('Select', 'size')` or `ui.has('Steps')`.
 
 | Component | Props                                                                                                                                                                                                         | Children |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `Menu`    | `label` (required, the button's name and tooltip), `items` (required: `{ key, label, icon?, tone?, disabled? }[]`, at most 50, keys unique), `icon` (default `more`), `size`, `disabled`, `onAction({ key })` | none     |
 | `Badge`   | adds `appearance: 'soft'`, a tinted pill, where `tone` may also be `info`                                                                                                                                     | text     |
 | `Select`  | adds `size: 'xs'` (28px high, 12px text) and `tone` (`neutral` `info` `success` `warning` `danger`) on an option, drawn as a dot before its label                                                             | none     |
+| `Steps`   | `label` (required, the list's screen-reader name), `steps` (required: `{ key, label, status }[]` with `status` one of `done` `current` `pending`, at most 12, keys unique)                                    | none     |
 
 Picking a `Menu` item closes the menu. Only `tone: 'danger'` colours an item. A `Menu` cannot sit
 inside a `ListItem` with `onPress`, and picking an item grants no user gesture. `info` exists only on
 a soft `Badge` and an option dot, not in the shared tones.
+
+`Steps` draws equal-width stages, each a bar over its label, and cannot be pressed, so it may sit
+inside a pressable `ListItem`. A screen reader hears each step's status. Its labels are in
+`props.steps`, so `find({ text })` does not match them.
 
 ```tsx
 <Badge appearance="soft" tone="info">In progress</Badge>
@@ -463,9 +468,17 @@ a soft `Badge` and an option dot, not in the shared tones.
   items={[{ key: 'delete', label: 'Delete', icon: 'delete', tone: 'danger' }]}
   onAction={({ key }) => run(key)}
 />
+<Steps
+  label="Stage"
+  steps={[
+    { key: 'plan', label: 'Plan', status: 'done' },
+    { key: 'dev', label: 'Build', status: 'current' },
+    { key: 'test', label: 'Test', status: 'pending' }
+  ]}
+/>
 ```
 
-A panel that also runs on an older Orca must not import `Menu` by name; see forward compatibility
+A panel that also runs on an older Orca must not import `Menu` or `Steps` by name; see forward compatibility
 below.
 
 `maxHeight` (`sm` `md` `lg` `none`) gives long content its own scroll area: a `Table` and a `CodeView`
@@ -580,7 +593,7 @@ last good render.
 A render is refused, and the last good one kept, beyond 5000 nodes, depth 64, about 512 KiB of data,
 16 KiB per text, 1 KiB per label prop, 32 props per node or 500 `Select` options. A component whose data
 is over its own cap is drawn as a placeholder instead (with a warning): 50 `RadioGroup` options, 32
-`Table` columns, 50 `Menu` items, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200 `KeyValue` items, and 64 KiB
+`Table` columns, 50 `Menu` items, 12 `Steps`, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200 `KeyValue` items, and 64 KiB
 of `Markdown` or `CodeView` text. Row, column and item keys must be unique.
 
 ## User gestures

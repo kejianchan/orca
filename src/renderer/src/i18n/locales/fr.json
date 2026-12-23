@@ -22564,6 +22564,11 @@
           },
           "Tree": {
             "loading": "Chargement…"
+          },
+          "Steps": {
+            "done": "Terminé",
+            "current": "En cours",
+            "pending": "Pas commencé"
           }
         },
         "PluginCommandReplacementRow": {

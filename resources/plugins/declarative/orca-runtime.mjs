@@ -555,7 +555,8 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     "background"
   ],
   // Catalog 5.
-  Menu: ["label", "icon", "size", "disabled", "items", "onAction"]
+  Menu: ["label", "icon", "size", "disabled", "items", "onAction"],
+  Steps: ["label", "steps"]
 };
 var PLUGIN_DECLARATIVE_VALUE_CONTROLS = {
   Input: { value: "value", change: "onChange" },
@@ -1583,6 +1584,7 @@ var Skeleton = "Skeleton";
 var RelativeTime = "RelativeTime";
 var Box = "Box";
 var Menu = "Menu";
+var Steps = "Steps";
 export {
   Badge,
   Box,
@@ -1617,6 +1619,7 @@ export {
   Slider,
   Spinner,
   Stack,
+  Steps,
   Switch,
   Tab,
   Table,

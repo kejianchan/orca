@@ -333,4 +333,5 @@ declare module 'orca' {
     | 'RelativeTime'
     | 'Box'
     | 'Menu'
+    | 'Steps'
 }

@@ -111,6 +111,13 @@ declare module 'orca' {
     muted?: boolean
   }
 
+  /** Equal-width stages, display only. Catalog 5: check `ui.has('Steps')`. */
+  export type StepsProps = Leaf & {
+    label: string
+    /** At most 12, keys unique. */
+    steps: readonly { key: string; label: string; status: 'done' | 'current' | 'pending' }[]
+  }
+
   export const RelativeTime: OrcaComponent<RelativeTimeProps>
   export const Table: OrcaComponent<TableProps>
   export const Tree: OrcaComponent<TreeProps>
@@ -118,4 +125,5 @@ declare module 'orca' {
   export const CodeView: OrcaComponent<CodeViewProps>
   export const Image: OrcaComponent<ImageProps>
   export const KeyValue: OrcaComponent<KeyValueProps>
+  export const Steps: OrcaComponent<StepsProps>
 }

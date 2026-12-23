@@ -22661,6 +22661,11 @@
           },
           "Tree": {
             "loading": "Yükleniyor…"
+          },
+          "Steps": {
+            "done": "Tamamlandı",
+            "current": "Geçerli",
+            "pending": "Başlanmadı"
           }
         },
         "PluginCommandReplacementRow": {

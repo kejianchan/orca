@@ -183,7 +183,8 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     'background'
   ],
   // Catalog 5.
-  Menu: ['label', 'icon', 'size', 'disabled', 'items', 'onAction']
+  Menu: ['label', 'icon', 'size', 'disabled', 'items', 'onAction'],
+  Steps: ['label', 'steps']
 } as const satisfies Record<string, readonly string[]>
 
 export type PluginDeclarativeComponentTag = keyof typeof PLUGIN_DECLARATIVE_COMPONENT_PROPS

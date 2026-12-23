@@ -21583,6 +21583,11 @@
           },
           "Tree": {
             "loading": "加载中…"
+          },
+          "Steps": {
+            "done": "已完成",
+            "current": "进行中",
+            "pending": "未开始"
           }
         },
         "PluginCommandReplacementRow": {

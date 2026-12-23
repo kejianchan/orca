@@ -132,3 +132,4 @@ export const RelativeTime = 'RelativeTime'
 export const Box = 'Box'
 // Catalog 5.
 export const Menu = 'Menu'
+export const Steps = 'Steps'
