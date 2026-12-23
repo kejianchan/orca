@@ -56,6 +56,17 @@ export type AcceptanceProject = {
 /** 识别不出的字段为空串。 */
 export type AcceptanceProjectDraft = Omit<AcceptanceProject, 'id' | 'updatedAt'>
 
+/** 子任务登记的方案；内容另存 <数据目录>/plans/<子任务 id>.md。 */
+export type SubPlan = {
+  /** 原文档绝对路径；用文字登记时为空串。 */
+  path: string
+  by: string
+  at: string
+}
+
+/** 面板读到的方案：content 最多前 60000 字。 */
+export type SubPlanContent = SubPlan & { content: string; truncated: boolean }
+
 export type SubTask = {
   id: string
   /** T-3.1，删除后不回收。 */
@@ -71,6 +82,8 @@ export type SubTask = {
   /** 手动关联的派发编号（ctx_…）。 */
   dispatches: string[]
   acceptance: AcceptanceRef | null
+  /** 缺少或 null 为未登记。 */
+  plan?: SubPlan | null
   activity: SubActivity[]
   createdAt: string
   updatedAt: string

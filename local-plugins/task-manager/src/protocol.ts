@@ -4,6 +4,7 @@ import type {
   AcceptanceProject,
   AcceptanceProjectDraft,
   AcceptanceRun,
+  SubPlanContent,
   SubStage,
   Task,
   TaskInput,
@@ -25,6 +26,8 @@ export type {
   DispatchState,
   DispatchView,
   SubActivity,
+  SubPlan,
+  SubPlanContent,
   SubStage,
   SubTask,
   TaskProgress
@@ -88,10 +91,15 @@ declare module 'orca' {
     'subtasks.delete': { input: { taskId: string; subId: string }; output: Task }
     /** 失败 code 同 tasks.assign，另有 'closed'。 */
     'subtasks.assign': { input: { taskId: string; subId: string; bot: string }; output: Task }
-    /** subId 为 null = 取消手动关联，恢复自动归类。 */
+    /** 把派发加到 subId（不动其他子任务）；subId 为 null = 从所有子任务移除，恢复自动归类。 */
     'subtasks.link': {
       input: { taskId: string; dispatchId: string; subId: string | null }
       output: Task
+    }
+    /** 未登记为 null。任务或子任务不存在 'not_found'；已登记但存档读不到 'plan_missing'。 */
+    'subtasks.plan': {
+      input: { taskId: string; subId: string }
+      output: { plan: SubPlanContent | null }
     }
     'tasks.progress': { input: { taskId: string }; output: TaskProgress }
     /** 以下四个 subId 为 null = 任务本身。按清单顺序列出登记版本里的用例。 */

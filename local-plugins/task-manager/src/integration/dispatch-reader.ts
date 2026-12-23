@@ -293,10 +293,11 @@ export async function readDispatchProgress(options: {
   }
   shown.forEach((item) => {
     const view = toDispatchView(item, facts[item.relation.dispatchId] ?? {})
-    if (item.subId === null) {
+    if (item.subIds.length === 0) {
       unclassified.push(view)
-    } else {
-      subtasks[item.subId].push(view)
+    }
+    for (const subId of item.subIds) {
+      subtasks[subId].push(view)
     }
   })
   if (failure) {

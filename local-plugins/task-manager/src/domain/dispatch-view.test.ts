@@ -31,7 +31,7 @@ const sub = (id: string, chatId: string, dispatches: string[] = []): SubTask => 
   updatedAt: ''
 })
 
-test('归类：手动关联优先，续派沿用上一条，空会话编号不匹配', () => {
+test('归类：手动关联、指派会话、续派取并集，空会话编号不匹配', () => {
   const task: Task = {
     id: 't',
     key: 'T-1',
@@ -58,8 +58,36 @@ test('归类：手动关联优先，续派沿用上一条，空会话编号不�
     relation('ctx_other', { parentOrcaSessionId: 'someone' })
   ])
   assert.deepEqual(
-    Object.fromEntries(shown.map((s) => [s.relation.dispatchId, [s.subId, s.linked]])),
-    { ctx_manual: ['2', true], ctx_next: ['2', true], ctx_parent: [null, false] }
+    Object.fromEntries(shown.map((s) => [s.relation.dispatchId, [s.subIds, s.linked]])),
+    { ctx_manual: [['2', '1'], true], ctx_next: [['2', '1'], true], ctx_parent: [[], false] }
+  )
+  // 多个归属：续派继承上一条的全部子任务，自己另有关联时也不丢。
+  const multi: Task = {
+    ...task,
+    subtasks: [sub('1', '', ['ctx_a']), sub('2', '', ['ctx_a']), sub('3', '', ['ctx_b'])]
+  }
+  const relations = [
+    relation('ctx_a', { followUpDispatchId: 'ctx_b' }),
+    relation('ctx_b', { followUpDispatchId: 'ctx_c' }),
+    relation('ctx_c', { parentOrcaSessionId: 'parent' })
+  ]
+  assert.deepEqual(
+    Object.fromEntries(
+      classifyDispatches(multi, relations).map((s) => [s.relation.dispatchId, s.subIds])
+    ),
+    { ctx_a: ['1', '2'], ctx_b: ['3', '1', '2'], ctx_c: ['3', '1', '2'] }
+  )
+  // 指派会话发起的派发又关联到别处：原子任务下仍要显示。
+  const both = classifyDispatches(
+    {
+      ...task,
+      subtasks: [sub('1', 'chat1'), sub('2', '', ['ctx_d']), sub('3', 'chat3')]
+    },
+    [relation('ctx_d', { parentOrcaSessionId: 'chat1' })]
+  )
+  assert.deepEqual(
+    both.map((s) => s.subIds),
+    [['2', '1']]
   )
 })
 

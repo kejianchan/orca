@@ -35,9 +35,10 @@ export type DispatchFacts = {
   awaiting?: Awaiting | null
 }
 
-export type Classified = { relation: Relation; subId: string | null; linked: boolean }
+/** subIds 为空 = 父任务未归类。 */
+export type Classified = { relation: Relation; subIds: string[]; linked: boolean }
 
-/** 按规则归类，只返回应当显示的派发（subId null = 父任务未归类）。 */
+/** 按规则归类，只返回应当显示的派发。 */
 export function classifyDispatches(task: Task, relations: readonly Relation[]): Classified[] {
   const subtasks = task.subtasks ?? []
   const chatsOf = (history: readonly { chatId?: string }[]): string[] =>
@@ -49,35 +50,29 @@ export function classifyDispatches(task: Task, relations: readonly Relation[]): 
       predecessor.set(relation.followUpDispatchId, relation)
     }
   }
-  const owned = (
-    relation: Relation,
-    seen: Set<string>
-  ): { subId: string; linked: boolean } | null => {
-    const manual = subtasks.find((sub) => sub.dispatches.includes(relation.dispatchId))
-    if (manual) {
-      return { subId: manual.id, linked: true }
-    }
+  // 手动关联、指派会话、续派链上一条的归属三者取并集：自动关联不能让派发从原处消失。
+  const owned = (relation: Relation, seen: Set<string>): Omit<Classified, 'relation'> => {
+    const manual = subtasks.filter((sub) => sub.dispatches.includes(relation.dispatchId))
     const byChat = subtasks.find((sub) =>
       chatsOf(sub.assignHistory).includes(relation.parentOrcaSessionId)
     )
-    if (byChat) {
-      return { subId: byChat.id, linked: false }
-    }
+    const own = byChat ? [...manual, byChat] : manual
     const previous = predecessor.get(relation.dispatchId)
-    if (!previous || seen.has(previous.dispatchId)) {
-      return null
+    let inherited: string[] = []
+    if (previous && !seen.has(previous.dispatchId)) {
+      seen.add(previous.dispatchId)
+      inherited = owned(previous, seen).subIds
     }
-    seen.add(previous.dispatchId)
-    const inherited = owned(previous, seen)
-    return inherited ? { subId: inherited.subId, linked: true } : null
+    return {
+      subIds: [...new Set([...own.map((sub) => sub.id), ...inherited])],
+      linked: manual.length > 0 || inherited.length > 0
+    }
   }
   const out: Classified[] = []
   for (const relation of relations) {
     const hit = owned(relation, new Set([relation.dispatchId]))
-    if (hit) {
+    if (hit.subIds.length > 0 || taskChats.has(relation.parentOrcaSessionId)) {
       out.push({ relation, ...hit })
-    } else if (taskChats.has(relation.parentOrcaSessionId)) {
-      out.push({ relation, subId: null, linked: false })
     }
   }
   return out.sort((a, b) => b.relation.recordedAt - a.relation.recordedAt)

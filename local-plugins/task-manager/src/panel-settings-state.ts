@@ -7,7 +7,12 @@ import {
   type ProjectField
 } from './domain/acceptance-project'
 import type { AcceptanceProject, AcceptanceProjectDraft } from './protocol'
-import { casesViewAtom, openCases, type AcceptanceTarget } from './panel-acceptance-state'
+import {
+  casesViewAtom,
+  openCases,
+  reloadDetailCases,
+  type AcceptanceTarget
+} from './panel-acceptance-state'
 import { tildePath } from './panel-format'
 import { errorText, pressArmed } from './panel-state'
 
@@ -88,9 +93,11 @@ export function viewSettings(): void {
 export function closeSettings(): void {
   set(settingsAtom, null)
   const view = read(casesViewAtom)
+  // 设置可能改过了，重新列出用例；没开用例页时交给子任务的「用例」页。
   if (view) {
-    // 设置可能改过了，重新列出用例。
     openCases(view)
+  } else {
+    void reloadDetailCases()
   }
 }
 

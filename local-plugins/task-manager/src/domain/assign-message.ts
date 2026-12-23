@@ -77,7 +77,8 @@ function subtaskCommands(id: string, context: Context): string[] {
   const { script, by } = commands(context)
   return [
     `- 阶段变化：${script} progress ${id} --stage <plan|dev|test|review> --note "<一句话进展>" ${by}`,
-    `- 关联派发（派出 worker 后）：${script} link ${id} --dispatch <ctx_…>`
+    `- 关联派发（派出 worker 后）：${script} link ${id} --dispatch <ctx_…>`,
+    `- 登记方案（方案定稿或改动后）：${script} plan ${id} --file <方案文档> ${by}`
   ]
 }
 

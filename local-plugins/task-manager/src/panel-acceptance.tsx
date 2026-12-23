@@ -1,9 +1,10 @@
-// 验收区：登记的提交、进入用例页的「验收」按钮与最近一次结果；任务与子任务共用。
+// 任务卡片的验收区：登记的提交、进入用例页的「验收」按钮与最近一次结果。
+// 结果的取法与显示也供子任务的「用例」页用。
 import { Box, Button, Row, Stack, Text, read } from 'orca'
-import { isClosed, type SubTask, type Task } from './domain/task-model'
-import type { AcceptanceResult, AcceptanceRun } from './protocol'
+import { isClosed, type Task } from './domain/task-model'
+import type { AcceptanceRef, AcceptanceResult, AcceptanceRun } from './protocol'
 import { hideHome, shortProducts } from './panel-format'
-import { openCases, runsAtom } from './panel-acceptance-state'
+import { openCases, runsAtom, type RunEntry } from './panel-acceptance-state'
 import { progressAtom, registrationKey } from './panel-progress-state'
 import { formatDateTime } from './panel-state'
 
@@ -40,7 +41,7 @@ function newestResult(
   }
 }
 
-function ResultView({ result }: { result: Shown }) {
+export function ResultView({ result }: { result: Shown }) {
   const local = result.source === 'local' || result.status === 'LOCAL_ADVISORY'
   const status = local ? 'LOCAL_ADVISORY' : result.status
   const counts =
@@ -61,9 +62,29 @@ function ResultView({ result }: { result: Shown }) {
   )
 }
 
-export function Acceptance({ task, sub }: { task: Task; sub?: SubTask }) {
-  const item = sub ?? task
-  const ref = item.acceptance
+/** 只认与当前登记一致的进度和执行状态。 */
+export function currentResult(
+  taskId: string,
+  itemId: string,
+  ref: AcceptanceRef
+): { entry: RunEntry | undefined; result: Shown | undefined } {
+  const registered = registrationKey(ref)
+  // 进度和执行状态都可能还是重新登记前读到的。
+  const latest = read(progressAtom)[taskId]?.data?.acceptance[itemId]
+  const stored = read(runsAtom)[itemId]
+  const entry = stored?.registered === registered ? stored : undefined
+  const result =
+    entry?.run?.state === 'running'
+      ? undefined
+      : newestResult(
+          latest && registrationKey(latest) === registered ? latest : undefined,
+          entry?.run
+        )
+  return { entry, result }
+}
+
+export function Acceptance({ task }: { task: Task }) {
+  const ref = task.acceptance
   if (!ref) {
     return (
       <Text size="xs" muted>
@@ -71,15 +92,8 @@ export function Acceptance({ task, sub }: { task: Task; sub?: SubTask }) {
       </Text>
     )
   }
-  const registered = registrationKey(ref)
-  // 进度和执行状态都可能还是重新登记前读到的：只认与当前登记一致的。
-  const latest = read(progressAtom)[task.id]?.data?.acceptance[item.id]
-  const stored = read(runsAtom)[item.id]
-  const run = stored?.registered === registered ? stored.run : undefined
-  const running = run?.state === 'running'
-  const result = running
-    ? undefined
-    : newestResult(latest && registrationKey(latest) === registered ? latest : undefined, run)
+  const { entry, result } = currentResult(task.id, task.id, ref)
+  const running = entry?.run?.state === 'running'
   return (
     <Stack gap="xs">
       <Row justify="between" align="center" gap="xs">
@@ -95,14 +109,14 @@ export function Acceptance({ task, sub }: { task: Task; sub?: SubTask }) {
           size="xs"
           variant="outline"
           icon="play"
-          onPress={() => openCases({ taskId: task.id, subId: sub?.id ?? null })}
+          onPress={() => openCases({ taskId: task.id, subId: null })}
         >
           验收
         </Button>
       </Row>
       {running ? <Text size="xs">正在验收…</Text> : null}
       {result ? <ResultView result={result} /> : null}
-      {result?.status === 'PASS' && result.source !== 'local' && !isClosed(item.status) ? (
+      {result?.status === 'PASS' && result.source !== 'local' && !isClosed(task.status) ? (
         <Text size="xs" tone="success">
           验收用例已通过，可改为已完成
         </Text>
