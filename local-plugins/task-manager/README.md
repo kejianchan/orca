@@ -35,11 +35,11 @@
 ## 指派给 Bot 与状态回写
 
 - 指派（卡片标题行的指派下拉，对应请求 `tasks.assign`）：Bot 列表来自 `orca bot list`，面板打开时预取并缓存（取不到或没有 Bot 时下拉禁用并提示，可点刷新重试）。下拉里选 Bot 只是待发，可随时改选；点旁边的「派给」才真正发送，点 × 取消。已指派的任务下拉里直接显示当前 Bot，另有「重新发送给 X」项可再发给同一个。发送中、失败（卡片就地一行错误，选择保留可重试）都在该卡片内显示。选中 Bot 后给它新开会话发 handoff。发送成功才记录：负责人、指派历史、操作记录；「待处理」的任务自动变「进行中」，其他状态不动。发送失败任务不变，面板显示简短原因（Bot 不存在 / 已暂停 / Bot 功能已关闭 / 没有权限 / 需要更新 Orca），详情写插件日志。已暂停的 Bot 发不出去。可重新指派给别的 Bot，历史保留。读取 Bot 列表仍用本机 Orca 的 `orca` 命令（插件会在 App 包、PATH 和常见位置里找）；发送不再依赖终端或会话，Orca 重启后也能用。
-- 回写命令（Bot 收到的消息里已带好路径，也可手动执行）。脚本会在每次指派前被插件自动同步到数据目录下的固定位置 `<数据目录>/bin/task.mjs`（macOS 为 `~/Library/Application Support/orca/task-manager/bin/task.mjs`），不随插件重装变化，所以已发出的消息不会失效；下面示例里的 `<插件目录>/bin/task.mjs` 也可换成这个路径：
+- 回写命令（Bot 收到的消息里已带好路径，也可手动执行）。脚本会由插件自动同步（时机见「子任务与开发进度」末尾）到数据目录下的固定位置 `<数据目录>/bin/task.mjs`（macOS 为 `~/Library/Application Support/orca/task-manager/bin/task.mjs`），不随插件重装变化，所以已发出的消息不会失效；下面示例里的 `<插件目录>/bin/task.mjs` 也可换成这个路径：
 
 ```bash
 node <插件目录>/bin/task.mjs status <T-n> <todo|doing|review|done|cancelled> [--note "说明"] [--by "回写人"]
-# 例：开工 / 交付待验收 / 验收通过
+# 例：开工 / 交付待验收 / 验收通过（done 须先通过检查，见下）
 node bin/task.mjs status T-3 doing --note "开始处理" --by Chen
 node bin/task.mjs status T-3 review --note "已交付：订单导出支持 Excel" --by Chen
 node bin/task.mjs status T-3 done --note "验收通过"
@@ -48,6 +48,10 @@ node bin/task.mjs --help
 
 用系统 `node` 直接运行（无需构建）。回写人取 `--by`，缺省取环境变量 `ORCA_TASK_BY`，都没有记为「命令行」。成功打印「已更新 …」，失败打印中文原因并返回非 0（1 业务失败，2 用法有误）。每次回写记入任务的操作记录并刷新更新时间；命令改文件后面板会自动刷新。
 
+- `status <编号> done` 先检查验收用例，不通过则拒绝（退出码 1，数据不变，输出原因和下一步）；改成其他状态、面板手动修改都不检查：
+  - 当前登记（用例引用与产品提交）最近一次面板验收须已结束且每条用例通过；终端手工执行的结果不算。登记改成不同内容后要重新跑。
+  - 子任务没登记时用父任务的登记和运行结果。
+  - 父任务另要求未取消的子任务全部「已完成」。
 - 命令与面板共用同一个 `tasks.json`，读-改-写都加文件锁（`tasks.json.lock`）；崩溃残留的锁超过 30 秒或持锁进程已不在会被自动接管。
 - 数据格式升到 `schemaVersion 2`：旧文件首次读写时自动补默认值，不丢数据；更旧版本的插件会拒绝读取新文件。
 
@@ -55,7 +59,7 @@ node bin/task.mjs --help
 
 - 子任务变为「进行中」时，待处理的父任务一起开工；子任务全部完成不改父任务状态。父任务或子任务已完成 / 已取消时不能指派，父任务关闭时不能添加子任务。
 - 按 Bot 筛选时，父任务或任一子任务指派给它都算命中；「未指派」要求全都没有指派。
-- 回写命令（状态由指派消息里的约定约束，命令本身不拦截）：
+- 回写命令（改为 `done` 会检查验收用例，见「指派给 Bot 与状态回写」）：
 
 ```bash
 node bin/task.mjs add T-3 --title "标题" [--desc "描述"]
@@ -70,7 +74,7 @@ node bin/task.mjs acceptance T-3.1 --ref chen-qa@<40位SHA>:cases/<用例名> --
 node bin/task.mjs acceptance T-3.1 --remove
 ```
 
-脚本分两个文件（`task.mjs` 与 `task-data.mjs`），在指派前、面板新增或修改子任务、保存验收设置时一起同步到 `<数据目录>/bin/`。
+脚本分三个文件（`task.mjs`、`task-data.mjs`、`task-gate.mjs`），在指派前、面板新增或修改子任务、保存验收设置、以及插件后台启动后第一次读任务列表时一起同步到 `<数据目录>/bin/`。
 
 - 派发进度读 Orca 用户数据目录的 `session-relations.json`（只读）和 `orca orchestration worker-show` / `task-list`；没有会话编号的老指派需手动关联。已结束派发的标题与报告路径缓存在 `<数据目录>/dispatch-cache.json`，可随时删除。
 - 一条派发可关联多个子任务：`link` 只加到目标子任务，`link --remove` 只取消目标子任务；派发显示在关联的每个子任务下，续派继承上一条派发的全部子任务。

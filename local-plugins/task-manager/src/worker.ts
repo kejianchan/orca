@@ -24,6 +24,7 @@ import {
   newId,
   notFound,
   reason,
+  syncCli,
   type WorkerContext,
   type WorkerDeps
 } from './worker-shared'
@@ -90,10 +91,16 @@ export default function activate(orca: OrcaWorkerApi): void {
   registerProgressHandlers(context)
   registerAcceptanceHandlers(context)
   const inflightAssign = new Set<string>()
-  // 回写脚本只在指派前、子任务改动时复制到数据目录下的固定位置；激活时不写数据目录，
-  // 否则 orca plugin test / check 也会写到真实数据目录。
+  // 激活时不写数据目录，否则 orca plugin test / check 也会写到真实数据目录。
+  // 回写脚本除指派、子任务与验收设置改动外，启动后第一次读列表时也同步一次：
+  // 否则更新插件后，固定位置仍是旧命令。
+  let firstSync: Promise<void> | null = null
 
-  orca.panels.handle('tasks.list', () => listTasks(store()))
+  orca.panels.handle('tasks.list', async () => {
+    firstSync ??= syncCli(context)
+    await firstSync
+    return listTasks(store())
+  })
 
   orca.panels.handle('tasks.create', async (input) => {
     const checked = validateInput(input)

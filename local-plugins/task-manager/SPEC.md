@@ -200,7 +200,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 指派（`tasks.assign { id, bot }`）
 
-1. 读任务，生成 handoff 消息：主题 `任务 T-n：标题`；正文含编号、标题、来源、优先级、计划日期、截止日期、描述，末尾写明状态回写方法（开工 `doing`、交付 `review`〔待验收〕、主人验收通过后 `done`〔已完成〕），命令形如 `node '<数据目录>/bin/task.mjs' status T-n doing --note "…" --by '<Bot 名>'`。路径是固定位置而不是插件安装目录：安装目录带内容哈希（`plugins/local.task-manager/<哈希>/`），每次重装都会变，已发给 Bot 的消息会失效。每次指派前（不在 worker 激活时，避免 `orca plugin test / check` 写到真实数据目录），把插件目录（`import.meta.url` 上两级）里的 `bin/task.mjs` 复制到 `<数据目录>/bin/task.mjs`（内容不同才覆盖，tmp + rename）；复制失败则抛 `cli_install_failed`，不发送、不改数据。路径用单引号包裹以容纳空格。
+1. 读任务，生成 handoff 消息：主题 `任务 T-n：标题`；正文含编号、标题、来源、优先级、计划日期、截止日期、描述，末尾写明状态回写方法（开工 `doing`、交付 `review`〔待验收〕、`done`〔已完成〕须主人在面板跑过验收且全部通过，否则命令拒绝；并写明不要代跑、不要直接改数据文件），命令形如 `node '<数据目录>/bin/task.mjs' status T-n doing --note "…" --by '<Bot 名>'`。路径是固定位置而不是插件安装目录：安装目录带内容哈希（`plugins/local.task-manager/<哈希>/`），每次重装都会变，已发给 Bot 的消息会失效。每次指派前，把插件目录里的 `bin/task-data.mjs`、`bin/task-gate.mjs`、`bin/task.mjs` 复制到 `<数据目录>/bin/`（内容不同才覆盖，tmp + rename，入口 `task.mjs` 最后）；复制失败则抛 `cli_install_failed`，不发送、不改数据。此外后台启动后第一次 `tasks.list`、子任务改动、保存验收设置时也同步（失败只写日志）；worker 激活时不写数据目录。路径用单引号包裹以容纳空格。
 2. 调宿主方法 `bots.handoff { bot, title: <主题>, body: <正文> }`（需 capability `bots:handoff`），给该 Bot 新开会话并投递 handoff。**不再用 `orca orchestration send`**：命令行发送要靠调用方的终端或会话身份，worker 没有（环境变量被收窄），CLI 会隐式借用焦点工作区的活动终端，Orca 重启后直接报错。发件人由 Orca 按调用方插件确定为 `plugin:local.task-manager`，插件不传也不能传；Bot 读到的发件人是「plugin "任务管理" (local.task-manager)」，不会显示成主人的指令。先用 `orca.host.has('bots.handoff')` 判断宿主有没有该方法，没有则直接报 `orca_outdated`（不准备脚本、不改数据）。
    - 回复：插件不收信。投递的信里没有 `[Reply:]` 提示，并声明「插件不接收回复」；正文开头写「此消息由任务管理插件发送，插件不接收回复，进展请用下面的回写命令」。Bot 若仍对它 reply，Orca 会拒绝并说明（`plugin_no_reply`：「plugin:… is a plugin, and a plugin does not receive replies, so no reply was sent…」），不会把回复投进别人的信箱；请求结束的通知按「发件人已不在」安静处理（不给插件、也不给别人发信）。
 3. 成功后才写数据：`assignee=bot`、`assignHistory` 追加（bot、时间）、`activity` 追加一条 `assign`；状态为「待处理」时改「进行中」（写进该条记录的 note），其他状态不动；推送 `tasks.changed`。
@@ -218,6 +218,16 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 记入该任务 `activity`（时间、回写人、`status`、旧 → 新、note）并刷新 `updatedAt`。
 - 数据目录解析（含 `ORCA_TASK_MANAGER_DATA_DIR`）、原子写 + `.bak`、损坏保护、schemaVersion 检查与 worker 一致；v1 文件由命令迁移后写回 v2。数据文件不存在时不创建，提示先在面板创建任务。
 - 退出码：0 成功；1 失败（编号不存在 / 文件损坏 / 版本过新 / 被占用 / 写入失败）；2 用法有误（参数缺失、状态非法、编号格式不对）。错误信息输出到 stderr，均为中文。
+
+### 完成检查
+
+- `status <编号> done` 先检查再改，检查与改状态在同一把数据文件锁内；改成其他状态、面板手动修改不检查；已是「已完成」时提示无需更新，不检查。
+- 用哪份登记：自己登记了用自己的；子任务没登记时用父任务的登记和父任务的执行记录；都没有则拒绝。
+- 通过：与当前登记（引用与产品提交）完全一致的面板执行里取最近开始的一次，须已正常结束且清单里每条用例通过。失败、没跑成、被停止、没结束、有用例没执行或被跳过、清单为空、记录读不出来都不算。退出码 0 与 3 都算通过，不看 `final_status`。终端手工执行的结果不算。
+- 登记改成不同内容后旧结果作废；内容相同的重复登记、换回原内容时原结果仍有效。
+- 父任务另要求未取消的子任务全部「已完成」，且父任务自己登记的用例通过。
+- 拒绝：退出码 1，状态、操作记录、派发关联不变；stderr 为 `失败：<编号> 不能改为「已完成」：<原因>`，借用父任务登记时原因前加「（用父任务 T-n 登记的用例）」。多种原因只报一个，子任务没完成优先于用例。
+- 判定在 `bin/task-gate.mjs`，须与面板判定（`acceptance-runs.ts`、`acceptance-run.ts`）一致。
 
 ### 文件锁
 
@@ -263,7 +273,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 文件
 
-`src/domain/subtask-rules.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）与 `bin/task-data.mjs`（数据层）。
+`src/domain/subtask-rules.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
 
 ### 界面
 

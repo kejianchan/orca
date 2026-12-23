@@ -1,0 +1,217 @@
+// 改为「已完成」前的用例检查，只读面板的执行记录。随 task.mjs 一起复制到固定位置。
+// 判定与面板一致（src/integration/acceptance-runs.ts 的 listRuns / probeRun / readRun、
+// src/domain/acceptance-run.ts 的 judgeRun；改那边时必须同步改这里，src/storage/task-cli-gate.test.ts 逐项对照）。
+import { execFile } from 'node:child_process'
+import { readFile, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+
+// 0 = 权威通过，3 = 本地判定通过。
+const PASS_EXIT_CODES = [0, 3]
+const OUTCOMES = ['PASS', 'FAIL', 'BLOCKED']
+
+const NO_REGISTRATION =
+  '还没有登记验收用例。请先登记，再请主人在面板点「开始验收」；不需要用例的，由主人在面板手动修改'
+const NEVER_RUN = '当前登记的用例还没有在面板跑过（重新登记后要重新跑）。请主人在面板点「开始验收」'
+const RUNNING = '最近一次验收还没有结束。请等它跑完'
+const STOPPED = '最近一次验收被停止了。请主人在面板重新验收'
+const BLOCKED = '最近一次验收没跑成。请主人在面板查看原因后重新验收'
+const notAllPassed = (passed, total) =>
+  `最近一次验收没有全部通过（通过 ${passed}/${total}）。请修好后重新登记，再请主人在面板验收`
+
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+const text = (v) => (typeof v === 'string' ? v : '')
+
+async function readJson(path) {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+const isRunRecord = (v) =>
+  isRecord(v) &&
+  ['runId', 'taskId', 'itemId', 'caseName', 'ref', 'startedAt'].every(
+    (name) => typeof v[name] === 'string'
+  ) &&
+  typeof v.pid === 'number' &&
+  Array.isArray(v.products) &&
+  Array.isArray(v.cases)
+
+const productKey = (products) => [...products].sort().join(' ')
+
+/** 与当前登记完全一致的执行里最近开始的一次；没有返回 undefined。 */
+async function latestRun(root, taskId, itemId, acceptance) {
+  let names
+  try {
+    names = await readdir(root)
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return undefined
+    }
+    throw error
+  }
+  const records = await Promise.all(names.map((name) => readJson(join(root, name, 'run.json'))))
+  const products = productKey(acceptance.products)
+  return records
+    .filter(isRunRecord)
+    .filter(
+      (r) =>
+        r.taskId === taskId &&
+        r.itemId === itemId &&
+        r.ref === acceptance.ref &&
+        productKey(r.products) === products
+    )
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
+}
+
+/** 进程号可能被复用，只认命令行带本次编号的进程组（同 acceptance-process.ts 的 isRunAlive）。 */
+function isRunAlive(pid, runId) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'ps',
+      ['-A', '-ww', '-o', 'pgid=,stat=,command='],
+      { maxBuffer: 32 * 1024 * 1024 },
+      (error, stdout) => {
+        if (error) {
+          reject(error)
+          return
+        }
+        resolve(
+          stdout.split('\n').some((line) => {
+            const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line)
+            return Boolean(
+              match &&
+              !match[2].startsWith('Z') &&
+              Number(match[1]) === pid &&
+              match[3].includes(runId)
+            )
+          })
+        )
+      }
+    )
+  })
+}
+
+/** 停止标记、是否在跑、退出记录（同 probeRun）。 */
+async function probeRun(dir, record) {
+  const stopping = await readJson(join(dir, 'stopping.json'))
+  const stopped = await readJson(join(dir, 'stopped.json'))
+  const readExit = () => readJson(join(dir, 'exit.json'))
+  let exit = await readExit()
+  let alive = false
+  if (!stopped && (stopping || !exit)) {
+    alive = await isRunAlive(record.pid, record.runId)
+    if (!alive && !exit) {
+      // 脚本可能刚好在两次读取之间记下退出码并结束。
+      exit = await readExit()
+    }
+  }
+  const marker = stopped ?? (alive ? null : stopping)
+  return {
+    stopped: isRecord(marker),
+    running: !marker && alive && (!exit || Boolean(stopping)),
+    code: isRecord(exit) && typeof exit.code === 'number' ? exit.code : null
+  }
+}
+
+/** result.json 的引用、产品提交与执行记录一致，且带合法的 outcome。 */
+function isResultOf(json, record) {
+  if (!isRecord(json) || json.acceptance_ref !== record.ref || !OUTCOMES.includes(json.outcome)) {
+    return false
+  }
+  const found = Array.isArray(json.product_commits) ? json.product_commits : []
+  return (
+    found.length === record.products.length &&
+    productKey(found.map((p) => (isRecord(p) ? `${text(p.repo)}=${text(p.sha)}` : ''))) ===
+      productKey(record.products)
+  )
+}
+
+async function findResult(dir, record) {
+  // 权威执行与本地执行两种布局。
+  for (const root of [
+    join(dir, 'evidence', record.caseName),
+    join(dir, 'evidence', '_local', record.caseName)
+  ]) {
+    const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries.filter((e) => e.isDirectory())) {
+      const json = await readJson(join(root, entry.name, 'result.json'))
+      if (isResultOf(json, record)) {
+        return json
+      }
+    }
+  }
+  return null
+}
+
+/** 清单里通过的条数；同一编号出现多次时失败优先。 */
+function passedCount(cases, result) {
+  const passed = new Map()
+  for (const suite of Array.isArray(result.suites) ? result.suites : []) {
+    for (const t of isRecord(suite) && Array.isArray(suite.tests) ? suite.tests : []) {
+      if (isRecord(t)) {
+        const id = text(t.id)
+        passed.set(id, t.status === 'passed' && passed.get(id) !== false)
+      }
+    }
+  }
+  return cases.filter((item) => passed.get(item.id)).length
+}
+
+/** 这份登记的最近一次面板验收没通过的原因；通过返回 null。 */
+async function runReason(dataDir, taskId, itemId, acceptance) {
+  const root = join(dataDir, 'acceptance-runs')
+  const record = await latestRun(root, taskId, itemId, acceptance)
+  if (!record) {
+    return NEVER_RUN
+  }
+  if (!record.cases.every((item) => isRecord(item) && typeof item.id === 'string')) {
+    return BLOCKED
+  }
+  const dir = join(root, record.runId)
+  const { stopped, running, code } = await probeRun(dir, record)
+  if (stopped) {
+    return STOPPED
+  }
+  if (running) {
+    return RUNNING
+  }
+  const result = await findResult(dir, record)
+  const total = record.cases.length
+  if (!result || code === null || result.outcome === 'BLOCKED' || total === 0) {
+    return BLOCKED
+  }
+  // 证据自检在 result.json 之后：没过时只有退出码能看出来。
+  if (result.outcome === 'PASS' && !PASS_EXIT_CODES.includes(code)) {
+    return BLOCKED
+  }
+  const passed = passedCount(record.cases, result)
+  return result.outcome === 'PASS' && passed === total ? null : notAllPassed(passed, total)
+}
+
+/**
+ * item（task 本身或它的子任务）能否改为已完成：能返回 null，否则返回原因。
+ * 父任务先看子任务；子任务没登记时用父任务的登记和父任务的执行记录。
+ */
+export async function checkGate(dataDir, task, item) {
+  if (item === task) {
+    const open = (task.subtasks ?? []).filter(
+      (s) => s.status !== 'done' && s.status !== 'cancelled'
+    )
+    if (open.length > 0) {
+      return `还有子任务没完成：${open.map((s) => s.key).join('、')}`
+    }
+  }
+  const source = item.acceptance ? item : task.acceptance ? task : null
+  if (!source) {
+    return NO_REGISTRATION
+  }
+  // 读记录或查进程出错一律按没跑成，不放行。
+  const reason = await runReason(dataDir, task.id, source.id, source.acceptance).catch(
+    () => BLOCKED
+  )
+  return reason === null || source === item
+    ? reason
+    : `（用父任务 ${task.key} 登记的用例）${reason}`
+}
