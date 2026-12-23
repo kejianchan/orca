@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { ExternalLink, ImageOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import {
@@ -110,10 +110,10 @@ function GeneratedScreenList({
           {projectUrl ? (
             <Button
               size="xs"
-              variant="ghost"
-              className="max-w-full text-chat-foreground-faint"
+              variant="chat-tool"
+              className="max-w-full"
               title={projectUrl}
-              onClick={() => openHttpLink(projectUrl, { forceSystemBrowser: true })}
+              onClick={() => void openSystemHttpLink(projectUrl)}
             >
               <ExternalLink aria-hidden />
               <span className="truncate">

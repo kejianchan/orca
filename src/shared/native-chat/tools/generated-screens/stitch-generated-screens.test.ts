@@ -41,3 +41,17 @@ it('reads screens from the JSON text of a result that kept no structured content
   expect(readStitchGeneratedScreens(result(text.slice(0, -5)))).toEqual([])
   expect(readStitchGeneratedScreens(result('Generated one screen.'))).toEqual([])
 })
+
+it('bounds an abnormal reply to 20 screens and 200-character titles without splitting a pair', () => {
+  const screens = Array.from({ length: 25 }, (_, index) => ({
+    id: `${index}`,
+    title: `${'t'.repeat(199)}\u{1F600}`
+  }))
+
+  const read = readStitchGeneratedScreens({
+    structuredContent: { outputComponents: [{ design: { screens } }] }
+  })
+
+  expect(read.map((screen) => screen.id)).toEqual(screens.slice(0, 20).map((screen) => screen.id))
+  expect(read[0]?.title).toBe('t'.repeat(199))
+})

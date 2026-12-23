@@ -66,3 +66,6 @@ nativeChatRunGeneratedScreens(blocks: readonly NativeChatBlock[]): NativeChatGen
 - 取图完成后一次性写入该行；取图期间不占位。
 - 自动重试后仍失败：保留标题，缺省 `imagePath`，界面显示「预览不可用」。
 - 整轮收起后，带 `generatedScreens` 的行仍留在外面；只有 Stitch 旧卡片的行不再因此留在外面。
+- 一次结果最多取前 20 张画面（正常一次最多 5 张）；标题最多 200 字符，截断不拆开代理对。
+- Claude 取图走会话自身的权限检查；被拒绝（或请求超时）后不重试，同一次调用余下的画面只留标题。
+- Codex 取图不经确认：只调用只读取图的 `download_file`，且文件名须符合 `screenshotName` 的格式。

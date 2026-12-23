@@ -39,9 +39,10 @@ it('keeps a row’s screens through the schema and a repeat of the same row', ()
   const saved: AgentJournalToolCallItem = { ...call, state: 'running', generatedScreens }
   expect(AgentJournalItemBodySchema.parse(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
 
+  const held = { itemId: 'i', revision: 1, sequence: 1, observedAt: 0, body: saved }
   const result = resolveJournalGuardedItem(
     {
-      item: () => ({ body: saved }) as never,
+      item: () => held,
       itemBody: () => saved
     },
     { kind: 'guarded-item', identity, body: call, change: 'close', keepsSavedCall: true },

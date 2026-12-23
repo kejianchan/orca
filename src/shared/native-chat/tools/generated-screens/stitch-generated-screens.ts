@@ -1,5 +1,6 @@
 // Reads Stitch's tool results; the format is pinned in docs/reference/stitch-screens-in-chat.md.
 
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import type { NativeChatGeneratedScreen } from '../native-chat-tool-identity'
 
 const STITCH_RESOURCE_PREFIX = 'ui://stitch.googleapis.com/'
@@ -7,6 +8,9 @@ const STITCH_PROJECT_URL = 'https://stitch.withgoogle.com/projects/'
 const PROJECT_ID = /^\d+$/
 // The name goes back to the server as a tool argument, so nothing but this shape passes.
 const SCREENSHOT_NAME = /^projects\/\d+\/files\/[A-Za-z0-9_-]+$/
+// A call makes at most 5; an abnormal reply must not start downloads and prompts without end.
+const MAX_SCREENS = 20
+const MAX_TITLE_LENGTH = 200
 
 export type StitchGeneratedScreen = Omit<NativeChatGeneratedScreen, 'imagePath'> & {
   screenshotName?: string
@@ -76,7 +80,7 @@ export function readStitchGeneratedScreens(result: unknown): StitchGeneratedScre
       const name = isRecord(screenshot) ? screenshot.name : undefined
       screens.set(id, {
         id,
-        title,
+        title: sliceAtCodeUnitLimit(title, MAX_TITLE_LENGTH),
         ...(width === undefined ? {} : { width }),
         ...(height === undefined ? {} : { height }),
         ...(projectUrl ? { projectUrl } : {}),
@@ -84,5 +88,5 @@ export function readStitchGeneratedScreens(result: unknown): StitchGeneratedScre
       })
     }
   }
-  return [...screens.values()]
+  return [...screens.values()].slice(0, MAX_SCREENS)
 }
