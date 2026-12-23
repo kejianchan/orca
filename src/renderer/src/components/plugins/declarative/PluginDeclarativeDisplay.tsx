@@ -10,7 +10,7 @@ const SOFT_BADGE_VARIANT = {
   accent: 'accentSoft',
   info: 'info',
   success: 'success',
-  warning: 'warning',
+  warning: 'warningSoft',
   danger: 'dangerSoft'
 } as const
 
@@ -23,19 +23,7 @@ export function PluginDeclarativeBadge({
   children: React.ReactNode
 }): React.JSX.Element {
   if (appearance === 'soft') {
-    return (
-      <Badge
-        variant={SOFT_BADGE_VARIANT[tone ?? 'neutral']}
-        // The bare warning text is under 4.5:1 on a muted surface in light mode.
-        className={
-          tone === 'warning'
-            ? 'text-[color:color-mix(in_srgb,var(--status-warning-text)_90%,var(--foreground))]'
-            : undefined
-        }
-      >
-        {children}
-      </Badge>
-    )
+    return <Badge variant={SOFT_BADGE_VARIANT[tone ?? 'neutral']}>{children}</Badge>
   }
   switch (tone) {
     case 'accent':
