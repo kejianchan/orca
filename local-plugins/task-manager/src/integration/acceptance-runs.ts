@@ -7,6 +7,7 @@ import { judgeRun, outcomeState } from '../domain/acceptance-run'
 import type { AcceptanceRef, AcceptanceRun } from '../domain/task-model'
 import { isRecord } from '../type-guards'
 import { isRunAlive } from './acceptance-process'
+import { listShots, type Shots } from './acceptance-shots'
 
 export type RunRecord = {
   runId: string
@@ -111,6 +112,16 @@ async function readReports(evidence: readonly string[]) {
 const modifiedAt = async (path: string): Promise<string> =>
   (await stat(path).catch(() => null))?.mtime.toISOString() ?? ''
 
+/** 这次执行的截图；只认自动用例。 */
+export async function runShots(dataDir: string, record: RunRecord): Promise<Shots> {
+  const dir = join(runsRoot(dataDir), record.runId)
+  return listShots(
+    dir,
+    await evidenceRuns(dir, record.caseName),
+    record.cases.map((item) => item.id)
+  )
+}
+
 /** 停止标记与进程存活；不读日志和报告。 */
 export async function probeRun(dataDir: string, record: RunRecord) {
   const dir = join(runsRoot(dataDir), record.runId)
@@ -145,7 +156,7 @@ export async function readRun(dataDir: string, record: RunRecord): Promise<Accep
   const evidence = await evidenceRuns(dir, record.caseName)
   const result = await findResult(record, evidence)
   const output = join(dir, 'output.log')
-  return judgeRun({
+  const run = judgeRun({
     ...record,
     ...(await readReports(evidence)),
     stoppedAt,
@@ -156,6 +167,9 @@ export async function readRun(dataDir: string, record: RunRecord): Promise<Accep
     endedAt: isRecord(exit) ? String(exit.at) : await modifiedAt(output),
     evidenceDir: result?.dir ?? evidence[0] ?? ''
   })
+  // 截图列不出来不影响执行状态。
+  const shots = await runShots(dataDir, record).catch(() => null)
+  return shots && Object.keys(shots.byCase).length > 0 ? { ...run, shots: shots.byCase } : run
 }
 
 /** 与登记完全一致的记录，保持新的在前。 */

@@ -3,7 +3,6 @@
 //
 // 无构建步骤、无依赖，用系统 node（>=18）直接运行；与 Orca 插件 worker 读写同一个 tasks.json。
 import { statSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   CliError,
@@ -15,12 +14,13 @@ import {
   STATUSES,
   findOwnDispatch,
   readData,
+  readPlanFile,
   removePlan,
   resolveDataDir,
   stagePlan,
   transact
 } from './task-data.mjs'
-import { checkGate, releaseRefusal } from './task-gate.mjs'
+import { checkGate, deleteRefusal, releaseRefusal } from './task-gate.mjs'
 
 const STATUS_LABELS = {
   todo: '待处理',
@@ -40,7 +40,6 @@ const MAX_SUBTASKS = 50
 // 标题只能一行（同 task-model.ts 的 singleLine）。
 // oxlint-disable-next-line no-control-regex -- 正是要替换控制字符
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
-const PLAN_MAX_BYTES = 1024 * 1024
 // 与 src/domain/acceptance.ts 一致。
 const ACCEPTANCE_REF = /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:cases\/[a-z0-9][a-z0-9-]*$/
 const PRODUCT = /^[a-z0-9][a-z0-9_-]*=[0-9a-f]{40}$/
@@ -451,36 +450,6 @@ async function runAcceptance([, rawKey], options, env) {
   }
 }
 
-/** 读方案文档；任何不合格都按用法有误处理，此时数据还没动。 */
-async function readPlanFile(file) {
-  const path = resolve(file)
-  let info
-  let bytes
-  try {
-    info = await stat(path)
-    // 先看类型与大小再读：管道会卡住，超大文件不必读进来。
-    bytes = info.isFile() && info.size <= PLAN_MAX_BYTES ? await readFile(path) : null
-  } catch (error) {
-    throw usage(`读不到方案文档：${path}（${error.code ?? error.message}）`)
-  }
-  if (!info.isFile()) {
-    throw usage(`--file 须是普通文件：${path}`)
-  }
-  if (!bytes || bytes.length > PLAN_MAX_BYTES) {
-    throw usage('方案文档不能超过 1 MB')
-  }
-  let content
-  try {
-    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw usage('方案文档须是 UTF-8 文本')
-  }
-  if (content.trim() === '') {
-    throw usage('方案文档内容为空')
-  }
-  return { path, content }
-}
-
 async function runPlan([, rawKey], options, env) {
   const key = keyOf('plan', rawKey, 'sub')
   const { file, text, remove } = options
@@ -568,7 +537,15 @@ async function runLink([, rawKey], options, env) {
   }
 }
 
+/** 命令不提供删除：只说明为什么，永远不写数据。 */
+async function runDelete([, rawKey], options, env) {
+  const key = keyOf('delete', rawKey, 'any')
+  const { task, item } = find(await readData(join(resolveDataDir(env), DATA_FILE)), key)
+  throw new CliError(deleteRefusal(task, item) ?? '命令不支持删除，请主人在面板删除')
+}
+
 const COMMANDS = {
+  delete: { run: runDelete, args: 2, options: [], usage: 'delete <编号>' },
   status: {
     run: runStatus,
     args: 3,
@@ -618,7 +595,9 @@ async function main(argv, env) {
   const name = positional[0]
   if (!Object.hasOwn(COMMANDS, name)) {
     throw usage(
-      `不认识的命令：${name}。支持 ${Object.keys(COMMANDS).join(' / ')}（--help 查看用法）`
+      `不认识的命令：${name}。支持 ${Object.keys(COMMANDS)
+        .filter((command) => command !== 'delete')
+        .join(' / ')}（--help 查看用法）`
     )
   }
   const command = COMMANDS[name]

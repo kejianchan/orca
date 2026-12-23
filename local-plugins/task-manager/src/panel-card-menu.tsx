@@ -6,6 +6,8 @@ import { RICH } from './panel-ui'
 export type MenuTarget = {
   id: string
   key: string
+  /** 不能删的原因；null = 能删。置灰控件不出悬停提示，原因要写成可见文字。 */
+  deleteRefusal: string | null
   edit: () => void
   confirmDelete: () => Promise<void>
 }
@@ -24,7 +26,13 @@ export function MenuButton({ target }: { target: MenuTarget }) {
       size: 'xs',
       items: [
         { key: 'edit', label: '编辑', icon: 'edit' },
-        { key: 'delete', label: '删除', icon: 'delete', tone: 'danger' }
+        {
+          key: 'delete',
+          label: target.deleteRefusal ? `删除（${target.deleteRefusal}）` : '删除',
+          icon: 'delete',
+          tone: 'danger',
+          disabled: target.deleteRefusal !== null
+        }
       ],
       onAction: ({ key }: { key: string }) => {
         if (key === 'edit') {
@@ -47,7 +55,8 @@ export function MenuButton({ target }: { target: MenuTarget }) {
 }
 
 export function MenuRows({ target }: { target: MenuTarget }) {
-  const armed = read(deleteArmAtom)?.id === target.id
+  // 确认打开期间状态变了：确认行消失。
+  const armed = read(deleteArmAtom)?.id === target.id && target.deleteRefusal === null
   const open = !RICH && read(menuRowAtom) === target.id
   if (armed) {
     return (
@@ -87,6 +96,7 @@ export function MenuRows({ target }: { target: MenuTarget }) {
         variant="outline"
         tone="danger"
         icon="delete"
+        disabled={target.deleteRefusal !== null}
         onPress={() => {
           set(menuRowAtom, '')
           armDelete(target.id)
@@ -94,6 +104,11 @@ export function MenuRows({ target }: { target: MenuTarget }) {
       >
         删除
       </Button>
+      {target.deleteRefusal ? (
+        <Text size="xs" muted>
+          {target.deleteRefusal}
+        </Text>
+      ) : null}
     </Box>
   ) : null
 }

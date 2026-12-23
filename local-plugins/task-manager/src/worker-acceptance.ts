@@ -7,6 +7,7 @@ import { removeProject, saveProject } from './integration/acceptance-projects'
 import {
   acceptanceStatus,
   listAcceptanceCases,
+  openShot,
   startAcceptance,
   stopAcceptance,
   type AcceptanceTarget
@@ -59,6 +60,10 @@ export function registerAcceptanceHandlers(context: WorkerContext): void {
   )
   panels.handle('acceptance.status', (input) => run(input, acceptanceStatus))
   panels.handle('acceptance.stop', (input) => run(input, stopAcceptance))
+  panels.handle('acceptance.openShot', async (input) => {
+    await run(input, (target) => openShot(target, input, context.deps().openFile))
+    return { ok: true as const }
+  })
   // 只有面板能标人工用例；命令没有入口。
   panels.handle('acceptance.mark', async (input) => {
     const result = await run(input, async (target) => {

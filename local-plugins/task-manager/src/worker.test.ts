@@ -190,6 +190,7 @@ test('改状态与删除', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => errorCode(e) === 'invalid'
   )
+  await w().request('tasks.setStatus', { id: t.id, status: 'todo' })
   assert.deepEqual(await w().request('tasks.delete', { id: t.id }), { ok: true })
   assert.deepEqual((await w().request('tasks.list')).tasks, [])
   await assert.rejects(

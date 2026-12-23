@@ -1,5 +1,6 @@
 // 子任务详情「方案」「用例」页的 `orca plugin check` / `shot` 场景，数据都是虚构的。
 import { set } from 'orca'
+import { passArmAtom } from './panel-pass-state'
 import { detailTabAtom } from './panel-state'
 import {
   casesScenario,
@@ -90,7 +91,68 @@ const casesTabScenario = (subId: string) => {
   }
 }
 
+/** 就地验收执行中：分组、人工标记、展开着的截图清单。 */
+const inPlaceScenario = () => {
+  const base = casesTabScenario('sub-2')
+  const current = run('running', ['passed', 'pending', 'pending'])
+  return {
+    ...base,
+    persisted: {
+      plugin: { ...detailOf('sub-2'), acceptanceOpenCases: { 'sub-2:T01': true } }
+    },
+    requests: {
+      ...base.requests,
+      'acceptance.cases': () => ({
+        ref: registered.ref,
+        products: registered.products,
+        projectId: 'proj-1',
+        projectRoot: '/Users/demo/work',
+        cases: [
+          { id: 'T01', title: '操作类用例带截图', scenario: null, manual: false },
+          { id: 'M01', title: '面板最窄时没有横向滚动条', scenario: null, manual: true }
+        ]
+      }),
+      'acceptance.status': () => ({
+        run: { ...current, shots: { T01: ['T01.png', 'T01-1-打开菜单后的很长截图名称.png'] } },
+        manualIds: ['M01'],
+        manual: {},
+        marksCorrupt: false
+      })
+    }
+  }
+}
+
+/** 两边都没登记：直接通过。confirming = 确认打开着。 */
+const directPassScenario = (confirming: boolean) => {
+  const tasks = withSubtasks.map((item) => ({ ...item, acceptance: null }))
+  const base = subtaskScenario(detailOf('sub-1'))
+  const open = tasks.map((item) => ({
+    ...item,
+    ...(item.subtasks && {
+      subtasks: item.subtasks.map((sub) =>
+        sub.id === 'sub-1' ? { ...sub, status: 'doing' as const } : sub
+      )
+    })
+  }))
+  const list = listOn('acceptance', open)
+  return {
+    ...base,
+    requests: {
+      ...base.requests,
+      'tasks.list': () => {
+        if (confirming) {
+          set(passArmAtom, { subId: 'sub-1', busy: false })
+        }
+        return list()
+      }
+    }
+  }
+}
+
 export const subtaskTabScenarios = {
+  子任务就地验收: inPlaceScenario(),
+  子任务可直接通过: directPassScenario(false),
+  子任务直接通过确认: directPassScenario(true),
   子任务方案页: planScenario(),
   子任务用例页: casesTabScenario('sub-2'),
   子任务用例页看父任务: casesTabScenario('sub-1')

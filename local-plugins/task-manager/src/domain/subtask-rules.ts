@@ -10,9 +10,14 @@ import {
   type SubTask,
   type Task
 } from './task-model'
+import { subtaskDeleteRefusal } from './task-delete'
 import type { SubTaskPatch } from '../protocol'
 
-export type RuleFailure = { ok: false; code: 'invalid' | 'closed' | 'not_found'; message: string }
+export type RuleFailure = {
+  ok: false
+  code: 'invalid' | 'closed' | 'not_found' | 'started' | 'has_cases'
+  message: string
+}
 export type RuleResult = { ok: true; task: Task } | RuleFailure
 
 const failure = (code: RuleFailure['code'], message: string): RuleFailure => ({
@@ -160,8 +165,13 @@ export function updateSubtask(
 }
 
 export function deleteSubtask(task: Task, subId: string, now: string): RuleResult {
-  if (!findSubtask(task, subId)) {
+  const sub = findSubtask(task, subId)
+  if (!sub) {
     return failure('not_found', SUB_NOT_FOUND)
+  }
+  const refusal = subtaskDeleteRefusal(sub)
+  if (refusal) {
+    return failure('started', refusal)
   }
   return {
     ok: true,
@@ -173,6 +183,38 @@ export function deleteSubtask(task: Task, subId: string, now: string): RuleResul
       updatedAt: now
     }
   }
+}
+
+const hasCases = (task: Task, sub: SubTask): boolean =>
+  Boolean(task.acceptance) || Boolean(sub.acceptance)
+
+/** 子任务和父任务都没登记用例、且子任务未关闭时，主人可以直接通过。 */
+export function canPassDirectly(task: Task, sub: SubTask): boolean {
+  return !isClosed(sub.status) && !hasCases(task, sub)
+}
+
+export function passSubtask(task: Task, subId: string, now: string, by: string): RuleResult {
+  const sub = findSubtask(task, subId)
+  if (!sub) {
+    return failure('not_found', SUB_NOT_FOUND)
+  }
+  if (isClosed(sub.status)) {
+    return failure('closed', SUB_CLOSED)
+  }
+  if (hasCases(task, sub)) {
+    return failure('has_cases', '已登记验收用例，请在用例页验收')
+  }
+  const note = '没有验收用例，主人直接通过'
+  const after: SubTask = {
+    ...sub,
+    status: 'done',
+    activity: [
+      ...sub.activity,
+      { at: now, by, action: 'status', from: sub.status, to: 'done', note }
+    ],
+    updatedAt: now
+  }
+  return { ok: true, task: replaceSubtask(task, sub, after, by) }
 }
 
 /** 发消息前的检查。 */

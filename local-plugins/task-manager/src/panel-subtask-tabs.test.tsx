@@ -94,10 +94,11 @@ test('登记更新后换成新方案，晚回来的旧请求不盖掉它', async
   assert.equal(view.find({ type: 'Markdown' })?.props.content, '新方案')
 })
 
-test('子任务没登记时看父任务的用例和结果，验收针对父任务，返回停在「用例」', async () => {
+test('子任务没登记时看父任务的用例和结果，就地验收针对父任务', async () => {
   const products = [`orca=${'2'.repeat(40)}`]
   task.acceptance = { ref, products, by: 'Chen', at }
   const asked: unknown[] = []
+  const started: unknown[] = []
   const host = mockHost({
     requests: {
       'tasks.list': () => ({ tasks: [task] }),
@@ -111,6 +112,23 @@ test('子任务没登记时看父任务的用例和结果，验收针对父任�
           projectId: 'p1',
           projectRoot: '/Users/demo/work',
           cases: [{ id: 'T01', title: '父任务用例', scenario: null, manual: false }]
+        }
+      },
+      'acceptance.start': (input) => {
+        started.push(input)
+        return {
+          runId: 'r2',
+          ref,
+          products,
+          state: 'running' as const,
+          cases: {},
+          passed: 0,
+          failed: 0,
+          total: 1,
+          reasons: [],
+          startedAt: at,
+          finishedAt: null,
+          evidenceDir: ''
         }
       },
       'acceptance.status': (input) => {
@@ -139,7 +157,9 @@ test('子任务没登记时看父任务的用例和结果，验收针对父任�
   })
   const view = await mount(panelModule, { host, persisted: { plugin: detail } })
   panel = view
-  assert.equal(asked.length, 0)
+  // 进度页只为步骤条读执行状态，不读清单。
+  assert.deepEqual(asked, [{ taskId: 't1', subId: null }])
+  asked.length = 0
   await view.select({ type: 'Tabs' }, 'acceptance')
   assert.deepEqual(asked, [
     { taskId: 't1', subId: null },
@@ -148,9 +168,10 @@ test('子任务没登记时看父任务的用例和结果，验收针对父任�
   assert.ok(view.find({ text: '✅ T01 父任务用例' }))
   assert.ok(view.find({ text: '来自父任务 T-1 的登记' }))
 
-  await view.press({ text: '验收' })
-  await view.press({ text: '‹ 返回 T-1.1' })
+  await view.press({ type: 'Button', text: '重新验收' })
+  assert.deepEqual(started, [{ taskId: 't1', subId: null }])
   assert.equal(view.find({ type: 'Tabs' })?.props.value, 'acceptance')
+  assert.ok(view.find({ type: 'Button', text: '停止' }))
 
   // 重新登记后旧结果作废。
   task.acceptance = { ref, products: [`orca=${'3'.repeat(40)}`], by: 'Chen', at }

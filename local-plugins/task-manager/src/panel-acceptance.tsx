@@ -111,7 +111,7 @@ export function ManualSummary({ entry }: { entry: RunEntry | undefined }) {
  * 与命令的检查口径一致：当前登记最近一次面板运行的自动用例全过（只有人工用例的清单不看运行），
  * 且人工用例全部通过。读不全时一律按没通过。
  */
-function allPassed(itemId: string, registered: string): boolean {
+export function allPassed(itemId: string, registered: string): boolean {
   const entry = read(runsAtom)[itemId]
   if (entry?.registered !== registered || entry.failed || !entry.manualIds) {
     return false

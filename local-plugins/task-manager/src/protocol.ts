@@ -73,6 +73,7 @@ declare module 'orca' {
     'tasks.create': { input: TaskInput; output: Task }
     'tasks.update': { input: { id: string; patch: Partial<TaskInput> }; output: Task }
     'tasks.setStatus': { input: { id: string; status: TaskStatus }; output: Task }
+    /** 只能删还没开始的；否则 'started'。 */
     'tasks.delete': { input: { id: string }; output: { ok: true } }
     /** 主人登记已发版：待发布 → 已完成。任务不存在 'not_found'；状态不是「待发布」'invalid'。 */
     'tasks.release': { input: { id: string }; output: Task }
@@ -104,7 +105,13 @@ declare module 'orca' {
       input: { taskId: string; subId: string; patch: SubTaskPatch }
       output: Task
     }
+    /** 只能删待处理的；否则 'started'。 */
     'subtasks.delete': { input: { taskId: string; subId: string }; output: Task }
+    /**
+     * 主人直接通过没有验收用例的子任务。子任务不存在 'not_found'；已完成或已取消 'closed'；
+     * 子任务或父任务登记了用例 'has_cases'。
+     */
+    'subtasks.pass': { input: { taskId: string; subId: string }; output: Task }
     /** 失败 code 同 tasks.assign，另有 'closed'。 */
     'subtasks.assign': { input: { taskId: string; subId: string; bot: string }; output: Task }
     /** 把派发加到 subId（不动其他子任务）；subId 为 null = 从所有子任务移除，恢复自动归类。 */
@@ -134,6 +141,20 @@ declare module 'orca' {
     'acceptance.status': {
       input: { taskId: string; subId: string | null }
       output: AcceptanceStatusOutput
+    }
+    /**
+     * 用系统程序打开一张截图。执行编号不是当前登记最近一次执行、或文件不在重新列出的
+     * 截图里 'not_found'；系统打不开 'open_failed'。
+     */
+    'acceptance.openShot': {
+      input: {
+        taskId: string
+        subId: string | null
+        runId: string
+        caseId: string
+        name: string
+      }
+      output: { ok: true }
     }
     /** 没有在跑的不报错。 */
     'acceptance.stop': {

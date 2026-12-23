@@ -22,11 +22,16 @@ export const failDraftAtom = atom<Record<string, string>>(
   { persist: 'plugin' }
 )
 
-/** 进入用例页时：上次的报错和没提交的原因不带过来；还没返回的标记继续占着按钮。 */
-export function resetMarks(): void {
+/** 上次的报错不带过来；还没返回的标记继续占着按钮。 */
+export function resetMarkErrors(): void {
   update(markStateAtom, (map) =>
     Object.fromEntries(Object.entries(map).filter(([, state]) => state.busy))
   )
+}
+
+/** 进入用例页时：没提交的原因也不带过来。 */
+export function resetMarks(): void {
+  resetMarkErrors()
   set(failDraftAtom, {})
 }
 

@@ -337,6 +337,19 @@ async function runReason(dataDir, taskId, itemId, acceptance) {
     : notAllPassed(passed, total)
 }
 
+/** 删除相关的拒绝原因（能删返回 null）；与 src/domain/task-delete.ts 一致（改这里时必须同步改那边）。 */
+export function deleteRefusal(task, item) {
+  if (item.status !== 'todo') {
+    return item.status === 'cancelled'
+      ? '已取消的任务保留记录，不能删除'
+      : '已开始的任务不能删除，请改为已取消'
+  }
+  const started = item === task ? (task.subtasks ?? []).filter((s) => s.status !== 'todo') : []
+  return started.length === 0
+    ? null
+    : `有子任务已开始或已取消（${started.map((s) => s.key).join('、')}），不能删除`
+}
+
 /** 发版相关的拒绝（先于子任务与用例检查）；status 为 done 或 release，不拦返回 null。 */
 export function releaseRefusal(task, item, status) {
   if (status === 'release') {

@@ -18,12 +18,14 @@ import { discardRun, launch, removeWorkDir } from './acceptance-launch'
 import { manualView, rememberManualOnly, type ManualView } from './acceptance-marks'
 import { killRunGroup } from './acceptance-process'
 import { findProject } from './acceptance-projects'
+import type { OpenFile } from './open-file'
 import {
   listRuns,
   matchingRecords,
   probeRun,
   readJson,
   readRun,
+  runShots,
   runsRoot,
   type RunRecord
 } from './acceptance-runs'
@@ -172,6 +174,35 @@ export async function acceptanceStatus(target: AcceptanceTarget): Promise<Accept
   const [latest] = matchingRecords(records, acceptance)
   const run = latest ? await readRun(target.dataDir, latest) : null
   return { run, ...(await manualView(target, acceptance, ref)) }
+}
+
+/** 请求里的值都不可信：只打开当前最近一次执行里重新列出来的文件，不拼路径。 */
+export async function openShot(
+  target: AcceptanceTarget,
+  shot: { runId: string; caseId: string; name: string },
+  open: OpenFile
+): Promise<void> {
+  const { acceptance, dataDir, taskId, itemId } = target
+  const missing = new AcceptanceError('not_found', '找不到这张截图，可能已经重新验收过')
+  if (!acceptance || !checkAcceptance(acceptance)) {
+    throw missing
+  }
+  const [latest] = matchingRecords(await listRuns(dataDir, taskId, itemId), acceptance)
+  if (!latest || latest.runId !== shot.runId) {
+    throw missing
+  }
+  const { byCase, paths } = await runShots(dataDir, latest)
+  const listed = Object.hasOwn(byCase, shot.caseId) && byCase[shot.caseId].includes(shot.name)
+  const path = listed ? paths.get(shot.name) : undefined
+  if (!path) {
+    throw missing
+  }
+  try {
+    await open(path)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new AcceptanceError('open_failed', `打不开截图：${reason}`)
+  }
 }
 
 async function stopRuns({ dataDir, taskId, itemId }: AcceptanceTarget): Promise<void> {

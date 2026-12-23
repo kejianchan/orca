@@ -7,7 +7,9 @@ import { buildAssignMessage } from './domain/assign-message'
 import { LIMITS, isTaskStatus, type Task } from './domain/task-model'
 import { applyAssign, applyPatch, createTask, validateInput } from './domain/task-rules'
 import { applyRelease } from './domain/task-release'
+import { taskDeleteRefusal } from './domain/task-delete'
 import { createRunOrca, listBots } from './integration/orca-cli'
+import { openWithSystem } from './integration/open-file'
 import { HandoffError, ORCA_UPDATE_MESSAGE, hostCanHandoff } from './integration/orca-host-handoff'
 import { createTaskFileWatcher, type TaskFileWatcher } from './storage/task-file-watcher'
 import {
@@ -45,7 +47,8 @@ function resolveDeps(options?: { timeoutMs?: number }): WorkerDeps {
   return {
     // worker 运行在 <插件目录>/src/worker.ts，插件目录是上一级。
     pluginDir: injected?.pluginDir ?? dirname(import.meta.dirname),
-    runOrca: injected?.runOrca ?? createRunOrca(options)
+    runOrca: injected?.runOrca ?? createRunOrca(options),
+    openFile: injected?.openFile ?? openWithSystem
   }
 }
 
@@ -256,6 +259,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       const current = data.tasks.find((t) => t.id === id)
       if (!current) {
         throw notFound()
+      }
+      const refusal = taskDeleteRefusal(current)
+      if (refusal) {
+        throw fail('started', refusal)
       }
       const tasks = data.tasks.filter((t) => t.id !== id)
       const subIds = (current.subtasks ?? []).map((sub) => sub.id)

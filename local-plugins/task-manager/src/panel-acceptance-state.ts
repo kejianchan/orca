@@ -21,8 +21,10 @@ import {
   type AcceptanceTarget,
   type ActionState
 } from './panel-acceptance-reads'
-import { resetMarks } from './panel-manual-state'
+import { resetMarkErrors, resetMarks } from './panel-manual-state'
+import { passArmAtom } from './panel-pass-state'
 import { POLL_MS, loadProgress } from './panel-progress-state'
+import { resetShotErrors } from './panel-shots-state'
 import {
   detailAtom,
   detailTabAtom,
@@ -73,6 +75,10 @@ export async function reloadDetailCases(): Promise<void> {
   if (!detail || read(detailTabAtom) !== 'acceptance') {
     return
   }
+  set(passArmAtom, null)
+  resetActionErrors()
+  resetMarkErrors()
+  resetShotErrors()
   const task = read(tasksAtom).find((t) => t.id === detail.taskId)
   const item = task && findSubtask(task, detail.subId)
   const source = task && item && caseSource(task, item)
@@ -81,13 +87,18 @@ export async function reloadDetailCases(): Promise<void> {
   }
 }
 
-export function openCases(target: AcceptanceTarget): void {
-  set(openCasesAtom, {})
-  // 上次的报错不带过来；还没返回的开始 / 停止继续占着按钮。
+/** 上次的报错不带过来；还没返回的开始 / 停止继续占着按钮。 */
+function resetActionErrors(): void {
   update(actionsAtom, (map) =>
     Object.fromEntries(Object.entries(map).filter(([, state]) => state.busy))
   )
+}
+
+export function openCases(target: AcceptanceTarget): void {
+  set(openCasesAtom, {})
+  resetActionErrors()
   resetMarks()
+  resetShotErrors()
   set(casesViewAtom, target)
   void reloadCases(target)
 }
@@ -144,7 +155,7 @@ export function stopAcceptanceRun(target: AcceptanceTarget): Promise<void> {
   return act(target, 'stop', async () => (await plugin.request('acceptance.stop', target)).run)
 }
 
-/** 眼前能看到验收区、用例列表或用例页的对象。 */
+/** 眼前能看到验收区、步骤条、用例列表或用例页的对象。 */
 function shownTargets(): AcceptanceTarget[] {
   if (read(draftAtom)) {
     return []
@@ -157,14 +168,22 @@ function shownTargets(): AcceptanceTarget[] {
   if (detail) {
     const task = read(tasksAtom).find((t) => t.id === detail.taskId)
     const item = task && findSubtask(task, detail.subId)
-    // 子任务详情只在停在「用例」页时读。
-    const source = read(detailTabAtom) === 'acceptance' && task && item && caseSource(task, item)
+    // 步骤条要用执行状态，停在哪个标签页都读。
+    const source = task && item && caseSource(task, item)
     return source ? [source] : []
   }
   const expanded = read(expandedAtom)
   return visibleTasks()
     .filter((task) => expanded[task.id] === true)
     .map((task) => ({ taskId: task.id, subId: null }))
+}
+
+/** 用例页和子任务的「用例」页才要清单。 */
+function listShown(): boolean {
+  return (
+    read(casesViewAtom) !== null ||
+    (read(detailAtom) !== null && read(detailTabAtom) === 'acceptance')
+  )
 }
 
 /** 别的面板标记或 Bot 重新登记后，重读眼前显示的验收状态。只读不写，不会再引出变更推送。 */
@@ -175,7 +194,7 @@ async function rereadShown(): Promise<void> {
   }
   missedChange = false
   // 任务列表由进度轮询那边刷新，这里不重复请求；登记换了由下一次节拍补读。
-  const listed = read(casesViewAtom) !== null || read(detailAtom) !== null
+  const listed = listShown()
   await Promise.all(
     shownTargets().map(async (target) => {
       const registered = registeredOf(target)
@@ -201,7 +220,7 @@ export function readExpandedCard(taskId: string): void {
   }
 }
 
-/** 用例页执行中每秒读一次状态；卡片与详情随列表的节奏读。 */
+/** 用例页和子任务详情执行中每秒读一次状态；卡片与没在跑的详情随列表的节奏读。 */
 export async function acceptanceTick(now = Date.now()): Promise<void> {
   if (hidden()) {
     return
@@ -210,8 +229,8 @@ export async function acceptanceTick(now = Date.now()): Promise<void> {
     await rereadShown()
   }
   const onCases = read(casesViewAtom) !== null
-  // 用例页和子任务的「用例」页都要清单。
-  const listed = onCases || read(detailAtom) !== null
+  const inDetail = !onCases && read(detailAtom) !== null
+  const listed = listShown()
   await Promise.all(
     shownTargets().map(async (target) => {
       const registered = registeredOf(target)
@@ -226,10 +245,11 @@ export async function acceptanceTick(now = Date.now()): Promise<void> {
         return
       }
       const running = known?.run?.state === 'running'
-      if (onCases && running) {
+      const live = running && (onCases || inDetail)
+      if (live) {
         set(nowAtom, now)
       }
-      if (!known || (onCases ? running : now - known.at >= POLL_MS)) {
+      if (!known || live || (!onCases && now - known.at >= POLL_MS)) {
         await readStatus(target, registered)
       }
     })

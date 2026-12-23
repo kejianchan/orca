@@ -147,6 +147,8 @@ export type AcceptanceRun = {
   startedAt: string
   finishedAt: string | null
   evidenceDir: string
+  /** 用例编号 → 截图文件名；没有截图的编号不出现。 */
+  shots?: Record<string, string[]>
 }
 
 export type DispatchState =

@@ -22,6 +22,9 @@ declare module 'node:fs/promises' {
   export function stat(
     path: string
   ): Promise<{ mtimeMs: number; mtime: Date; isFile(): boolean; isDirectory(): boolean }>
+  export function lstat(
+    path: string
+  ): Promise<{ size: number; isFile(): boolean; isDirectory(): boolean }>
   export function realpath(path: string): Promise<string>
   export function symlink(target: string, path: string): Promise<void>
   export function open(path: string, flags: string): Promise<{ close(): Promise<void> }>
@@ -77,6 +80,7 @@ declare module 'node:child_process' {
     pid?: number
     once(event: 'spawn', listener: () => void): ChildProcess
     once(event: 'error', listener: (error: Error) => void): ChildProcess
+    once(event: 'exit', listener: (code: number | null) => void): ChildProcess
     unref(): void
     kill(signal?: string): boolean
   }
@@ -87,6 +91,7 @@ declare module 'node:child_process' {
       detached?: boolean
       stdio?: 'ignore' | ('ignore' | number)[]
       env?: Record<string, string | undefined>
+      windowsVerbatimArguments?: boolean
     }
   ): ChildProcess
   export function execFile(

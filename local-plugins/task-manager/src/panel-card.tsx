@@ -13,6 +13,7 @@ import {
   update,
   type OrcaNode
 } from 'orca'
+import { taskDeleteRefusal } from './domain/task-delete'
 import { PRIORITY_LABELS, type Task } from './domain/task-model'
 import { Acceptance } from './panel-acceptance'
 import { readExpandedCard } from './panel-acceptance-state'
@@ -71,6 +72,7 @@ function CardTitle({ task }: { task: Task }) {
 const menuTarget = (task: Task): MenuTarget => ({
   id: task.id,
   key: task.key,
+  deleteRefusal: taskDeleteRefusal(task),
   edit: () => openEdit(task),
   confirmDelete: () => pressDelete(task.id)
 })
