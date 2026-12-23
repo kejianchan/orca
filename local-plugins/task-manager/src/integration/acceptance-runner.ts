@@ -1,6 +1,6 @@
 // 按项目设置读用例、启动 / 停止后台验收、读取结果。
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { checkAcceptance, matchResult, panelResult, type ResultFile } from '../domain/acceptance'
@@ -29,6 +29,12 @@ import {
 } from './acceptance-runs'
 
 export type { AcceptanceTarget }
+
+/** 先写临时文件再改名：run.json 不会只写一半。 */
+async function writeWhole(path: string, text: string): Promise<void> {
+  await writeFile(`${path}.tmp`, text)
+  await rename(`${path}.tmp`, path)
+}
 
 export const EVIDENCE_DIR_ENV = 'ORCA_TASK_MANAGER_EVIDENCE_DIR'
 
@@ -136,7 +142,7 @@ export async function startAcceptance(
         cases,
         manual
       }
-      const write = options.writeRecord ?? writeFile
+      const write = options.writeRecord ?? writeWhole
       await write(join(runDir, 'run.json'), JSON.stringify(record))
     } catch (error) {
       let reason = error instanceof Error ? error.message : String(error)

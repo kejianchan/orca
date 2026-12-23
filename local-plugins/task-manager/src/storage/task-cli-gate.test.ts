@@ -3,6 +3,7 @@ import { execFile, spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { addSubtask } from '../domain/subtask-rules'
 import { createTask, validateInput } from '../domain/task-rules'
@@ -43,7 +44,12 @@ afterEach(async () => {
 
 type Ran = { code: number; stdout: string; stderr: string }
 
-function cli(args: string[], script: string = SCRIPT, session?: string): Promise<Ran> {
+function cli(
+  args: string[],
+  script: string = SCRIPT,
+  session?: string,
+  path?: string
+): Promise<Ran> {
   return new Promise((resolve) => {
     execFile(
       'node',
@@ -52,6 +58,7 @@ function cli(args: string[], script: string = SCRIPT, session?: string): Promise
         timeout: 30_000,
         env: {
           ...process.env,
+          ...(path ? { PATH: `${path}:${process.env.PATH}` } : {}),
           [DATA_DIR_ENV]: dir,
           [RELATIONS_ENV]: join(dir, 'session-relations.json'),
           CLAUDE_CODE_SESSION_ID: session
@@ -315,4 +322,82 @@ test('同步到固定位置的命令同样检查', async () => {
   const script = await installCli({ pluginDir: PLUGIN_DIR, dataDir: dir })
   const ran = await cli(['status', 'T-1', 'done'], script)
   assert.deepEqual([ran.code, ran.stderr], [1, refused('T-1', NONE)])
+})
+
+const EARLIER = 'acc-20261222010000-aaaa'
+const LATER = 'acc-20261222030000-bbbb'
+
+/** 造一次 run.json 缺失或损坏的执行目录，只留启动前写的 request.json。 */
+async function lostRun(runId: string, content: string | null, product = PRODUCT_A): Promise<void> {
+  const runDir = join(dir, 'acceptance-runs', runId)
+  await mkdir(runDir, { recursive: true })
+  const { ref, products } = registrationOf(product)
+  await writeFile(join(runDir, 'request.json'), JSON.stringify({ ref, products }))
+  if (content !== null) {
+    await writeFile(join(runDir, 'run.json'), content)
+  }
+}
+
+const passedRun = (runId: string, startedAt: string) =>
+  writeFakeRun(dir, { taskId: 't', itemId: 't', runId, startedAt })
+
+for (const [name, content] of [
+  ['损坏', '{"runId":'],
+  ['缺失', null],
+  ['缺字段', '{}']
+] as const) {
+  test(`更新的一次 run.json ${name}：不退回用旧结果；再验收通过后放行`, async () => {
+    await register()
+    await passedRun(EARLIER, '2026-12-22T01:00:00.000Z')
+    await lostRun(LATER, content)
+    await expectRefused('T-1', BLOCKED)
+    await passedRun('acc-20261222040000-cccc', '2026-12-22T04:00:00.000Z')
+    await expectDone('T-1')
+  })
+}
+
+test('只有读不出记录的执行目录、或与可读记录同一秒：按没跑成', async () => {
+  await register()
+  await lostRun(LATER, null)
+  await expectRefused('T-1', BLOCKED)
+  await passedRun(EARLIER, '2026-12-22T03:00:00.900Z')
+  await expectRefused('T-1', BLOCKED)
+})
+
+test('读不出记录的目录是别的登记、更早、或 request.json 也坏了：不影响', async () => {
+  await register()
+  await passedRun(EARLIER, '2026-12-22T02:00:00.000Z')
+  await lostRun(LATER, '{', PRODUCT_B)
+  await lostRun('acc-20261222010000-old0', '{')
+  await lostRun('acc-20261222050000-bad0', '{')
+  await writeFile(join(dir, 'acceptance-runs', 'acc-20261222050000-bad0', 'request.json'), '{')
+  await expectDone('T-1')
+})
+
+/** PATH 里放一个一直不返回的同名命令，核对命令超时后拒绝且数据不变。 */
+async function expectHungRefused(command: string): Promise<void> {
+  const bin = join(dir, 'hung')
+  await mkdir(bin, { recursive: true })
+  await writeFile(join(bin, command), '#!/bin/sh\nexec /bin/sleep 60\n')
+  await promisify(execFile)('/bin/chmod', ['+x', join(bin, command)])
+  const before = await readFile(store.filePath, 'utf8')
+  const started = Date.now()
+  const ran = await cli(['status', 'T-1', 'done'], SCRIPT, undefined, bin)
+  assert.deepEqual([ran.code, ran.stderr], [1, refused('T-1', BLOCKED)])
+  assert.ok(Date.now() - started < 15_000)
+  assert.equal(await readFile(store.filePath, 'utf8'), before)
+}
+
+test('锁内的 ps 卡住：超时后拒绝', async () => {
+  await register()
+  await writeFakeRun(dir, { taskId: 't', itemId: 't', code: undefined })
+  await expectHungRefused('ps')
+})
+
+test('锁内的 git 卡住：超时后拒绝', async () => {
+  await register()
+  // 旧版记录没有 manual 字段，命令要读清单。
+  await writeFakeRun(dir, { taskId: 't', itemId: 't', manual: null })
+  await writeFile(join(dir, 'acceptance-runs', 'acc-1', 'repos.json'), JSON.stringify({ q: dir }))
+  await expectHungRefused('git')
 })

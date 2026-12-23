@@ -25,6 +25,12 @@ const ITEM_ID = /^[A-Za-z0-9_-]{1,100}$/
 // 同 src/domain/acceptance.ts。
 const REF = /^([a-z0-9][a-z0-9_-]*)@([0-9a-f]{40}):cases\/([a-z0-9][a-z0-9-]*)$/
 
+// ps 与 git 都在 tasks.json 的锁内执行：合计要明显小于锁的 30 秒过期时间和别人 10 秒的等锁时间。
+const EXEC_TIMEOUT_MS = 4000
+const EXEC_LIMITS = { timeout: EXEC_TIMEOUT_MS, killSignal: 'SIGKILL' }
+// 执行目录名 acc-<14 位开始时间>-<随机>（见 acceptance-runner.ts）。
+const RUN_DIR = /^acc-(\d{14})-/
+
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const text = (v) => (typeof v === 'string' ? v : '')
 
@@ -47,29 +53,44 @@ const isRunRecord = (v) =>
 
 const productKey = (products) => [...products].sort().join(' ')
 
-/** 与当前登记完全一致的执行里最近开始的一次；没有返回 undefined。 */
+/**
+ * 与当前登记完全一致的执行里最近开始的一次，没有则 record 为 undefined。
+ * lost = 同一登记有更新的一次（或同一秒分不出先后）而 run.json 缺失、读不出来：不能退回用更早的结果。
+ */
 async function latestRun(root, taskId, itemId, acceptance) {
   let names
   try {
     names = await readdir(root)
   } catch (error) {
     if (error.code === 'ENOENT') {
-      return undefined
+      return { record: undefined, lost: false }
     }
     throw error
   }
-  const records = await Promise.all(names.map((name) => readJson(join(root, name, 'run.json'))))
   const products = productKey(acceptance.products)
-  return records
-    .filter(isRunRecord)
-    .filter(
-      (r) =>
-        r.taskId === taskId &&
-        r.itemId === itemId &&
-        r.ref === acceptance.ref &&
-        productKey(r.products) === products
-    )
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
+  const isCurrent = (v) => v.ref === acceptance.ref && productKey(v.products) === products
+  const records = []
+  const lostAt = []
+  await Promise.all(
+    names.map(async (name) => {
+      const record = await readJson(join(root, name, 'run.json'))
+      if (isRunRecord(record)) {
+        if (record.taskId === taskId && record.itemId === itemId && isCurrent(record)) {
+          records.push(record)
+        }
+        return
+      }
+      // 靠启动前写下的 request.json 认登记；它也读不出来的无法认领。
+      const stamp = RUN_DIR.exec(name)?.[1]
+      const request = stamp ? await readJson(join(root, name, 'request.json')) : null
+      if (isRecord(request) && isStrings(request.products) && isCurrent(request)) {
+        lostAt.push(stamp)
+      }
+    })
+  )
+  const record = records.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
+  const seen = record ? record.startedAt.replace(/\D/g, '').slice(0, 14) : ''
+  return { record, lost: lostAt.some((stamp) => stamp >= seen) }
 }
 
 /** 进程号可能被复用，只认命令行带本次编号的进程组（同 acceptance-process.ts 的 isRunAlive）。 */
@@ -78,7 +99,7 @@ function isRunAlive(pid, runId) {
     execFile(
       'ps',
       ['-A', '-ww', '-o', 'pgid=,stat=,command='],
-      { maxBuffer: 32 * 1024 * 1024 },
+      { ...EXEC_LIMITS, maxBuffer: 32 * 1024 * 1024 },
       (error, stdout) => {
         if (error) {
           reject(error)
@@ -237,7 +258,7 @@ const gitBlob = (repo, object) =>
     execFile(
       'git',
       ['-C', repo, 'cat-file', 'blob', object],
-      { maxBuffer: 8 * 1024 * 1024 },
+      { ...EXEC_LIMITS, maxBuffer: 8 * 1024 * 1024 },
       (error, stdout) => (error ? reject(error) : resolve(stdout))
     )
   })
@@ -273,7 +294,10 @@ async function manualReason(dataDir, itemId, acceptance, dir, record) {
 /** 这份登记没通过的原因（先自动用例，再人工用例）；通过返回 null。 */
 async function runReason(dataDir, taskId, itemId, acceptance) {
   const root = join(dataDir, 'acceptance-runs')
-  const record = await latestRun(root, taskId, itemId, acceptance)
+  const { record, lost } = await latestRun(root, taskId, itemId, acceptance)
+  if (lost) {
+    return BLOCKED
+  }
   if (!record) {
     return unrunReason(dataDir, itemId, acceptance)
   }

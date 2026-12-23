@@ -306,5 +306,10 @@ test('开始验收：执行记录只含自动用例，人工编号另存', async
     [record.cases.map((c: { id: string }) => c.id), record.manual],
     [['T1'], ['M01']]
   )
+  const files = await readdir(join(dir, 'acceptance-runs', runId))
+  assert.equal(
+    files.some((name) => name.endsWith('.tmp')),
+    false
+  )
   await stopAcceptance(await target())
 })
