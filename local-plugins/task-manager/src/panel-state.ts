@@ -2,16 +2,18 @@
 import { atom, plugin, read, set, update } from 'orca'
 import {
   isClosed,
+  type SubTask,
   type Task,
   type TaskInput,
   type TaskPriority,
   type TaskStatus
 } from './domain/task-model'
-import type { BotInfo } from './protocol'
 import {
   formatLocalDate,
   type AssigneeFilter,
   validateInput,
+  filterTasks,
+  sortTasks,
   type PriorityFilter,
   type SortKey,
   type StatusFilter
@@ -28,6 +30,8 @@ export type Draft = {
   dueDate: string
   description: string
   error: string
+  /** 有值表示这是子任务表单（只用标题和描述）；subId 为 null 表示添加。 */
+  sub?: { taskId: string; subId: string | null }
 }
 
 export const DELETE_CONFIRM_MS = 3000
@@ -57,17 +61,11 @@ export const deleteArmAtom = atom<{ id: string; at: number } | null>('deleteArm'
   persist: 'plugin'
 })
 
-// 指派（均不持久化，重开面板即清空）：Bot 列表缓存、待发选择、发送中、就地错误。
-export type BotsState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'ok'; bots: BotInfo[] }
-  | { status: 'error'; message: string; code?: string }
-export const botsAtom = atom<BotsState>('bots', { status: 'idle' })
-/** 待发的指派选择：全局只有一份，所以同一时间只有一张卡片处于待发状态。 */
-export const assignPickAtom = atom<{ id: string; bot: string } | null>('assignPick', null)
-export const assigningAtom = atom<string | null>('assigning', null)
-export const assignErrorAtom = atom<Record<string, string>>('assignError', {})
+/** 打开中的子任务详情；null = 列表。 */
+export const detailAtom = atom<{ taskId: string; subId: string } | null>('detail', null, {
+  persist: 'plugin'
+})
+export const detailTabAtom = atom('detailTab', 'progress')
 
 export function blankDraft(): Draft {
   return {
@@ -83,14 +81,7 @@ export function blankDraft(): Draft {
   }
 }
 
-function errorCode(error: unknown): string | undefined {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    return typeof error.code === 'string' ? error.code : undefined
-  }
-  return undefined
-}
-
-function errorText(error: unknown): string {
+export function errorText(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '操作失败，请重试'
 }
 
@@ -142,6 +133,32 @@ export function openEdit(task: Task): void {
   })
 }
 
+export function openSubCreate(taskId: string): void {
+  set(actionErrorAtom, '')
+  set(draftAtom, { ...blankDraft(), sub: { taskId, subId: null } })
+}
+
+export function openSubEdit(taskId: string, item: SubTask): void {
+  set(actionErrorAtom, '')
+  set(draftAtom, {
+    ...blankDraft(),
+    title: item.title,
+    description: item.description,
+    sub: { taskId, subId: item.id }
+  })
+}
+
+export function openDetail(taskId: string, subId: string): void {
+  set(actionErrorAtom, '')
+  set(detailTabAtom, 'progress')
+  set(detailAtom, { taskId, subId })
+}
+
+export function closeDetail(): void {
+  set(actionErrorAtom, '')
+  set(detailAtom, null)
+}
+
 export function cancelForm(): void {
   set(draftAtom, null)
 }
@@ -162,9 +179,25 @@ function toInput(draft: Draft): TaskInput {
   }
 }
 
+/** 保存中的重复点击会重复添加子任务。 */
+let saving = false
+
+function sendDraft(draft: Draft, input: TaskInput): Promise<unknown> {
+  if (!draft.sub) {
+    return draft.id === null
+      ? plugin.request('tasks.create', input)
+      : plugin.request('tasks.update', { id: draft.id, patch: input })
+  }
+  const { taskId, subId } = draft.sub
+  const { title, description } = draft
+  return subId === null
+    ? plugin.request('subtasks.create', { taskId, title, description })
+    : plugin.request('subtasks.update', { taskId, subId, patch: { title, description } })
+}
+
 export async function saveDraft(): Promise<void> {
   const draft = read(draftAtom)
-  if (!draft) {
+  if (!draft || saving) {
     return
   }
   const input = toInput(draft)
@@ -173,13 +206,14 @@ export async function saveDraft(): Promise<void> {
     set(draftAtom, { ...draft, error: checked.message })
     return
   }
+  saving = true
   try {
-    await (draft.id === null
-      ? plugin.request('tasks.create', input)
-      : plugin.request('tasks.update', { id: draft.id, patch: input }))
+    await sendDraft(draft, input)
   } catch (error) {
     set(draftAtom, { ...draft, error: errorText(error) })
     return
+  } finally {
+    saving = false
   }
   set(draftAtom, null)
   await refresh()
@@ -196,13 +230,13 @@ export async function changeStatus(id: string, status: TaskStatus): Promise<void
 }
 
 /** 第一次按「删除」进入确认态；3 秒内再按一次才真正删除。 */
-export async function pressDelete(id: string): Promise<void> {
+export async function pressArmed(id: string, remove: () => Promise<unknown>): Promise<void> {
   const arm = read(deleteArmAtom)
   const now = Date.now()
   if (arm && arm.id === id && now - arm.at <= DELETE_CONFIRM_MS) {
     set(deleteArmAtom, null)
     try {
-      await plugin.request('tasks.delete', { id })
+      await remove()
       set(actionErrorAtom, '')
     } catch (error) {
       set(actionErrorAtom, errorText(error))
@@ -212,6 +246,31 @@ export async function pressDelete(id: string): Promise<void> {
   }
   set(deleteArmAtom, { id, at: now })
   scheduleDisarm(now, DELETE_CONFIRM_MS)
+}
+
+export function pressDelete(id: string): Promise<void> {
+  return pressArmed(id, () => plugin.request('tasks.delete', { id }))
+}
+
+export function pressDeleteSub(taskId: string, subId: string): Promise<void> {
+  return pressArmed(subId, async () => {
+    await plugin.request('subtasks.delete', { taskId, subId })
+    set(detailAtom, null)
+  })
+}
+
+export async function changeSubStatus(
+  taskId: string,
+  subId: string,
+  status: TaskStatus
+): Promise<void> {
+  try {
+    await plugin.request('subtasks.update', { taskId, subId, patch: { status } })
+    set(actionErrorAtom, '')
+  } catch (error) {
+    set(actionErrorAtom, errorText(error))
+  }
+  await refresh()
 }
 
 function scheduleDisarm(at: number, delay: number): void {
@@ -237,80 +296,19 @@ export function expireDeleteArm(): void {
   }
 }
 
-function setAssignError(id: string, message: string): void {
-  update(assignErrorAtom, (map) => {
-    const next = { ...map }
-    if (message) {
-      next[id] = message
-    } else {
-      delete next[id]
-    }
-    return next
-  })
-}
-
-/**
- * 拉取 Bot 列表并缓存：面板启动时预取一次，失败后可手动重试。
- * 已有缓存时后台刷新，不切回加载态；刷新失败也保留旧列表。
- */
-export async function loadBots(): Promise<void> {
-  if (read(botsAtom).status !== 'ok') {
-    set(botsAtom, { status: 'loading' })
-  }
-  try {
-    const answer = await plugin.request('tasks.bots')
-    set(botsAtom, { status: 'ok', bots: answer.bots })
-  } catch (error) {
-    if (read(botsAtom).status !== 'ok') {
-      set(botsAtom, {
-        status: 'error',
-        message: errorText(error),
-        code: errorCode(error)
-      })
-    }
-  }
-}
-
-/** 下拉选中 / 改选 Bot：只更新这张卡片的待发对象，不发送；会顶掉别的卡片的待发选择。 */
-export function pickBot(id: string, bot: string): void {
-  if (read(assigningAtom) !== null) {
-    return
-  }
-  setAssignError(id, '')
-  set(assignPickAtom, { id, bot })
-}
-
-/** 点 ×：恢复未选状态。 */
-export function cancelPick(id: string): void {
-  if (read(assigningAtom) !== null) {
-    return
-  }
-  if (read(assignPickAtom)?.id === id) {
-    set(assignPickAtom, null)
-  }
-  setAssignError(id, '')
-}
-
-/** 点「派给 X」才真正发送；发送中不能重复点。失败保留选择方便重试，成功后清掉。 */
-export async function sendAssign(id: string): Promise<void> {
-  const pick = read(assignPickAtom)
-  if (!pick || pick.id !== id || read(assigningAtom) !== null) {
-    return
-  }
-  set(assigningAtom, id)
-  setAssignError(id, '')
-  try {
-    await plugin.request('tasks.assign', { id, bot: pick.bot })
-    set(assignPickAtom, null)
-    await refresh()
-  } catch (error) {
-    setAssignError(id, errorText(error))
-  }
-  set(assigningAtom, null)
-}
-
 export function toggleExpanded(id: string): void {
   update(expandedAtom, (map) => ({ ...map, [id]: !map[id] }))
+}
+
+/** 列表里实际显示的任务（按当前筛选与排序）。 */
+export function visibleTasks(): Task[] {
+  const filter = {
+    status: read(statusFilterAtom),
+    priority: read(priorityFilterAtom),
+    keyword: read(keywordAtom),
+    assignee: read(assigneeFilterAtom)
+  }
+  return sortTasks(filterTasks(read(tasksAtom), filter), read(sortAtom))
 }
 
 export function today(): string {

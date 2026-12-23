@@ -1,6 +1,5 @@
 // 任务管理面板：只通过 plugin.request('tasks.*') 访问数据；筛选、排序、逾期统计调用 domain 纯函数。
 import {
-  Badge,
   Box,
   Button,
   Callout,
@@ -14,7 +13,6 @@ import {
   Skeleton,
   Stack,
   Text,
-  plugin,
   read,
   set,
   type PanelContext
@@ -24,28 +22,35 @@ import {
   STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_STATUSES,
-  type Task,
-  type TaskStatus
+  taskAssignees,
+  type Task
 } from './domain/task-model'
+import { findSubtask } from './domain/subtask-rules'
 import {
   countDue,
-  dueState,
-  filterTasks,
-  overdueDays,
-  sortTasks,
   assigneeFilterOf,
   type AssigneeFilter,
   type PriorityFilter,
   type SortKey,
   type StatusFilter
 } from './domain/task-rules'
-import { AssignControl, AssignDetails, AssignError, STATUS_WIDTH, isPicking } from './panel-assign'
+import { Acceptance } from './panel-acceptance'
+import { AcceptanceCases } from './panel-acceptance-cases'
+import { casesViewAtom, startAcceptance } from './panel-acceptance-state'
+import { AcceptanceSettings } from './panel-acceptance-settings'
+import { openSettings, settingsAtom, startSettings } from './panel-settings-state'
+import { AssignControl, AssignDetails, AssignError, ReassignHint, isPicking } from './panel-assign'
+import { DueBadge, SubtaskLine } from './panel-card-lines'
 import { FormView } from './panel-form'
+import { ProgressNotice } from './panel-progress-notice'
+import { startPolling, toggleCard } from './panel-progress-state'
+import { loadBots } from './panel-assign-state'
 import {
   actionErrorAtom,
   assigneeFilterAtom,
   changeStatus,
   deleteArmAtom,
+  detailAtom,
   draftAtom,
   expireDeleteArm,
   expandedAtom,
@@ -58,13 +63,15 @@ import {
   pressDelete,
   priorityFilterAtom,
   refresh,
-  loadBots,
   sortAtom,
   statusFilterAtom,
   tasksAtom,
-  toggleExpanded,
-  today
+  today,
+  visibleTasks
 } from './panel-state'
+import { StatusControl } from './panel-status'
+import { SubtaskDetail } from './panel-subtask-detail'
+import { SubtaskSection } from './panel-subtasks'
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'open', label: '未完成' },
@@ -83,31 +90,14 @@ const SORT_OPTIONS = [
 
 /** 每次面板运行一次：订阅 worker 推送并拉取列表。 */
 export function setup(ctx: PanelContext): void {
-  ctx.subscriptions.push(plugin.on('tasks.changed', () => void refresh()))
-  void refresh()
+  startPolling(ctx)
+  startAcceptance(ctx)
+  startSettings()
   expireDeleteArm()
   void loadBots()
 }
 
 const PRIORITY_TONE = { high: 'danger', medium: 'warning', low: undefined } as const
-const STATUS_DOT: Record<TaskStatus, string> = {
-  todo: '⚪',
-  doing: '🔵',
-  review: '🟡',
-  done: '🟢',
-  cancelled: '⚫'
-}
-const STATUS_DOT_OPTIONS = TASK_STATUSES.map((s) => ({
-  value: s,
-  label: `${STATUS_DOT[s]} ${STATUS_LABELS[s]}`
-}))
-/** 「推进到下一状态」快捷操作；已完成 / 已取消没有下一步。 */
-const NEXT_STATUS: Partial<Record<TaskStatus, TaskStatus>> = {
-  todo: 'doing',
-  doing: 'review',
-  review: 'done'
-}
-
 /** 「指派给」筛选里的 Bot 名：任务里出现过的，加上当前已选的（即使它已无任务）。 */
 function isAssigneeFilter(value: string): value is AssigneeFilter {
   return value === 'all' || value === 'unassigned' || value.startsWith('bot:')
@@ -116,8 +106,8 @@ function isAssigneeFilter(value: string): value is AssigneeFilter {
 function assigneeNames(tasks: Task[], selected: AssigneeFilter): string[] {
   const names = new Set<string>()
   for (const t of tasks) {
-    if (t.assignee) {
-      names.add(t.assignee)
+    for (const bot of taskAssignees(t)) {
+      names.add(bot)
     }
   }
   if (selected.startsWith('bot:')) {
@@ -126,50 +116,10 @@ function assigneeNames(tasks: Task[], selected: AssigneeFilter): string[] {
   return [...names].sort()
 }
 
-function DueBadge({ task, day }: { task: Task; day: string }) {
-  const state = dueState(task, day)
-  if (state === 'overdue') {
-    return <Badge tone="danger">{`逾期 ${overdueDays(task, day)} 天`}</Badge>
-  }
-  if (state === 'today') {
-    return <Badge tone="warning">今天到期</Badge>
-  }
-  return null
-}
-
-/** 状态：浮层下拉（带彩色圆点）+ 推进到下一状态的小按钮。 */
-function StatusControl({ task }: { task: Task }) {
-  const next = NEXT_STATUS[task.status]
-  return (
-    <Row gap="xs" align="center">
-      <Box width={STATUS_WIDTH}>
-        <Select
-          label={`修改 ${task.key} 的状态`}
-          labelHidden
-          value={task.status}
-          options={STATUS_DOT_OPTIONS}
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Select options are built from TASK_STATUSES, so the emitted value is always a TaskStatus.
-          onChange={(value) => void changeStatus(task.id, value as TaskStatus)}
-        />
-      </Box>
-      {next ? (
-        <IconButton
-          icon="next"
-          label={`推进到 ${STATUS_LABELS[next]}`}
-          tooltip={`推进到 ${STATUS_LABELS[next]}`}
-          variant="ghost"
-          size="xs"
-          onPress={() => void changeStatus(task.id, next)}
-        />
-      ) : null}
-    </Row>
-  )
-}
-
 function TaskCard({ task, day }: { task: Task; day: string }) {
   const expanded = read(expandedAtom)[task.id] === true
   const armed = read(deleteArmAtom)?.id === task.id
-  const picking = isPicking(task)
+  const picking = isPicking(task.id)
   const meta: string[] = [task.key]
   if (task.source) {
     meta.push(task.source)
@@ -213,13 +163,14 @@ function TaskCard({ task, day }: { task: Task; day: string }) {
             tooltip={expanded ? '收起详情' : '展开详情'}
             variant="ghost"
             size="xs"
-            onPress={() => toggleExpanded(task.id)}
+            onPress={() => toggleCard(task.id)}
           />
         </Row>
       </Row>
       <Text size="xs" muted truncate>
         {meta.join(' · ')}
       </Text>
+      <SubtaskLine task={task} />
       {expanded ? (
         <Stack gap="xs">
           {task.description ? (
@@ -232,6 +183,9 @@ function TaskCard({ task, day }: { task: Task; day: string }) {
           <Text size="xs" muted>
             {`创建 ${formatDateTime(task.createdAt)} · 更新 ${formatDateTime(task.updatedAt)}`}
           </Text>
+          <SubtaskSection task={task} />
+          <ProgressNotice taskId={task.id} />
+          <Acceptance task={task} />
           <AssignDetails task={task} />
           <Row gap="xs" align="center">
             <Button size="xs" variant="outline" icon="edit" onPress={() => openEdit(task)}>
@@ -252,10 +206,17 @@ function TaskCard({ task, day }: { task: Task; day: string }) {
         </Stack>
       ) : null}
       <Row justify={picking ? 'start' : 'between'} align="center" gap="xs">
-        {picking ? null : <StatusControl task={task} />}
+        {picking ? null : (
+          <StatusControl
+            itemKey={task.key}
+            status={task.status}
+            onChange={(status) => void changeStatus(task.id, status)}
+          />
+        )}
         <AssignControl task={task} />
       </Row>
-      <AssignError task={task} />
+      <ReassignHint task={task} />
+      <AssignError id={task.id} />
     </Box>
   )
 }
@@ -272,7 +233,7 @@ function ListView() {
   const keyword = read(keywordAtom)
   const day = today()
 
-  const visible = sortTasks(filterTasks(tasks, { status, priority, keyword, assignee }), sort)
+  const visible = visibleTasks()
   const assigneeOptions = [
     { value: 'all', label: '全部指派' },
     { value: 'unassigned', label: '未指派' },
@@ -327,9 +288,19 @@ function ListView() {
     <Stack gap="xs">
       <Row justify="between" align="center">
         <Heading level={3}>任务管理</Heading>
-        <Button size="xs" icon="add" onPress={openCreate}>
-          新建
-        </Button>
+        <Row gap="xs" align="center">
+          <IconButton
+            icon="settings"
+            label="验收设置"
+            tooltip="验收设置"
+            variant="ghost"
+            size="xs"
+            onPress={openSettings}
+          />
+          <Button size="xs" icon="add" onPress={openCreate}>
+            新建
+          </Button>
+        </Row>
       </Row>
       <Row gap="xs" wrap>
         <Select
@@ -405,5 +376,24 @@ function ListView() {
 
 export default function Panel() {
   const draft = read(draftAtom)
-  return draft ? <FormView draft={draft} /> : <ListView />
+  const detail = read(detailAtom)
+  if (draft) {
+    return <FormView draft={draft} />
+  }
+  const settings = read(settingsAtom)
+  if (settings) {
+    return <AcceptanceSettings form={settings.form} />
+  }
+  const view = read(casesViewAtom)
+  if (view) {
+    const owner = read(tasksAtom).find((t) => t.id === view.taskId)
+    const item = owner && view.subId ? findSubtask(owner, view.subId) : undefined
+    if (owner && (!view.subId || item)) {
+      return <AcceptanceCases task={owner} sub={item} />
+    }
+  }
+  // 任务或子任务已被删掉时退回列表。
+  const task = detail ? read(tasksAtom).find((t) => t.id === detail.taskId) : undefined
+  const sub = task && detail ? findSubtask(task, detail.subId) : undefined
+  return task && sub ? <SubtaskDetail task={task} sub={sub} /> : <ListView />
 }

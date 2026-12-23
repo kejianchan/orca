@@ -1,20 +1,113 @@
 // 指派给 Bot 的 handoff 消息：纯函数，不依赖 Node / Orca。
-import { PRIORITY_LABELS, type Task } from './task-model'
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  isClosed,
+  singleLine,
+  type SubTask,
+  type Task
+} from './task-model'
 
 /** POSIX shell 单引号转义，路径里有空格（Application Support）也安全。 */
 export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
+type Context = { bot: string; scriptPath: string }
+
+// 宿主还拒绝零宽、双向控制等不可见字符（区间同 Orca 的 isPluginPlainLine），主题里直接去掉。
+const INVISIBLE_RANGES = [
+  [0xad, 0xad],
+  [0x34f, 0x34f],
+  [0x61c, 0x61c],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200f],
+  [0x202a, 0x202e],
+  [0x2060, 0x206f],
+  [0x2800, 0x2800],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffb],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff]
+]
+
+const isVisible = (char: string): boolean => {
+  const code = char.codePointAt(0) ?? 0
+  return !INVISIBLE_RANGES.some(([low, high]) => code >= low && code <= high)
+}
+
+function subjectOf(key: string, raw: string): string {
+  const title = [...singleLine(raw)].filter(isVisible).join('')
+  return `任务 ${key}：${title.length > 80 ? `${title.slice(0, 80)}…` : title}`
+}
+
+function subtaskLine(sub: SubTask, task: Task, bot: string): string {
+  const owner = sub.assignee
+    ? sub.assignee === bot
+      ? `负责人：${bot}（你）`
+      : `负责人：${sub.assignee}（由对方负责，不要做）`
+    : task.assignee && task.assignee !== bot
+      ? `负责人：跟随父任务（${task.assignee}）`
+      : '负责人：跟随父任务'
+  return `- ${sub.key} [${STATUS_LABELS[sub.status]}] ${sub.title}　${owner}`
+}
+
+function commands(context: Context): { script: string; by: string } {
+  return {
+    script: `node ${shellQuote(context.scriptPath)}`,
+    by: `--by ${shellQuote(context.bot)}`
+  }
+}
+
+function statusCommands(id: string, context: Context): string[] {
+  const { script, by } = commands(context)
+  return [
+    `- 开工时：${script} status ${id} doing --note "开始处理" ${by}`,
+    `- 交付时改为「待验收」：${script} status ${id} review --note "已交付：<一句话说明交付了什么>" ${by}`,
+    `- 主人确认后才改为「已完成」：${script} status ${id} done --note "验收通过" ${by}`
+  ]
+}
+
+function subtaskCommands(id: string, context: Context): string[] {
+  const { script, by } = commands(context)
+  return [
+    `- 阶段变化：${script} progress ${id} --stage <plan|dev|test|review> --note "<一句话进展>" ${by}`,
+    `- 关联派发（派出 worker 后）：${script} link ${id} --dispatch <ctx_…>`
+  ]
+}
+
+function conventions(id: string, context: Context): string[] {
+  const { script, by } = commands(context)
+  return [
+    '--note 在 status 命令里可省略；命令成功会打印结果，失败会给出原因。',
+    '派 worker 时，请把子任务编号和命令一并转交。',
+    '',
+    '—— 完成与验收约定 ——',
+    '交付时改到「待验收」；主人确认后才改成「已完成」。',
+    '交付前先把代码提交到任务分支（不推送），再登记验收用例：',
+    `${script} acceptance ${id} --ref <QA仓库名>@<40位SHA>:cases/<用例名> --product <仓库名>=<40位SHA> ${by}`,
+    '验收由主人在面板上运行，你不要代跑。'
+  ]
+}
+
+const INTRO = '此消息由任务管理插件发送，插件不接收回复，进展请用下面的回写命令。'
+const COMMAND_HINT =
+  '请在进展变化时用下面的命令回写（命令里的路径已是本机绝对路径，直接执行即可）：'
+
 export function buildAssignMessage(
   task: Task,
-  context: { bot: string; scriptPath: string }
+  context: Context
 ): { subject: string; body: string } {
-  const title = task.title.length > 80 ? `${task.title.slice(0, 80)}…` : task.title
-  const script = `node ${shellQuote(context.scriptPath)}`
-  const by = `--by ${shellQuote(context.bot)}`
+  const subtasks = task.subtasks ?? []
+  const { script, by } = commands(context)
+  const example = subtasks[0]?.key ?? `${task.key}.1`
   const body = [
-    '此消息由任务管理插件发送，插件不接收回复，进展请用下面的回写命令。',
+    INTRO,
     '',
     `任务编号：${task.key}`,
     `标题：${task.title}`,
@@ -25,12 +118,61 @@ export function buildAssignMessage(
     '描述：',
     task.description || '（无）',
     '',
+    '—— 子任务与范围 ——',
+    ...(subtasks.length === 0
+      ? ['还没有子任务。请先提出拆分，随方案给主人确认，确认后再用 add 登记并开工。']
+      : [
+          ...subtasks.map((sub) => subtaskLine(sub, task, context.bot)),
+          '已单独指派给别人的子任务不要做。'
+        ]),
+    '',
     '—— 状态回写方法 ——',
-    '请在进展变化时用下面的命令回写任务状态（命令里的路径已是本机绝对路径，直接执行即可）：',
-    `1. 开工时：${script} status ${task.key} doing --note "开始处理" ${by}`,
-    `2. 交付时改为「待验收」：${script} status ${task.key} review --note "已交付：<一句话说明交付了什么>" ${by}`,
-    `3. 主人验收通过后改为「已完成」：${script} status ${task.key} done --note "验收通过" ${by}`,
-    '--note 为可选的说明；命令成功会打印「已更新」，失败会给出原因。'
+    COMMAND_HINT,
+    `- 拆分：${script} add ${task.key} --title "<子任务标题>" --desc "<说明>" ${by}`,
+    ...statusCommands(task.key, context),
+    `子任务用子任务编号回写（下面以 ${example} 为例）：`,
+    `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
+    ...subtaskCommands(example, context),
+    ...conventions(task.key, context)
   ].join('\n')
-  return { subject: `任务 ${task.key}：${title}`, body }
+  return { subject: subjectOf(task.key, task.title), body }
+}
+
+export function buildSubtaskMessage(
+  task: Task,
+  sub: SubTask,
+  context: Context
+): { subject: string; body: string } {
+  const others = (task.subtasks ?? []).filter((item) => item.id !== sub.id)
+  const body = [
+    INTRO,
+    '',
+    `父任务编号：${task.key}`,
+    `父任务标题：${task.title}`,
+    '父任务描述：',
+    task.description || '（无）',
+    '',
+    `子任务编号：${sub.key}`,
+    `子任务标题：${sub.title}`,
+    '子任务描述：',
+    sub.description || '（无）',
+    '',
+    '—— 范围 ——',
+    `只做子任务 ${sub.key}。其他子任务由各自负责人处理，需要配合时先查看：`,
+    `node ${shellQuote(context.scriptPath)} show ${task.key}`,
+    '其他子任务：',
+    ...(others.length === 0
+      ? ['（无）']
+      : others.map(
+          (item) =>
+            `- ${item.key} [${STATUS_LABELS[item.status]}] ${item.title}　负责人：${item.assignee ?? task.assignee ?? '未指派'}${isClosed(item.status) ? '' : '（不要做）'}`
+        )),
+    '',
+    '—— 状态回写方法 ——',
+    COMMAND_HINT,
+    ...statusCommands(sub.key, context),
+    ...subtaskCommands(sub.key, context),
+    ...conventions(sub.key, context)
+  ].join('\n')
+  return { subject: subjectOf(sub.key, sub.title), body }
 }

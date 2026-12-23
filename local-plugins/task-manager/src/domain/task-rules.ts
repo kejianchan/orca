@@ -6,6 +6,8 @@ import {
   isClosed,
   isTaskPriority,
   isTaskStatus,
+  singleLine,
+  taskAssignees,
   type Task,
   type TaskInput,
   type TaskPriority,
@@ -93,7 +95,7 @@ function text(raw: unknown): string {
 /** 校验并规整输入；失败返回中文提示，不抛错。 */
 export function validateInput(input: Partial<TaskInput> | null | undefined): ValidationResult {
   const data = input ?? {}
-  const title = text(data.title).trim()
+  const title = singleLine(text(data.title)).trim()
   if (title === '') {
     return { ok: false, message: '请填写标题' }
   }
@@ -213,14 +215,15 @@ export function applyAssign(
   task: Task,
   bot: string,
   now: string,
-  actor: string = OWNER_NAME
+  actor: string = OWNER_NAME,
+  chatId?: string
 ): Task {
   const started = task.status === 'todo'
   return {
     ...task,
     status: started ? 'doing' : task.status,
     assignee: bot,
-    assignHistory: [...task.assignHistory, { bot, at: now }],
+    assignHistory: [...task.assignHistory, { bot, at: now, ...(chatId ? { chatId } : {}) }],
     activity: [
       ...task.activity,
       {
@@ -266,12 +269,12 @@ export function matchesFilter(task: Task, filter: TaskFilter): boolean {
     return false
   }
   const assignee = filter.assignee ?? 'all'
-  if (assignee === 'unassigned') {
-    if (task.assignee !== null) {
+  if (assignee !== 'all') {
+    // 父任务或任一子任务指派给该 Bot 都算命中；「未指派」要求全都没有指派。
+    const bots = taskAssignees(task)
+    if (assignee === 'unassigned' ? bots.length > 0 : !bots.includes(assignee.slice(4))) {
       return false
     }
-  } else if (assignee !== 'all' && task.assignee !== assignee.slice('bot:'.length)) {
-    return false
   }
   const keyword = filter.keyword.trim().toLowerCase()
   if (keyword !== '') {

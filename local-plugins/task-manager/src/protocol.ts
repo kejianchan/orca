@@ -1,5 +1,41 @@
 // 面板 <-> worker 请求契约：src/panel.tsx 与 src/worker.ts 都读它。
-import type { Task, TaskInput, TaskStatus } from './domain/task-model'
+import type {
+  AcceptanceCase,
+  AcceptanceProject,
+  AcceptanceProjectDraft,
+  AcceptanceRun,
+  SubStage,
+  Task,
+  TaskInput,
+  TaskProgress,
+  TaskStatus
+} from './domain/task-model'
+
+export type {
+  AcceptanceCase,
+  AcceptanceCaseStatus,
+  AcceptanceProject,
+  AcceptanceProjectDraft,
+  AcceptanceRef,
+  AcceptanceResult,
+  AcceptanceRun,
+  AcceptanceRunState,
+  AcceptanceScenario,
+  AcceptanceSource,
+  DispatchState,
+  DispatchView,
+  SubActivity,
+  SubStage,
+  SubTask,
+  TaskProgress
+} from './domain/task-model'
+
+export type SubTaskPatch = {
+  title?: string
+  description?: string
+  status?: TaskStatus
+  stage?: SubStage | null
+}
 
 /** 可指派的 Bot（来自 `orca bot list`）。 */
 export type BotInfo = {
@@ -41,6 +77,64 @@ declare module 'orca' {
      * 可重新指派给同一或别的 Bot，历史保留。
      */
     'tasks.assign': { input: { id: string; bot: string }; output: Task }
+    'subtasks.create': {
+      input: { taskId: string; title: string; description?: string }
+      output: Task
+    }
+    'subtasks.update': {
+      input: { taskId: string; subId: string; patch: SubTaskPatch }
+      output: Task
+    }
+    'subtasks.delete': { input: { taskId: string; subId: string }; output: Task }
+    /** 失败 code 同 tasks.assign，另有 'closed'。 */
+    'subtasks.assign': { input: { taskId: string; subId: string; bot: string }; output: Task }
+    /** subId 为 null = 取消手动关联，恢复自动归类。 */
+    'subtasks.link': {
+      input: { taskId: string; dispatchId: string; subId: string | null }
+      output: Task
+    }
+    'tasks.progress': { input: { taskId: string }; output: TaskProgress }
+    /** 以下四个 subId 为 null = 任务本身。按清单顺序列出登记版本里的用例。 */
+    'acceptance.cases': {
+      input: { taskId: string; subId: string | null }
+      output: {
+        ref: string
+        products: string[]
+        projectId: string
+        projectRoot: string
+        cases: AcceptanceCase[]
+      }
+    }
+    'acceptance.start': { input: { taskId: string; subId: string | null }; output: AcceptanceRun }
+    /** 只返回与当前登记一致的最近一次面板验收。 */
+    'acceptance.status': {
+      input: { taskId: string; subId: string | null }
+      output: { run: AcceptanceRun | null }
+    }
+    /** 没有在跑的不报错。 */
+    'acceptance.stop': {
+      input: { taskId: string; subId: string | null }
+      output: { run: AcceptanceRun | null }
+    }
+    /** suggestions = 旧配置里有、还没保存过的项目；设置文件损坏时带 error。 */
+    'acceptance.projects': {
+      output: {
+        projects: AcceptanceProject[]
+        suggestions: AcceptanceProjectDraft[]
+        error?: string
+      }
+    }
+    /** 按目录或按任务的登记识别建议值，不保存。 */
+    'acceptance.detect': {
+      input: { root: string } | { taskId: string; subId: string | null }
+      output: AcceptanceProjectDraft
+    }
+    /** 有 id 为修改。 */
+    'acceptance.saveProject': {
+      input: { id?: string; project: AcceptanceProjectDraft }
+      output: AcceptanceProject
+    }
+    'acceptance.removeProject': { input: { id: string }; output: { ok: true } }
   }
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declare module 声明合并只对 interface 生效
   interface PluginPanelEvents {

@@ -10,21 +10,28 @@ export function stableCliPath(dataDir: string): string {
   return join(dataDir, 'bin', CLI_FILE)
 }
 
-/** 确保固定位置的脚本与插件目录里的一致（内容不同才覆盖，原子替换）；返回固定路径，失败抛错。 */
-export async function installCli(options: { pluginDir: string; dataDir: string }): Promise<string> {
-  const target = stableCliPath(options.dataDir)
-  const source = join(options.pluginDir, 'bin', CLI_FILE)
+/** 脚本依赖在前，入口最后替换。 */
+const CLI_SOURCES = ['task-data.mjs', CLI_FILE]
+
+async function syncFile(source: string, target: string): Promise<void> {
   const content = await readFile(source, 'utf8')
   try {
     if ((await readFile(target, 'utf8')) === content) {
-      return target
+      return
     }
   } catch {
     // 不存在或读不了：下面重写。
   }
-  await mkdir(join(options.dataDir, 'bin'), { recursive: true })
   const tmp = `${target}.${Math.random().toString(36).slice(2, 8)}.tmp`
   await writeFile(tmp, content, 'utf8')
   await rename(tmp, target)
-  return target
+}
+
+/** 确保固定位置的脚本与插件目录里的一致（内容不同才覆盖，原子替换）；返回固定路径，失败抛错。 */
+export async function installCli(options: { pluginDir: string; dataDir: string }): Promise<string> {
+  await mkdir(join(options.dataDir, 'bin'), { recursive: true })
+  for (const name of CLI_SOURCES) {
+    await syncFile(join(options.pluginDir, 'bin', name), join(options.dataDir, 'bin', name))
+  }
+  return stableCliPath(options.dataDir)
 }

@@ -5,8 +5,167 @@ export type TaskStatus = 'todo' | 'doing' | 'review' | 'done' | 'cancelled'
 /** 对齐 Linear `state.type` 的状态分类。 */
 export type StateCategory = 'unstarted' | 'started' | 'completed' | 'canceled'
 
-/** 一次指派：发给了哪个 Bot、什么时候。 */
-export type AssignRecord = { bot: string; at: string }
+/** 一次指派：发给了哪个 Bot、什么时候、新开的会话编号（老记录没有）。 */
+export type AssignRecord = { bot: string; at: string; chatId?: string }
+
+/** 子任务阶段：方案 / 开发 / 测试 / 审查。 */
+export type SubStage = 'plan' | 'dev' | 'test' | 'review'
+
+/** 子任务操作记录单独一套动作；父任务仍只有 assign / status（旧版会把别的判为损坏）。 */
+export type SubActivityAction = 'create' | 'assign' | 'status' | 'progress'
+
+export type SubActivity = {
+  at: string
+  by: string
+  action: SubActivityAction
+  from: string | null
+  to: string
+  note: string
+}
+
+export type SubAssignRecord = { bot: string; at: string; chatId: string }
+
+/** 登记的验收用例与待验收的提交。 */
+export type AcceptanceRef = {
+  /** `<QA仓库名>@<40位SHA>:cases/<用例名>` */
+  ref: string
+  /** 1–5 个 `<仓库名>=<40位SHA>` */
+  products: string[]
+  /** 登记时所在目录的绝对路径，用来认项目；0.5.0 及之前的登记没有。 */
+  workdir?: string
+  by: string
+  at: string
+}
+
+/** 一个项目的验收设置（面板「验收设置」维护）。 */
+export type AcceptanceProject = {
+  id: string
+  /** 项目根目录，绝对路径，不重复。 */
+  root: string
+  /** 用例仓库名，与登记引用 @ 前的部分一致。 */
+  qaName: string
+  qaPath: string
+  profile: string
+  envFile: string
+  /** 验收脚本仓库：本地路径或 http(s) 地址。 */
+  runnerSource: string
+  runnerSha: string
+  updatedAt: string
+}
+
+/** 识别不出的字段为空串。 */
+export type AcceptanceProjectDraft = Omit<AcceptanceProject, 'id' | 'updatedAt'>
+
+export type SubTask = {
+  id: string
+  /** T-3.1，删除后不回收。 */
+  key: string
+  title: string
+  description: string
+  status: TaskStatus
+  stage: SubStage | null
+  /** 单独指派的 Bot；null = 跟随父任务。 */
+  assignee: string | null
+  assignHistory: SubAssignRecord[]
+  progress: { note: string; by: string; at: string } | null
+  /** 手动关联的派发编号（ctx_…）。 */
+  dispatches: string[]
+  acceptance: AcceptanceRef | null
+  activity: SubActivity[]
+  createdAt: string
+  updatedAt: string
+}
+
+export type AcceptanceSource = 'panel' | 'terminal' | 'local'
+
+export type AcceptanceResult = {
+  /** 这份结果对应的登记（取自结果文件），面板用来核对是否仍是当前登记。 */
+  ref: string
+  products: string[]
+  /** 主人面板验收 / 主人终端验收 / 自测。 */
+  source: AcceptanceSource
+  status: 'PASS' | 'FAIL' | 'BLOCKED' | 'LOCAL_ADVISORY'
+  passed: number
+  failed: number
+  expected: number
+  /** 失败或受阻原因，最多 5 条。 */
+  reasons: string[]
+  runId: string
+  finishedAt: string
+  evidenceDir: string
+}
+
+export type AcceptanceScenario = {
+  id: string
+  category: string
+  precondition: string
+  action: string
+  expected: string
+}
+
+export type AcceptanceCase = {
+  id: string
+  title: string
+  scenario: AcceptanceScenario | null
+}
+
+export type AcceptanceCaseStatus = 'pending' | 'passed' | 'failed' | 'not_run'
+
+/** blocked = 没跑成。 */
+export type AcceptanceRunState = 'running' | 'passed' | 'failed' | 'blocked' | 'stopped'
+
+export type AcceptanceRun = {
+  runId: string
+  ref: string
+  products: string[]
+  state: AcceptanceRunState
+  cases: Record<string, { status: AcceptanceCaseStatus; reason: string }>
+  passed: number
+  failed: number
+  total: number
+  reasons: string[]
+  startedAt: string
+  finishedAt: string | null
+  evidenceDir: string
+}
+
+export type DispatchState =
+  | 'accepted'
+  | 'handed_on'
+  | 'review'
+  | 'reply'
+  | 'done'
+  | 'failed'
+  | 'running'
+  | 'unknown'
+
+export type DispatchView = {
+  dispatchId: string
+  /** 取不到时为空串。 */
+  title: string
+  state: DispatchState
+  /** 仅 failed 有值。 */
+  reason: string
+  /** 工作区目录名。 */
+  workspace: string
+  /** 仅 running 有值。 */
+  lastActivity: string
+  reportPath: string
+  startedAt: string
+  endedAt: string | null
+  /** true = 手动关联或沿续派继承。 */
+  linked: boolean
+}
+
+export type TaskProgress = {
+  subtasks: Record<string, DispatchView[]>
+  unclassified: DispatchView[]
+  /** 键为任务或子任务的 id；没有匹配结果的不出现。 */
+  acceptance: Record<string, AcceptanceResult>
+  fetchedAt: string
+  /** 有值表示部分信息暂时取不到。 */
+  error?: string
+}
 
 /** 操作记录的动作类型：assign 指派；status 改状态。 */
 export type ActivityAction = 'assign' | 'status'
@@ -42,6 +201,10 @@ export type Task = {
   assignHistory: AssignRecord[]
   /** 操作记录（指派、改状态），按时间先后追加。 */
   activity: ActivityEntry[]
+  /** 下一个子任务序号；以下三项缺了按空处理。 */
+  nextSubSeq?: number
+  subtasks?: SubTask[]
+  acceptance?: AcceptanceRef | null
   createdAt: string
   updatedAt: string
 }
@@ -90,6 +253,21 @@ export const STATUS_CATEGORY: Record<TaskStatus, StateCategory> = {
   cancelled: 'canceled'
 }
 
+export const SUB_STAGES: readonly SubStage[] = ['plan', 'dev', 'test', 'review']
+
+export const STAGE_LABELS: Record<SubStage, string> = {
+  plan: '方案',
+  dev: '开发',
+  test: '测试',
+  review: '审查'
+}
+
+export const MAX_SUBTASKS = 50
+
+export function isSubStage(value: unknown): value is SubStage {
+  return typeof value === 'string' && SUB_STAGES.some((stage) => stage === value)
+}
+
 /** 面板操作时记入操作记录的操作人。 */
 export const OWNER_NAME = '主人'
 
@@ -107,6 +285,18 @@ export function isTaskPriority(value: unknown): value is TaskPriority {
 export function isClosed(status: TaskStatus): boolean {
   const category = STATUS_CATEGORY[status]
   return category === 'completed' || category === 'canceled'
+}
+
+/** 父任务与子任务上指派过的现任 Bot。 */
+export function taskAssignees(task: Task): string[] {
+  const bots = [task.assignee, ...(task.subtasks ?? []).map((sub) => sub.assignee)]
+  return [...new Set(bots.filter((bot): bot is string => bot !== null))]
+}
+
+/** 标题只能是一行：换行与控制字符换成空格。bin/task.mjs 同样处理。 */
+export function singleLine(text: string): string {
+  // oxlint-disable-next-line no-control-regex -- 正是要替换控制字符
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
 }
 
 export function emptyTaskFile(): TaskFile {

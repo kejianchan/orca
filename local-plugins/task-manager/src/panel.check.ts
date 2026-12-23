@@ -3,6 +3,8 @@
 import { defineCheck } from 'orca/testing'
 import type { Task } from './domain/task-model'
 import { formatLocalDate } from './domain/task-rules'
+import { settingsScenarios } from './panel-settings-fixtures'
+import { subtaskScenarios } from './panel-subtasks-fixtures'
 
 const DAY = 86_400_000
 const now = Date.now()
@@ -122,8 +124,13 @@ const assigned: Task[] = [
   })
 ]
 
+const noProgress = { subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: iso(0) }
 const withTasks = (tasks: Task[]) => ({
-  requests: { 'tasks.list': () => ({ tasks }), 'tasks.bots': () => ({ bots }) }
+  requests: {
+    'tasks.list': () => ({ tasks }),
+    'tasks.bots': () => ({ bots }),
+    'tasks.progress': () => noProgress
+  }
 })
 
 const blank = {
@@ -139,6 +146,8 @@ const blank = {
 }
 
 export default defineCheck({
+  ...subtaskScenarios,
+  ...settingsScenarios,
   空列表: withTasks([]),
   有数据: {
     ...withTasks(sample),
