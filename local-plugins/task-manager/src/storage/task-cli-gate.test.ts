@@ -328,11 +328,17 @@ const EARLIER = 'acc-20261222010000-aaaa'
 const LATER = 'acc-20261222030000-bbbb'
 
 /** 造一次 run.json 缺失或损坏的执行目录，只留启动前写的 request.json。 */
-async function lostRun(runId: string, content: string | null, product = PRODUCT_A): Promise<void> {
+async function lostRun(
+  runId: string,
+  content: string | null,
+  product = PRODUCT_A,
+  /** 缺省是旧版写法：request.json 不写归属。 */
+  owner: { taskId?: string; itemId?: string } = {}
+): Promise<void> {
   const runDir = join(dir, 'acceptance-runs', runId)
   await mkdir(runDir, { recursive: true })
   const { ref, products } = registrationOf(product)
-  await writeFile(join(runDir, 'request.json'), JSON.stringify({ ref, products }))
+  await writeFile(join(runDir, 'request.json'), JSON.stringify({ ...owner, ref, products }))
   if (content !== null) {
     await writeFile(join(runDir, 'run.json'), content)
   }
@@ -400,4 +406,45 @@ test('锁内的 git 卡住：超时后拒绝', async () => {
   await writeFakeRun(dir, { taskId: 't', itemId: 't', manual: null })
   await writeFile(join(dir, 'acceptance-runs', 'acc-1', 'repos.json'), JSON.stringify({ q: dir }))
   await expectHungRefused('git')
+})
+
+const MINE = { taskId: 't', itemId: 't' }
+const OTHER = { taskId: 't9', itemId: 't9' }
+
+for (const [name, runId] of [
+  ['更晚', LATER],
+  ['同一秒', 'acc-20261222010000-bbbb']
+]) {
+  test(`别的任务登记相同、记录损坏且时间${name}：不影响本任务`, async () => {
+    await register()
+    await passedRun(EARLIER, '2026-12-22T01:00:00.000Z')
+    await lostRun(runId, '{', PRODUCT_A, OTHER)
+    await lostRun(`${runId}-sub`, '{', PRODUCT_A, { taskId: 't', itemId: 's1' })
+    await expectDone('T-1')
+  })
+}
+
+test('别的任务记录损坏时，本任务在跑仍提示还没有结束', async () => {
+  await register()
+  const runId = 'acc-20261222010000-live'
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', runId], {
+    detached: true,
+    stdio: 'ignore'
+  })
+  try {
+    await new Promise<void>((resolve) => child.once('spawn', () => resolve()))
+    const live = { runId, pid: child.pid, statuses: null, code: undefined }
+    await writeFakeRun(dir, { taskId: 't', itemId: 't', ...live })
+    await lostRun(LATER, '{', PRODUCT_A, OTHER)
+    await expectRefused('T-1', RUNNING)
+  } finally {
+    child.kill('SIGKILL')
+  }
+})
+
+test('本任务自己更新的一次记录损坏：仍拒绝', async () => {
+  await register()
+  await passedRun(EARLIER, '2026-12-22T01:00:00.000Z')
+  await lostRun(LATER, '{', PRODUCT_A, MINE)
+  await expectRefused('T-1', BLOCKED)
 })

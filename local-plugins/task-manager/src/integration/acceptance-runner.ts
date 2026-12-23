@@ -127,7 +127,8 @@ export async function startAcceptance(
       const { runnerSource: source, runnerSha: sha, profile, envFile } = project
       await writeFile(
         join(runDir, 'request.json'),
-        JSON.stringify({ ...snapshot, source, sha, profile, envFile })
+        // taskId / itemId：run.json 读不出来时，命令靠它认出是谁的执行。
+        JSON.stringify({ taskId, itemId, ...snapshot, source, sha, profile, envFile })
       )
       const launcher = join(options.pluginDir, 'bin', 'acceptance-launcher.mjs')
       pid = await launch(options.node ?? 'node', launcher, runDir)

@@ -55,7 +55,7 @@ const productKey = (products) => [...products].sort().join(' ')
 
 /**
  * 与当前登记完全一致的执行里最近开始的一次，没有则 record 为 undefined。
- * lost = 同一登记有更新的一次（或同一秒分不出先后）而 run.json 缺失、读不出来：不能退回用更早的结果。
+ * lost = 本任务同一登记有更新的一次（或同一秒分不出先后）而 run.json 缺失、读不出来：不能退回用更早的结果。
  */
 async function latestRun(root, taskId, itemId, acceptance) {
   let names
@@ -71,6 +71,11 @@ async function latestRun(root, taskId, itemId, acceptance) {
   const isCurrent = (v) => v.ref === acceptance.ref && productKey(v.products) === products
   const records = []
   const lostAt = []
+  // 旧版 request.json 没写归属，认不出是谁的，仍算在本任务头上。
+  const isOthers = (v) =>
+    typeof v.taskId === 'string' &&
+    typeof v.itemId === 'string' &&
+    (v.taskId !== taskId || v.itemId !== itemId)
   await Promise.all(
     names.map(async (name) => {
       const record = await readJson(join(root, name, 'run.json'))
@@ -80,10 +85,15 @@ async function latestRun(root, taskId, itemId, acceptance) {
         }
         return
       }
-      // 靠启动前写下的 request.json 认登记；它也读不出来的无法认领。
+      // 靠启动前写下的 request.json 认任务和登记；它也读不出来的无法认领。
       const stamp = RUN_DIR.exec(name)?.[1]
       const request = stamp ? await readJson(join(root, name, 'request.json')) : null
-      if (isRecord(request) && isStrings(request.products) && isCurrent(request)) {
+      if (
+        isRecord(request) &&
+        isStrings(request.products) &&
+        isCurrent(request) &&
+        !isOthers(request)
+      ) {
         lostAt.push(stamp)
       }
     })
