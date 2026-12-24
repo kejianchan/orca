@@ -1,5 +1,6 @@
 // 在 Orca 里打开派发对应的会话：宿主方法 orchestration.openWorker（需要 capability workspace:write，Host API 1.13）。
 import type { OrcaWorkerApi } from 'orca/worker'
+import { OPEN_SESSION_MESSAGES } from '../domain/open-session-messages'
 import { errorCode, isRecord } from '../type-guards'
 
 export const OPEN_WORKER_METHOD = 'orchestration.openWorker'
@@ -10,22 +11,26 @@ export type OpenSessionFailureCode =
   | 'capability_denied'
   | 'open_failed'
 
-const MESSAGES: Record<OpenSessionFailureCode, string> = {
-  orca_outdated: '当前 Orca 版本不支持打开会话，请更新 Orca',
-  not_opened: '没能打开会话：会话可能已被清理，或所在工作区已删除',
-  capability_denied: '没能打开会话：请在 Orca 里给插件开启「打开你的工作区和文件」权限',
-  open_failed: '没能打开会话，请稍后重试'
-}
-
 /** message 是给人看的中文，detail 是原始原因（只进日志）。 */
 export class OpenSessionError extends Error {
   constructor(
     readonly code: OpenSessionFailureCode,
     readonly detail: string
   ) {
-    super(MESSAGES[code])
+    super(OPEN_SESSION_MESSAGES[code])
     this.name = 'OpenSessionError'
   }
+}
+
+/** 宿主的答复算哪种失败；null = 不算。superseded 是打开途中主人点了别的或切了页面。 */
+export function openAnswerFailure(answer: unknown): 'not_opened' | 'open_failed' | null {
+  if (!isRecord(answer)) {
+    return 'open_failed'
+  }
+  if (answer.opened === true || (answer.opened === false && answer.superseded === true)) {
+    return null
+  }
+  return answer.opened === false ? 'not_opened' : 'open_failed'
 }
 
 /** 宿主只收一行、最多 512 字、不含控制与不可见字符的标题；清理后为空就不带。 */
@@ -63,10 +68,8 @@ export async function openWorkerSession(
       `${code ? `${code}: ` : ''}${error instanceof Error ? error.message : String(error)}`
     )
   }
-  if (!isRecord(answer) || answer.opened !== true) {
-    throw new OpenSessionError(
-      isRecord(answer) && answer.opened === false ? 'not_opened' : 'open_failed',
-      JSON.stringify(answer) ?? 'no answer'
-    )
+  const failure = openAnswerFailure(answer)
+  if (failure) {
+    throw new OpenSessionError(failure, JSON.stringify(answer) ?? 'no answer')
   }
 }

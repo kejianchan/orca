@@ -287,8 +287,8 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 规则
 
-- 添加子任务（`subtasks.create` 与命令 `add` 一致，规则在 `src/domain/subtask-rules.ts` 与 `bin/task-gate.mjs` 各一份）：已取消拒绝「任务已取消，请先改回进行中」；已发布（`done`，且 `needsRelease` 或最后一条 `status` 记录是 `release` → `done`）拒绝「任务已发布，不能再建子任务，请新建任务」（请求 code `closed`，命令退出码 1）；`done` / `release` 添加后在同一次写入里改为 `doing`，记「新建子任务 T-n.m，自动改为进行中」，不带 `link`，所以旧的验收结果与子任务完成时间不会让它马上变回。面板：已发布不显示「添加」，已取消置灰并把原因写在卡片上。
-- 打开派发会话（0.15.0）：`dispatches.open { dispatchId, title }` → `{ ok: true }`，后台调宿主方法 `orchestration.openWorker { dispatchId, title? }` → `{ opened }`（Host API 1.13，权限 `workspace:write`，先 `host.has`）。错误：`invalid`「派发编号格式不对（应为 ctx_…）」（不调宿主）、`orca_outdated`「当前 Orca 版本不支持打开会话，请更新 Orca」、`not_opened`「没能打开会话：会话可能已被清理，或所在工作区已删除」、`capability_denied`「没能打开会话：请在 Orca 里给插件开启「打开你的工作区和文件」权限」、`open_failed`「没能打开会话，请稍后重试」；原始原因只写插件日志。面板：整行可点，打开中重复点击忽略，错误写在该行下方，再点时清除。
+- 添加子任务（`subtasks.create` 与命令 `add` 一致，规则在 `src/domain/subtask-rules.ts` 与 `bin/task-gate.mjs` 各一份）：已取消拒绝「任务已取消，请先改回进行中」；已发布（`done`，且 `needsRelease` 或最后一条 `status` 记录是 `release` → `done`）拒绝「任务已发布，不能再建子任务，请新建任务」（请求 code `closed`，命令退出码 1）；`done` / `release` 添加后在同一次写入里改为 `doing`，记「新建子任务 T-n.m，自动改为进行中」（命令另输出「T-n 已由「…」自动改为「进行中」」，状态没变不输出），不带 `link`，所以旧的验收结果与子任务完成时间不会让它马上变回。面板：已发布不显示「添加」，已取消置灰并把原因写在卡片上。
+- 打开派发会话（0.15.0）：`dispatches.open { dispatchId, title }` → `{ ok: true }`，后台调宿主方法 `orchestration.openWorker { dispatchId, title? }` → `{ opened, superseded? }`（`opened: false, superseded: true` 是打开途中主人点了别处，按成功返回、不显示红字）（Host API 1.13，权限 `workspace:write`，先 `host.has`）。错误：`invalid`「派发编号格式不对（应为 ctx_…）」（不调宿主）、`orca_outdated`「当前 Orca 版本不支持打开会话，请更新 Orca」、`not_opened`「没能打开会话：会话可能已被清理，或所在工作区已删除」、`capability_denied`「没能打开会话：请在 Orca 里给插件开启「打开你的工作区和文件」权限」、`open_failed`「没能打开会话，请稍后重试」；原始原因只写插件日志。面板只显示这几句固定中文（真实 Orca 会把自定义 code 改成 `action_failed`），请求超时等其他失败统一显示 `open_failed` 那句。面板：整行可点，打开中重复点击忽略，错误写在该行下方，再点时清除。
 - 子任务一层，最多 50 个，编号 `T-3.1` 起只增不减；状态可任意改；变为进行中时待处理的父任务开工（说明记「T-3.1 开工」）。
 - 指派成功才记录负责人、历史（含会话编号）与操作记录；父任务负责人不变；同一子任务指派中返回 `busy`，关闭的返回 `closed`。
 - 派发归类：一条派发可归到多个子任务，显示在每一个下面。取手动关联的全部子任务、指派会话对应的子任务、上一条派发（`followUpDispatchId`）归到的全部子任务三者的并集；都没有而发起会话是父任务指派会话则为未归类；否则不显示。

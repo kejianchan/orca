@@ -282,7 +282,8 @@ const addRefused = async (taskId: string, message: string): Promise<void> => {
   assert.deepEqual([ran.code, ran.stderr], [1, `失败：${message}\n`])
   await assert.rejects(
     w().request('subtasks.create', { taskId, title: 'x' }),
-    (error: unknown) => errorCode(error) === 'closed' && (error as Error).message === message
+    (error: unknown) =>
+      errorCode(error) === 'closed' && error instanceof Error && error.message === message
   )
   assert.equal(await raw(), before)
 }
@@ -300,7 +301,11 @@ test('已发布、已取消的任务不能建子任务，改掉「需要发版�
 
 test('待发布、已完成未发布建子任务：命令与面板都在同一次写入里改回进行中并记一条', async () => {
   const task = await create(true, 'release')
-  assert.equal((await cli('add', 'T-1', '--title', 'a', '--by', 'Bot')).code, 0)
+  const added = await cli('add', 'T-1', '--title', 'a', '--by', 'Bot')
+  assert.equal(added.code, 0, added.stderr)
+  assert.ok(added.stdout.includes('T-1 已由「待发布」自动改为「进行中」'), added.stdout)
+  // 父任务状态没变时不写这一行。
+  assert.ok(!(await cli('add', 'T-1', '--title', 'c')).stdout.includes('自动改为'))
   const entry = (from: string, key: string, by: string) => [
     by,
     from,
@@ -317,7 +322,7 @@ test('待发布、已完成未发布建子任务：命令与面板都在同一�
     patch: { needsRelease: false, status: 'done' }
   })
   await w().request('subtasks.create', { taskId: task.id, title: 'b' })
-  assert.deepEqual(await last(), entry('done', 'T-1.2', '主人'))
+  assert.deepEqual(await last(), entry('done', 'T-1.3', '主人'))
   assert.equal((await first()).status, 'doing')
 })
 
@@ -328,5 +333,5 @@ test('打开派发：编号不对不交给 Orca', async () => {
       (error: unknown) => errorCode(error) === 'invalid'
     )
   }
-  assert.deepEqual(w().host.callsOf('orchestration.openWorker' as never), [])
+  assert.deepEqual(w().host.callsOf('orchestration.openWorker'), [])
 })

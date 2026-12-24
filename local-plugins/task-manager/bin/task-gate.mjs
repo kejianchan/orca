@@ -383,6 +383,16 @@ export function subtaskAddRefusal(task) {
     : null
 }
 
+/** 待发布、已完成的任务添了子任务：改回进行中并记一条（与 src/domain/subtask-rules.ts 一致）。 */
+export function reopenForSubtask(task, subKey, by, now) {
+  if (task.status !== 'done' && task.status !== 'release') {
+    return task
+  }
+  const note = `新建子任务 ${subKey}，自动改为进行中`
+  const entry = { at: now, by, action: 'status', from: task.status, to: 'doing', note }
+  return { ...task, status: 'doing', activity: [...task.activity, entry] }
+}
+
 /** 发版相关的拒绝（先于子任务与用例检查）；status 为 done 或 release，不拦返回 null。 */
 export function releaseRefusal(task, item, status) {
   if (status === 'release') {

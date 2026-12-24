@@ -1,5 +1,6 @@
 // tasks.progress 处理器。
 import { isDispatchId } from './domain/subtask-rules'
+import { OPEN_SESSION_MESSAGES } from './domain/open-session-messages'
 import type { AcceptanceResult } from './domain/task-model'
 import { readAcceptanceResult } from './integration/acceptance-runner'
 import { readDispatchProgress } from './integration/dispatch-reader'
@@ -37,7 +38,7 @@ export function registerProgressHandlers(context: WorkerContext): void {
 
   orca.panels.handle('dispatches.open', async ({ dispatchId, title }) => {
     if (!isDispatchId(dispatchId)) {
-      throw fail('invalid', '派发编号格式不对（应为 ctx_…）')
+      throw fail('invalid', OPEN_SESSION_MESSAGES.invalid)
     }
     try {
       await openWorkerSession(orca, {

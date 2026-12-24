@@ -1,5 +1,6 @@
 // 派发进度与验收：状态、动作，以及面板可见时的定时刷新。
 import { atom, plugin, read, update, type PanelContext, type ReadonlyAtom } from 'orca'
+import { openSessionNotice } from './domain/open-session-messages'
 import type { AcceptanceRef, TaskProgress } from './protocol'
 import {
   detailAtom,
@@ -174,7 +175,7 @@ export async function openDispatch(dispatchId: string, title: string): Promise<v
     // 恢复已关闭的会话可能超过默认的 30 秒。
     await plugin.request('dispatches.open', { dispatchId, title }, { timeoutMs: OPEN_TIMEOUT_MS })
   } catch (error) {
-    update(openErrorAtom, (map) => ({ ...map, [dispatchId]: errorText(error) }))
+    update(openErrorAtom, (map) => ({ ...map, [dispatchId]: openSessionNotice(errorText(error)) }))
   } finally {
     opening.delete(dispatchId)
   }
