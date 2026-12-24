@@ -188,7 +188,13 @@ export function CaseGroups({
     }
     const names = run?.shots?.[testCase.id]
     return run && names?.length ? (
-      <ShotList target={target} runId={run.runId} caseId={testCase.id} names={names} />
+      <ShotList
+        target={target}
+        runId={run.runId}
+        caseId={testCase.id}
+        names={names}
+        running={run.state === 'running'}
+      />
     ) : undefined
   }
   const list = (label: string, items: AcceptanceCase[]) => (

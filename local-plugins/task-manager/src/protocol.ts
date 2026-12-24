@@ -27,6 +27,7 @@ export type {
   AcceptanceRunState,
   AcceptanceScenario,
   AcceptanceSource,
+  ActivityLink,
   DispatchState,
   DispatchView,
   SubActivity,
@@ -46,6 +47,9 @@ export type AcceptanceStatusOutput = {
   /** 标记文件读不出来：提示「标记读不出来，请重新标记」。 */
   marksCorrupt: boolean
 }
+
+/** 能显示的带 src（`<Image source="data">`），不能的带原因。 */
+export type ShotImage = { name: string; src: string } | { name: string; error: string }
 
 export type SubTaskPatch = {
   title?: string
@@ -155,6 +159,14 @@ declare module 'orca' {
         name: string
       }
       output: { ok: true }
+    }
+    /**
+     * 把这条用例列出的截图复制到插件图片目录，按文件名顺序返回；内容变了 src 也变。
+     * 'not_found' 同 openShot（含该用例没有截图）；宿主没有 storage.imagesDir 时 'unsupported'。
+     */
+    'acceptance.shotImages': {
+      input: { taskId: string; subId: string | null; runId: string; caseId: string }
+      output: { images: ShotImage[] }
     }
     /** 没有在跑的不报错。 */
     'acceptance.stop': {

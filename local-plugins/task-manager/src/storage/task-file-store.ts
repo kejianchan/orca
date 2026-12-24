@@ -167,9 +167,11 @@ export type TaskFileStore = {
   readRaw(): Promise<string | null>
   /** 读取当前数据；文件不存在返回空数据；损坏抛 StoreError('corrupt')。 */
   read(): Promise<TaskFile>
-  /** 串行化的读-改-写（进程内排队 + 跨进程文件锁）：fn 返回新数据与结果；fn 抛错则不写盘。 */
-  transact<T>(fn: (data: TaskFile) => { data: TaskFile; result: T }): Promise<T>
+  /** 串行化的读-改-写（进程内排队 + 跨进程文件锁）：fn 返回新数据与结果；data 为 null 或 fn 抛错则不写盘。 */
+  transact<T>(fn: (data: TaskFile) => Transaction<T> | Promise<Transaction<T>>): Promise<T>
 }
+
+export type Transaction<T> = { data: TaskFile | null; result: T }
 
 export function createTaskFileStore(options: {
   dataDir: string
@@ -219,7 +221,9 @@ export function createTaskFileStore(options: {
     }
   }
 
-  function transact<T>(fn: (data: TaskFile) => { data: TaskFile; result: T }): Promise<T> {
+  function transact<T>(
+    fn: (data: TaskFile) => Transaction<T> | Promise<Transaction<T>>
+  ): Promise<T> {
     const run = async (): Promise<T> => {
       try {
         await mkdir(dataDir, { recursive: true })
@@ -231,8 +235,10 @@ export function createTaskFileStore(options: {
           lockPath,
           async () => {
             const current = await read()
-            const { data, result } = fn(current)
-            await write(data)
+            const { data, result } = await fn(current)
+            if (data) {
+              await write(data)
+            }
             return result
           },
           options.lock

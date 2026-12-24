@@ -122,11 +122,15 @@ function checkMark({ ref, products, caseId, status, reason }: MarkRequest): void
   }
 }
 
-/** current 在锁内重读此刻的登记：面板停在旧登记时拒绝，什么都不写。 */
+/**
+ * current 在锁内重读此刻的登记：面板停在旧登记时拒绝，什么都不写。
+ * lastChanged = 最后一次状态变更的时间；恰与标记同一毫秒时标记记晚 1 毫秒，让联动认得出先后。
+ */
 export async function markAcceptance(
   target: AcceptanceTarget,
   request: MarkRequest,
-  current: () => Promise<AcceptanceRef | null | undefined>
+  current: () => Promise<AcceptanceRef | null | undefined>,
+  lastChanged: () => Promise<number> = async () => 0
 ): Promise<void> {
   checkMark(request)
   const stale = (): AcceptanceError =>
@@ -148,11 +152,13 @@ export async function markAcceptance(
     if (!latest || !sameRegistration(latest, request)) {
       throw stale()
     }
+    const now = Date.now()
+    const tied = (await lastChanged()) === now
     const mark: StoredMark = {
       status,
       reason: status === 'failed' ? (request.reason ?? '') : '',
       by: '主人',
-      at: new Date().toISOString()
+      at: new Date(tied ? now + 1 : now).toISOString()
     }
     await writeManual(target.dataDir, target.itemId, (file) => {
       const entry = findRegistration(file, acceptance) ?? newRegistration(acceptance, cases)

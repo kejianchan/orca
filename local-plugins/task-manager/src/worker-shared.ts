@@ -22,6 +22,8 @@ export type WorkerContext = {
   /** 每次请求取一次：数据目录随环境变量走。 */
   store: () => TaskFileStore
   changed: (count: number) => void
+  /** 后台按验收结论联动一次状态。 */
+  link: () => void
   deps: (options?: { timeoutMs?: number }) => WorkerDeps
 }
 

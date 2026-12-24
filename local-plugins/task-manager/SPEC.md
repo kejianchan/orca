@@ -328,9 +328,17 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - `subtasks.pass { taskId, subId }`：子任务与父任务都没登记且子任务未关闭时，改为已完成，记「主人 · 没有验收用例，主人直接通过」。锁内检查；`not_found`、`closed`、`has_cases`（「已登记验收用例，请在用例页验收」）。面板点击后就地确认「没有验收用例，确认直接通过？子任务会改为已完成」。命令没有入口，完成检查不变。
 - 步骤条为五步：方案 → 开发 → 测试 → 审查 → 验收。「验收」不能由 `progress --stage` 设置。看子任务自己的登记，没登记看父任务的：子任务已完成，或当前登记的自动用例最近一次面板验收全部通过且人工用例全部通过（只有人工用例的看人工）为完成；正在跑、有失败、没跑成、被停止、人工用例标了一部分或有失败为进行中；没跑过也没标过、没有登记、状态未读到、已取消且未全部通过为未到。验收点亮时前四步算完成；没汇报过阶段但验收点亮或完成时也显示步骤条。
 
+### 截图缩略图与验收联动状态（0.10.0）
+
+- `acceptance.shotImages { taskId, subId, runId, caseId }` → `{ images: ({ name, src } | { name, error })[] }`。后台重新列一遍（规则同 `openShot`），复制到宿主方法 `storage.imagesDir` 给出的目录下 `shots/<登记所在 id>/<runId>/<内容指纹>.<扩展名>`，清掉同一 id 其他执行的副本。`not_found` 同 `openShot`（含该用例没有截图），宿主没有该方法 `unsupported`。
+- 联动规则见 README「验收联动状态」。实现：`src/integration/acceptance-verdict.ts` 在锁外读结论（通过的口径直接用 `bin/task-gate.mjs` 的 `checkGate`）；`acceptance-link.ts` 在数据锁内核对登记与标记未变后，由 `src/domain/acceptance-link.ts` 按最新数据改状态。没有变化不写文件、不推送；一次只跑一个，运行中的请求合并为结束后补一次。
+- `activity` 条目新增可缺字段 `link: { kind: 'passed' | 'failed' | 'recovered', registered }`（`registered` = 引用与排序后的产品提交），只有联动写；旧版与命令回写原样保留。
+- 结论时间须晚于最后一次状态变更，且不早于启用时间（早于启用时间一律不改）。人工标记按实际时间记；只有恰与该任务最后一次状态变更同一毫秒时记晚 1 毫秒以分出先后，启用时间不参与推后。
+- 一次联动从头到尾只用开始时的数据目录；换目录或 worker 停用后，不再开始新的读写（含补跑的一轮）。
+
 ### 文件
 
-`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-delete.ts`、`acceptance-shots.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`、`acceptance-shots.ts`、`open-file.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
+`src/domain/acceptance-link.ts`、`image-header.ts`；`src/integration/acceptance-link.ts`、`acceptance-verdict.ts`、`shot-images.ts`；`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-delete.ts`、`acceptance-shots.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`、`acceptance-shots.ts`、`open-file.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
 
 ### 界面
 

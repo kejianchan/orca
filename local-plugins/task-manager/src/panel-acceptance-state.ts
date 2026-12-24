@@ -24,7 +24,7 @@ import {
 import { resetMarkErrors, resetMarks } from './panel-manual-state'
 import { passArmAtom } from './panel-pass-state'
 import { POLL_MS, loadProgress } from './panel-progress-state'
-import { resetShotErrors } from './panel-shots-state'
+import { resetShots } from './panel-shots-state'
 import {
   detailAtom,
   detailTabAtom,
@@ -78,7 +78,7 @@ export async function reloadDetailCases(): Promise<void> {
   set(passArmAtom, null)
   resetActionErrors()
   resetMarkErrors()
-  resetShotErrors()
+  resetShots()
   const task = read(tasksAtom).find((t) => t.id === detail.taskId)
   const item = task && findSubtask(task, detail.subId)
   const source = task && item && caseSource(task, item)
@@ -98,7 +98,7 @@ export function openCases(target: AcceptanceTarget): void {
   set(openCasesAtom, {})
   resetActionErrors()
   resetMarks()
-  resetShotErrors()
+  resetShots()
   set(casesViewAtom, target)
   void reloadCases(target)
 }
@@ -260,6 +260,7 @@ export async function acceptanceTick(now = Date.now()): Promise<void> {
 export function startAcceptance(ctx: PanelContext): void {
   resetReads(ctx.visible)
   missedChange = false
+  resetShots()
   const timer = setInterval(() => void acceptanceTick(), TICK_MS)
   ctx.subscriptions.push(
     plugin.on('tasks.changed', () => void rereadShown()),

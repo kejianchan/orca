@@ -3,12 +3,13 @@ import { Box, RelativeTime, Separator, Text, h, read } from 'orca'
 import {
   STAGE_LABELS,
   SUB_STAGES,
+  isClosed,
   type SubStage,
   type SubTask,
   type Task,
   type TaskStatus
 } from './domain/task-model'
-import { allPassed } from './panel-acceptance'
+import { allPassed, failureText, manualLeft } from './panel-acceptance'
 import { caseSource, runsAtom } from './panel-acceptance-state'
 import { registrationKey } from './panel-progress-state'
 import { HAS_STEPS } from './panel-ui'
@@ -74,17 +75,39 @@ function StageSteps({ steps }: { steps: ReturnType<typeof stageSteps> }) {
   )
 }
 
+/** 步骤条下方的提示：失败的编号，或还差几条人工用例。 */
+function acceptanceNotice(task: Task, sub: SubTask): { text: string; failed: boolean } | null {
+  const source = caseSource(task, sub)
+  const item = source?.subId ? sub : task
+  if (isClosed(sub.status) || !item.acceptance) {
+    return null
+  }
+  const registered = registrationKey(item.acceptance)
+  const failure = failureText(item.id, registered)
+  if (failure) {
+    return { text: failure, failed: true }
+  }
+  const left = manualLeft(item.id, registered)
+  return left ? { text: `还差 ${left} 条人工用例`, failed: false } : null
+}
+
 export function SubtaskOverview({ task, sub }: { task: Task; sub: SubTask }) {
   const note = sub.progress
   const accept = acceptanceStep(task, sub)
   // 没汇报过阶段时，验收点亮或完成才显示步骤条。
   const steps = sub.stage || accept !== 'pending' ? stageSteps(sub.stage, sub.status, accept) : null
+  const notice = steps ? acceptanceNotice(task, sub) : null
   if (!steps && !note) {
     return null
   }
   return (
     <Box background="muted" radius="md" padding="sm" gap="sm">
       {steps ? <StageSteps steps={steps} /> : null}
+      {notice ? (
+        <Text size="xs" tone={notice.failed ? 'danger' : undefined}>
+          {notice.text}
+        </Text>
+      ) : null}
       {steps && note ? <Separator /> : null}
       {note ? (
         <Box gap="xs">

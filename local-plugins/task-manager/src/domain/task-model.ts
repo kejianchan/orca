@@ -14,6 +14,9 @@ export type SubStage = 'plan' | 'dev' | 'test' | 'review'
 /** 子任务操作记录单独一套动作；父任务仍只有 assign / status（旧版会把别的判为损坏）。 */
 export type SubActivityAction = 'create' | 'assign' | 'status' | 'progress'
 
+/** 联动改状态时写：据此区分手动改动，并认出是哪份登记（引用 + 排序后的产品提交）。 */
+export type ActivityLink = { kind: 'passed' | 'failed' | 'recovered'; registered: string }
+
 export type SubActivity = {
   at: string
   by: string
@@ -21,6 +24,7 @@ export type SubActivity = {
   from: string | null
   to: string
   note: string
+  link?: ActivityLink
 }
 
 export type SubAssignRecord = { bot: string; at: string; chatId: string }
@@ -201,6 +205,7 @@ export type ActivityEntry = {
   from: string | null
   to: string
   note: string
+  link?: ActivityLink
 }
 
 export type Task = {

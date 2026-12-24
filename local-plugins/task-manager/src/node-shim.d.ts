@@ -1,9 +1,10 @@
 // 插件不引入 npm 依赖（没有 @types/node）：这里只声明插件用到的 Node 接口。
 declare module 'node:fs/promises' {
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
+  export function readFile(path: string): Promise<Uint8Array>
   export function writeFile(
     path: string,
-    data: string,
+    data: string | Uint8Array,
     options?: 'utf8' | { encoding?: 'utf8'; flag?: string }
   ): Promise<void>
   export function copyFile(from: string, to: string): Promise<void>
@@ -57,6 +58,9 @@ declare module 'node:path' {
 }
 declare module 'node:crypto' {
   export function randomBytes(size: number): { toString(encoding: 'hex'): string }
+  export function createHash(algorithm: 'sha256'): {
+    update(data: Uint8Array): { digest(encoding: 'hex'): string }
+  }
 }
 declare module 'node:timers/promises' {
   export function setTimeout(ms: number): Promise<void>

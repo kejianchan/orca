@@ -132,6 +132,47 @@ export function allPassed(itemId: string, registered: string): boolean {
   return run?.state === 'passed' && run.total > 0 && run.passed === run.total
 }
 
+/** 当前登记的失败提示，口径同后台联动：最近一次面板执行失败或有人工标记失败；没有则为空串。 */
+export function failureText(itemId: string, registered: string): string {
+  const entry = read(runsAtom)[itemId]
+  if (entry?.registered !== registered) {
+    return ''
+  }
+  const run = entry.run?.state === 'failed' ? entry.run : null
+  const failed = (cases: Record<string, { status: string }>): string[] =>
+    Object.keys(cases).filter((id) => cases[id].status === 'failed')
+  const marked = failed(entry.manual ?? {}).sort()
+  if (!run && marked.length === 0) {
+    return ''
+  }
+  const ids = [...failed(run?.cases ?? {}), ...marked]
+  return ids.length ? `验收未通过：${ids.join('、')}` : '验收未通过'
+}
+
+/** 自动用例已全过（只有人工用例的清单则已开始标）时，还没标通过的人工用例数。 */
+export function manualLeft(itemId: string, registered: string): number {
+  const entry = read(runsAtom)[itemId]
+  if (entry?.registered !== registered || !entry.manualIds) {
+    return 0
+  }
+  const { manualIds, manual, run } = entry
+  const list = read(caseListAtom)[itemId]
+  const onlyManual = list?.registered === registered && list.cases?.every((item) => item.manual)
+  const autoDone = onlyManual
+    ? manualIds.some((id) => manual?.[id])
+    : run?.state === 'passed' && run.passed === run.total
+  return autoDone ? manualIds.filter((id) => manual?.[id]?.status !== 'passed').length : 0
+}
+
+/** 自己的用例全过但子任务没完成时，列出差哪些。 */
+function waitingSubtasks(task: Task, registered: string): string {
+  if (!allPassed(task.id, registered)) {
+    return ''
+  }
+  const keys = (task.subtasks ?? []).filter((sub) => !isClosed(sub.status)).map((sub) => sub.key)
+  return keys.length ? `还差子任务：${keys.join('、')}` : ''
+}
+
 /** 「可改为…」提示；任务本身另要求未取消的子任务都已完成。 */
 export function PassHint({ item, needsRelease }: { item: Task | SubTask; needsRelease?: boolean }) {
   const ref = item.acceptance
@@ -163,6 +204,10 @@ export function Acceptance({ task }: { task: Task }) {
   }
   const { entry, result } = currentResult(task.id, task.id, ref)
   const running = entry?.run?.state === 'running'
+  const registered = registrationKey(ref)
+  const open = !isClosed(task.status)
+  const failure = open ? failureText(task.id, registered) : ''
+  const waiting = open && !failure ? waitingSubtasks(task, registered) : ''
   return (
     <Stack gap="xs">
       <Row justify="between" align="center" gap="xs">
@@ -186,6 +231,12 @@ export function Acceptance({ task }: { task: Task }) {
       {running ? <Text size="xs">正在验收…</Text> : null}
       {result ? <ResultView result={result} /> : null}
       <ManualSummary entry={entry} />
+      {failure ? (
+        <Text size="xs" tone="danger">
+          {failure}
+        </Text>
+      ) : null}
+      {waiting ? <Text size="xs">{waiting}</Text> : null}
       <PassHint item={task} needsRelease={task.needsRelease} />
     </Stack>
   )

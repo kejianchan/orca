@@ -57,7 +57,7 @@ const productKey = (products) => [...products].sort().join(' ')
  * 与当前登记完全一致的执行里最近开始的一次，没有则 record 为 undefined。
  * lost = 本任务同一登记有更新的一次（或同一秒分不出先后）而 run.json 缺失、读不出来：不能退回用更早的结果。
  */
-async function latestRun(root, taskId, itemId, acceptance) {
+export async function latestRun(root, taskId, itemId, acceptance) {
   let names
   try {
     names = await readdir(root)
