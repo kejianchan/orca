@@ -21,8 +21,23 @@ function save(context: WorkerContext): ShotSave {
   })
 }
 
-/** `write` 里要写任务数据；它抛错时撤掉本次写的图，成功后清掉移除的图和用过的上传。 */
-export async function savingShots<T>(
+/** 上一次带图保存（含回滚、清理）结束的时刻。 */
+let lastSave: Promise<unknown> = Promise.resolve()
+
+/**
+ * `write` 里要写任务数据；它抛错时撤掉本次写的图，成功后清掉移除的图和用过的上传。
+ * 一次做完再做下一次：回滚在数据锁外删空目录，不能和下一次建目录交错。
+ */
+export function savingShots<T>(
+  context: WorkerContext,
+  write: (shots: ShotSave) => Promise<T>
+): Promise<T> {
+  const next = lastSave.then(() => saveOnce(context, write))
+  lastSave = next.catch(() => undefined)
+  return next
+}
+
+async function saveOnce<T>(
   context: WorkerContext,
   write: (shots: ShotSave) => Promise<T>
 ): Promise<T> {

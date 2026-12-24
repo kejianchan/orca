@@ -1,13 +1,12 @@
 // 截图区：表单里添加与删除，详情里查看与打开原图。
-import { Box, Button, Stack, Text, h, read, type OrcaNode } from 'orca'
+import { Box, Button, Callout, Stack, Text, h, read, set, type OrcaNode } from 'orca'
 import { MAX_SHOTS, type TaskShot } from './domain/task-model'
 import { hideHome } from './panel-format'
-import { savingAtom } from './panel-draft'
+import { formIdOf, saveNoticesAtom, savingAtom } from './panel-draft'
 import type { Draft } from './panel-state'
 import {
   addShot,
   draftShots,
-  formIdOf,
   loadTaskShots,
   openTaskShot,
   ownerKey,
@@ -117,7 +116,7 @@ export function FormShots({ draft }: { draft: Draft }) {
   const saved = savedItem(draft)?.shots
   const loaded = SHOT_IMAGES && owner && saved?.length ? loadTaskShots(owner, saved) : undefined
   const notices = read(shotNoticesAtom)
-  const saving = read(savingAtom)
+  const saving = read(savingAtom) === formId
   return (
     <Stack gap="xs">
       {SHOT_INPUT ? (
@@ -159,12 +158,34 @@ export function FormShots({ draft }: { draft: Draft }) {
         )
       })}
       {notices.formId === formId
-        ? notices.items.map((item, index) => (
-            <Text key={`${index}:${item}`} size="xs" tone="danger">
-              {item}
+        ? notices.items.map((item) => (
+            <Text key={item.id} size="xs" tone="danger">
+              {item.text}
             </Text>
           ))
         : null}
     </Stack>
+  )
+}
+
+/** 列表与子任务详情顶上：表单关掉之后才知道的失败，点「知道了」收起。 */
+export function SaveNotices() {
+  const items = read(saveNoticesAtom)
+  if (items.length === 0) {
+    return null
+  }
+  return (
+    <Callout tone="warning" title="有内容没有保存上">
+      <Stack gap="xs">
+        {items.map((item) => (
+          <Text key={item.id} size="xs">
+            {item.text}
+          </Text>
+        ))}
+        <Button size="xs" variant="outline" onPress={() => set(saveNoticesAtom, [])}>
+          知道了
+        </Button>
+      </Stack>
+    </Callout>
   )
 }

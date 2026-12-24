@@ -44,7 +44,9 @@ export async function shotImages(
       const src = await displayCopy(dirs, owner, shot)
       images.push(src ? { id, name, src } : { id, name, error: '原图不在了' })
     } catch (error) {
-      images.push({ id, name, error: `读不到这张图片：${String(error)}` })
+      // 系统错误（带 code）是英文且含路径，只说中文原因。
+      const reason = error instanceof Error && !('code' in error) ? error.message : '文件读写失败'
+      images.push({ id, name, error: `读不到这张图片：${reason}` })
     }
   }
   return images

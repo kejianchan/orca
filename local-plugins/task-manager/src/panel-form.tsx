@@ -20,10 +20,10 @@ import {
   type TaskPriority,
   type TaskStatus
 } from './domain/task-model'
-import { shotBusyAtom } from './panel-draft'
+import { formIdOf, shotBusyAtom } from './panel-draft'
 import { FormShots } from './panel-task-shots'
-import { formIdOf } from './panel-task-shots-state'
-import { cancelForm, patchDraft, saveDraft, tasksAtom, type Draft } from './panel-state'
+import { saveDraft } from './panel-save'
+import { cancelForm, patchDraft, tasksAtom, type Draft } from './panel-state'
 
 const STATUS_OPTIONS = TASK_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))
 const PRIORITY_OPTIONS = TASK_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))

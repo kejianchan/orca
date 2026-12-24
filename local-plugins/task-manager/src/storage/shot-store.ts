@@ -129,7 +129,8 @@ export function createShotSave(options: {
       }
       const seen = new Set<string>()
       const next: TaskShot[] = []
-      for (const input of inputs as unknown[]) {
+      const items: unknown[] = inputs
+      for (const input of items) {
         if (!isRecord(input)) {
           throw invalid()
         }
@@ -238,7 +239,8 @@ export async function discardUploads(imagesDir: string, inputs: unknown): Promis
   if (!dir || !Array.isArray(inputs)) {
     return
   }
-  for (const input of inputs as unknown[]) {
+  const items: unknown[] = inputs
+  for (const input of items) {
     if (!isRecord(input)) {
       continue
     }

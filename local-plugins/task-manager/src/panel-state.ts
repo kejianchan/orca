@@ -4,28 +4,19 @@ import {
   isClosed,
   type SubTask,
   type Task,
-  type TaskInput,
   type TaskPriority,
   type TaskStatus
 } from './domain/task-model'
 import {
   formatLocalDate,
   type AssigneeFilter,
-  validateInput,
   filterTasks,
   sortTasks,
   type PriorityFilter,
   type SortKey,
   type StatusFilter
 } from './domain/task-rules'
-import {
-  discardUploads,
-  newFormId,
-  savingAtom,
-  toInput,
-  toShotInput,
-  type DraftShot
-} from './panel-draft'
+import { discardUploads, formIdOf, newFormId, savingAtom, type DraftShot } from './panel-draft'
 import { formatDateTime } from './panel-format'
 
 /** 表单草稿；id 为 null 表示新建。error 是就地显示的校验 / 保存错误。 */
@@ -180,58 +171,15 @@ export function closeDetail(): void {
 
 export function cancelForm(): void {
   // 保存途中取消不删：后台可能正在用这些文件。
-  if (!read(savingAtom)) {
-    discardUploads(read(draftAtom)?.shots ?? [])
+  const draft = read(draftAtom)
+  if (draft && read(savingAtom) !== formIdOf(draft)) {
+    discardUploads(draft.shots ?? [])
   }
   set(draftAtom, null)
 }
 
 export function patchDraft(patch: Partial<Draft>): void {
   update(draftAtom, (draft) => (draft ? { ...draft, ...patch, error: '' } : draft))
-}
-
-function sendDraft(draft: Draft, base: TaskInput): Promise<unknown> {
-  const shots = draft.shots ? { shots: draft.shots.map(toShotInput) } : {}
-  const input = { ...base, ...shots }
-  if (!draft.sub) {
-    return draft.id === null
-      ? plugin.request('tasks.create', input)
-      : plugin.request('tasks.update', { id: draft.id, patch: input })
-  }
-  const { taskId, subId } = draft.sub
-  const { title, description } = draft
-  return subId === null
-    ? plugin.request('subtasks.create', { taskId, title, description, ...shots })
-    : plugin.request('subtasks.update', {
-        taskId,
-        subId,
-        patch: { title, description, ...shots }
-      })
-}
-
-export async function saveDraft(): Promise<void> {
-  const draft = read(draftAtom)
-  if (!draft || read(savingAtom)) {
-    return
-  }
-  const input = toInput(draft)
-  const checked = validateInput(input)
-  if (!checked.ok) {
-    set(draftAtom, { ...draft, error: checked.message })
-    return
-  }
-  set(savingAtom, true)
-  try {
-    await sendDraft(draft, input)
-  } catch (error) {
-    // 保留保存途中新加的图。
-    update(draftAtom, (current) => ({ ...(current ?? draft), error: errorText(error) }))
-    return
-  } finally {
-    set(savingAtom, false)
-  }
-  set(draftAtom, null)
-  await refresh()
 }
 
 export async function changeStatus(id: string, status: TaskStatus): Promise<void> {

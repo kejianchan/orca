@@ -2,11 +2,17 @@
 import { atom, plugin, read, set, update } from 'orca'
 import { findSubtask } from './domain/subtask-rules'
 import { MAX_SHOTS, type SubTask, type Task, type TaskShot } from './domain/task-model'
-import { discardUploads, savingAtom, shotBusyAtom, type DraftShot } from './panel-draft'
+import {
+  addSaveNotice,
+  discardUploads,
+  formIdOf,
+  noticeOf,
+  savingAtom,
+  shotBusyAtom,
+  type DraftShot
+} from './panel-draft'
 import { draftAtom, errorText, patchDraft, tasksAtom, type Draft } from './panel-state'
 import type { TaskShotImage } from './protocol'
-
-export const formIdOf = (draft: Draft): string => draft.formId ?? 'restored'
 
 /** 草稿对应的已保存任务或子任务；新建时没有。 */
 export function savedItem(draft: Draft): Task | SubTask | undefined {
@@ -41,7 +47,7 @@ export function resetTaskShots(): void {
   set(taskShotErrorsAtom, {})
   // 热重载保留内存 atom，上一次运行的「处理中」不能带过来。
   set(shotBusyAtom, '')
-  set(savingAtom, false)
+  set(savingAtom, '')
 }
 
 /** 清单变了才再请求；返回手头的应答，可以在绘制时调用。 */
@@ -81,7 +87,8 @@ export async function openTaskShot(owner: ShotOwner, id: string): Promise<void> 
   }
 }
 
-export const shotNoticesAtom = atom<{ formId: string; items: string[] }>('shotNotices', {
+type ShotNotices = { formId: string; items: { id: number; text: string }[] }
+export const shotNoticesAtom = atom<ShotNotices>('shotNotices', {
   formId: '',
   items: []
 })
@@ -112,9 +119,14 @@ function noticeText({ name, reason }: ShotRejection): string {
 }
 
 export function rejectShot(formId: string, rejection: ShotRejection): void {
+  const text = noticeText(rejection)
+  // 表单马上要关（正在保存）时，提示得留在表单外面。
+  if (read(savingAtom) === formId) {
+    addSaveNotice(text)
+  }
   update(shotNoticesAtom, (before) => ({
     formId,
-    items: [...(before.formId === formId ? before.items : []), noticeText(rejection)]
+    items: [...(before.formId === formId ? before.items : []), noticeOf(text)]
   }))
 }
 
@@ -126,6 +138,7 @@ export function addShot(
   const added: DraftShot = { src: shot.src, preview: shot.preview, name: shot.name }
   if (!draft || formIdOf(draft) !== formId) {
     discardUploads([added])
+    addSaveNotice(`「${shot.name}」没有加上：表单已经关闭`)
     return
   }
   const shots = draftShots(draft)

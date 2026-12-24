@@ -3,12 +3,14 @@ import { ImagePlus, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { PLUGIN_DECLARATIVE_LIMITS } from '../../../../../shared/plugins/declarative/plugin-declarative-limits'
 import { hasNativeFileDragTypes } from '../../../../../shared/file-import/native-file-drop'
 import { OS_FILE_DROP_OWNER_ATTRIBUTE } from '../../../../../shared/file-import/native-file-drop-preparation'
-import { PluginDeclarativeHostServicesContext } from './plugin-declarative-assets'
+import {
+  PluginDeclarativeHostServicesContext,
+  type PluginDeclarativeImageAdder
+} from './plugin-declarative-assets'
 import type { PluginDeclarativeEmit } from './PluginDeclarativeControls'
 import { intakePluginDeclarativeImage, pastedPluginImages } from './plugin-declarative-image-intake'
 
@@ -20,6 +22,49 @@ function isTextField(element: Element | null): boolean {
     element instanceof HTMLTextAreaElement ||
     (element instanceof HTMLElement && element.isContentEditable)
   )
+}
+
+type Latest = {
+  props: PluginDeclarativeProps<'ImageInput'>
+  emit: PluginDeclarativeEmit
+  addImage: PluginDeclarativeImageAdder | undefined
+}
+
+/** Empties the queue one picture at a time; `done` always runs, so the plugin never waits on us. */
+async function addQueuedImages(batch: {
+  queue: File[]
+  latest: () => Latest
+  isLive: () => boolean
+  reportBusy: (busy: boolean) => void
+  done: () => void
+}): Promise<void> {
+  const room = batch.latest().props.maxFiles ?? PLUGIN_DECLARATIVE_LIMITS.maxImageInputFiles
+  let added = 0
+  try {
+    batch.reportBusy(true)
+    for (let file = batch.queue.shift(); file; file = batch.queue.shift()) {
+      const result = await intakePluginDeclarativeImage(file, {
+        full: added >= room,
+        add: batch.latest().addImage,
+        isLive: batch.isLive
+      })
+      if (!result || !batch.isLive()) {
+        return
+      }
+      const { props, emit } = batch.latest()
+      if (result.ok) {
+        added += 1
+        if (props.onAdd) {
+          emit(props.onAdd.$callback, [result.image])
+        }
+      } else if (props.onReject) {
+        emit(props.onReject.$callback, [{ name: result.name, reason: result.reason }])
+      }
+    }
+  } finally {
+    batch.queue.length = 0
+    batch.done()
+  }
 }
 
 /** Takes pictures by picking, dropping or pasting; the host saves each and tells the plugin. */
@@ -74,37 +119,19 @@ export function PluginDeclarativeImageInput({
       }
       busyRef.current = true
       setBusy(true)
-      const room = latestRef.current.props.maxFiles ?? PLUGIN_DECLARATIVE_LIMITS.maxImageInputFiles
-      let added = 0
-      try {
-        reportBusy(true)
-        for (let file = queueRef.current.shift(); file; file = queueRef.current.shift()) {
-          const result = await intakePluginDeclarativeImage(file, {
-            full: added >= room,
-            add: latestRef.current.addImage,
-            isLive: () => liveRef.current
-          })
-          if (!result || !liveRef.current) {
-            return
-          }
-          const { props: current, emit: send } = latestRef.current
-          if (result.ok) {
-            added += 1
-            if (current.onAdd) {
-              send(current.onAdd.$callback, [result.image])
-            }
-          } else if (current.onReject) {
-            send(current.onReject.$callback, [{ name: result.name, reason: result.reason }])
+      await addQueuedImages({
+        queue: queueRef.current,
+        latest: () => latestRef.current,
+        isLive: () => liveRef.current,
+        reportBusy,
+        done: () => {
+          busyRef.current = false
+          if (liveRef.current) {
+            setBusy(false)
+            reportBusy(false)
           }
         }
-      } finally {
-        queueRef.current = []
-        busyRef.current = false
-        if (liveRef.current) {
-          setBusy(false)
-          reportBusy(false)
-        }
-      }
+      })
     },
     [reportBusy]
   )
@@ -184,16 +211,14 @@ export function PluginDeclarativeImageInput({
         <Button
           id={id}
           type="button"
-          variant="outline"
+          variant="dropzone"
+          size="dropzone"
           disabled={props.disabled}
           aria-busy={busy}
           aria-label={props.label}
           aria-describedby={`${id}-hint`}
           data-drag-active={dragActive}
-          className={cn(
-            'h-auto w-full min-w-0 flex-col gap-1 border-dashed px-3 py-3 text-center whitespace-normal',
-            dragActive && 'border-ring bg-accent ring-[3px] ring-ring/50 dark:bg-accent'
-          )}
+          className="w-full min-w-0"
           onClick={() => pickerRef.current?.click()}
         >
           {busy ? <LoaderCircle aria-hidden className="animate-spin" /> : <ImagePlus aria-hidden />}

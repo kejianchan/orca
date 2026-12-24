@@ -235,7 +235,7 @@ test('开始验收、执行记录还没写出时不发；发送中开始验收�
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in that holds the handoff open.
           call: (async (method: string, params: object) => {
             if (method !== 'bots.handoff') {
-              return orca.host.call(method as 'storage.imagesDir', params as never)
+              return Reflect.apply(orca.host.call, orca.host, [method, params])
             }
             sending.open()
             await answer.opened
@@ -265,7 +265,7 @@ test('发出后记录失败：再请求只补记录不重发，之后的新失�
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in that makes the data dir read-only.
           call: (async (method: string, params: object) => {
             if (method !== 'bots.handoff') {
-              return orca.host.call(method as 'storage.imagesDir', params as never)
+              return Reflect.apply(orca.host.call, orca.host, [method, params])
             }
             sentTimes += 1
             if (sentTimes === 1) {
