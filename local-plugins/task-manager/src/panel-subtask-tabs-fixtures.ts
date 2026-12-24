@@ -87,8 +87,8 @@ const planScenario = () => {
       'subtasks.plan': () => ({
         plan: { ...plan, files: files.map((item) => ({ ...item, openable: item.path !== '' })) }
       }),
-      'subtasks.planFile': (input: unknown) =>
-        (input as { fileId: string }).fileId === 'f3'
+      'subtasks.planFile': ({ fileId }: { fileId: string }) =>
+        fileId === 'f3'
           ? { kind: 'image' as const, reason: '示例数据没有图片文件' }
           : { kind: 'text' as const, content: planDoc, truncated: false }
     }

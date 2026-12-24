@@ -23,6 +23,7 @@ import {
   planFileKey,
   planFileVersion,
   planFilesAtom,
+  planImageView,
   planOpenErrorAtom,
   reloadPlan,
   togglePlanFile,
@@ -66,13 +67,6 @@ function FileBody({
   entry: PlanFileEntry | undefined
   retry: () => unknown
 }) {
-  if (file.kind === 'image' && !SHOT_IMAGES) {
-    return (
-      <Text size="xs" muted>
-        当前 Orca 版本不能在面板里显示图片
-      </Text>
-    )
-  }
   if (entry?.error) {
     return <Failure title="读不到内容" message={entry.error} retry={retry} />
   }
@@ -81,12 +75,13 @@ function FileBody({
     return <Skeleton shape="block" lines={3} label={`正在读取 ${name}`} />
   }
   if (content.kind === 'image') {
-    return 'src' in content ? (
+    const image = planImageView(content, SHOT_IMAGES)
+    return 'src' in image ? (
       // 按名字创建：旧版的类型与宿主都没有 source / zoom。
-      h('Image', { src: content.src, alt: name, source: 'data', zoom: true, size: 'md' })
+      h('Image', { src: image.src, alt: name, source: 'data', zoom: true, size: 'md' })
     ) : (
       <Text size="xs" muted>
-        {hideHome(content.reason)}
+        {hideHome(image.notice)}
       </Text>
     )
   }

@@ -4,7 +4,7 @@ import type { SubTask, Task } from './domain/task-model'
 import type { SubPlanFileContent } from './protocol'
 import * as panelModule from './panel'
 import { acceptanceTick } from './panel-acceptance-state'
-import { planTick } from './panel-plan-state'
+import { planImageView, planTick } from './panel-plan-state'
 
 const at = '2026-12-01T00:00:00.000Z'
 const ref = `qa@${'1'.repeat(40)}:cases/demo`
@@ -119,8 +119,7 @@ test('展开的才读正文，读过的失败不自动重读；收起和展开�
       'subtasks.plan': () => ({
         plan: { ...sub.plan!, files: files.map((file) => ({ ...file, openable: true })) }
       }),
-      'subtasks.planFile': (input) => {
-        const { fileId } = input as { fileId: string }
+      'subtasks.planFile': ({ fileId }: { fileId: string }) => {
         asked.push(fileId)
         if (fileId === 'b') {
           throw new Error('存档读不到')
@@ -175,6 +174,17 @@ test('正文截断时，只有能打开的项提示点「打开」', async () =>
     await view.unmount()
     panel = undefined
   }
+})
+
+test('宿主画不了图时只给文字，原因用后台返回的', () => {
+  const reason = '当前 Orca 版本不支持在面板里显示图片，请点「打开」查看'
+  assert.deepEqual(planImageView({ kind: 'image', reason }, false), { notice: reason })
+  assert.deepEqual(planImageView({ kind: 'image', src: 'plans/a.png' }, false), {
+    notice: '当前 Orca 版本不能在面板里显示图片'
+  })
+  assert.deepEqual(planImageView({ kind: 'image', src: 'plans/a.png' }, true), {
+    src: 'plans/a.png'
+  })
 })
 
 test('子任务没登记时看父任务的用例和结果，就地验收针对父任务', async () => {

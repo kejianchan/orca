@@ -1,6 +1,7 @@
 // plan 命令的数据层：读方案文件、写存档、清理。随 task.mjs 一起复制到固定位置。
 // 存档名与图片副本约定同 src/storage/plan-store.ts（改一处须同步另一处）。
 import { createHash, randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import {
   mkdir,
   readFile,
@@ -12,10 +13,13 @@ import {
   stat,
   writeFile
 } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { extname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { CliError } from './task-data.mjs'
 
 const PLAN_MAX_FILES = 50
+const SKIPPED_MAX = 50
 export const PLAN_NOTE = '文字说明'
 const TEXT_MAX_BYTES = 1024 * 1024
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024
@@ -47,10 +51,36 @@ const planItems = (plan) =>
     ? []
     : (plan.files ?? [{ id: 'legacy', kind: 'text', path: plan.path, by: plan.by, at: plan.at }])
 
+/** 带空白的行可能是以路径开头的说明（如「/review 请重做」）：整行确实存在才算路径。 */
+function isPathLine(line) {
+  if (!PATH_LINE.test(line)) {
+    return false
+  }
+  if (!/\s/.test(line)) {
+    return true
+  }
+  try {
+    const path = line.startsWith('file://')
+      ? fileURLToPath(line)
+      : line.startsWith('~/')
+        ? join(homedir(), line.slice(2))
+        : line
+    return existsSync(path)
+  } catch {
+    return false
+  }
+}
+
 const isOnlyPaths = (text) => {
   const lines = text.split('\n').map((line) => line.trim())
-  return lines.filter(Boolean).every((line) => PATH_LINE.test(line))
+  return lines.filter(Boolean).every(isPathLine)
 }
+
+/** 跳过说明最多逐个列 50 条。 */
+const capSkipped = (reasons) =>
+  reasons.length > SKIPPED_MAX
+    ? [...reasons.slice(0, SKIPPED_MAX), `另有 ${reasons.length - SKIPPED_MAX} 个文件也跳过了`]
+    : reasons
 
 const fingerprint = (value) => createHash('sha256').update(value).digest('hex').slice(0, 16)
 const extensionOf = (path) => extname(path).slice(1).toLowerCase()
@@ -75,7 +105,7 @@ export function planLines(plan) {
 
 /** plan 命令的结果说明。 */
 export function planReport(key, by, result, { file, remove }) {
-  const skipped = result.skipped.map((line) => `跳过：${line}`)
+  const skipped = capSkipped(result.skipped).map((line) => `跳过：${line}`)
   if (!remove) {
     return [
       ...skipped,
@@ -257,7 +287,7 @@ async function readPlanSources(files) {
           }
         }
         if (usable === 0) {
-          const detail = reasons.length > 0 ? `；已跳过：${reasons.join('、')}` : ''
+          const detail = reasons.length > 0 ? `；已跳过：${capSkipped(reasons).join('、')}` : ''
           throw new CliError(`目录里没有可登记的文件：${path}${detail}`, 2)
         }
         skipped.push(...reasons)

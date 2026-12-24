@@ -3,7 +3,6 @@ import { atom, plugin, read, update, type PanelContext, type ReadonlyAtom } from
 import { findSubtask } from './domain/subtask-rules'
 import { codeOf } from './panel-acceptance-reads'
 import { detailAtom, detailTabAtom, draftAtom, errorText, refresh, tasksAtom } from './panel-state'
-import { SHOT_IMAGES } from './panel-ui'
 import type { SubPlan, SubPlanFileContent, SubPlanList } from './protocol'
 
 const TICK_MS = 1000
@@ -35,6 +34,17 @@ export function planKey(plan: SubPlan): string {
     plan.by,
     files.map((file) => [file.id, file.path, file.at])
   ])
+}
+
+/** 宿主画不了图时只给文字：原因以后台返回的为准。 */
+export function planImageView(
+  content: Extract<SubPlanFileContent, { kind: 'image' }>,
+  canDraw: boolean
+): { src: string } | { notice: string } {
+  if ('reason' in content) {
+    return { notice: content.reason }
+  }
+  return canDraw ? { src: content.src } : { notice: '当前 Orca 版本不能在面板里显示图片' }
 }
 
 /** 图片直接显示；文本默认只展开第一个。只有一项时总是展开。 */
@@ -147,7 +157,6 @@ async function loadShownFiles(force: boolean): Promise<void> {
   const wanted = list.files.filter(
     (file) =>
       isPlanFileShown(subId, list.files, file, choices) &&
-      (file.kind === 'text' || SHOT_IMAGES) &&
       (force || read(planFilesAtom)[planFileKey(subId, file)]?.version !== planFileVersion(file))
   )
   await Promise.all(wanted.map((file) => loadPlanFile(taskId, subId, file)))

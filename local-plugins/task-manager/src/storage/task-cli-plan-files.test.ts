@@ -214,6 +214,35 @@ test('目录超过 50 个可登记文件立即失败且数据不变，50 个可�
   assert.equal((await planOf())?.files?.length, 50)
 })
 
+test('--text 带空白的行只有磁盘上确实存在才算路径', async () => {
+  const spaced = await put('my spec.md', 'x')
+  for (const text of [spaced, `${spaced}\n/a/b.md`, `file://${spaced.replaceAll(' ', '%20')}`]) {
+    assert.equal((await cli('plan', 'T-1.1', '--text', text)).code, 2, text)
+  }
+  for (const text of [
+    '/review 请重做',
+    '/usr/local/bin 下的脚本要改',
+    '~/没有 这个',
+    '/a/b.md\n/x y'
+  ]) {
+    const ran = await cli('plan', 'T-1.1', '--text', text)
+    assert.equal(ran.code, 0, `${text} ${ran.stderr}`)
+  }
+})
+
+test('目录里跳过的文件最多逐个列 50 条，其余只报数量', async () => {
+  const folder = join(files, 'bin')
+  await Promise.all(Array.from({ length: 53 }, (_, i) => put(`bin/${i + 10}.pdf`, '%PDF-')))
+  const failed = await cli('plan', 'T-1.1', '--file', folder)
+  await put('bin/ok.md', 'x')
+  const done = await cli('plan', 'T-1.1', '--file', folder)
+  assert.deepEqual([failed.code, done.code], [2, 0])
+  for (const output of [failed.stderr, done.stdout]) {
+    assert.equal(output.split('.pdf（').length - 1, 50, output)
+    assert.ok(output.includes('另有 3 个文件也跳过了'), output)
+  }
+})
+
 test('写失败时追加、更新、移除、删除都保持原样且不留临时文件', async () => {
   const a = await put('a.md', 'A1')
   await cli('plan', 'T-1.1', '--file', a, await put('b.md', 'B'))
