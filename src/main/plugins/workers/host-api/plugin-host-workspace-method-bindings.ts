@@ -186,6 +186,13 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
   }),
+  'orchestration.openWorker': bind(
+    api['orchestration.openWorker'],
+    async ({ dispatchId, title }, { services, scope }) => {
+      scope.assertActive()
+      return { opened: await renderer(services).openOrchestrationWorker(dispatchId, title) }
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

@@ -1,6 +1,7 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
 import { posix, win32 } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import { PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
@@ -16,6 +17,8 @@ import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
+// Why: reopening a closed session resumes its agent; this is as long as a panel can wait.
+const OPEN_WORKER_TIMEOUT_MS = PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS
 
 /** Guest console lines into plugin logs, and `plugins.open` / `plugins.shot` for the desktop
  *  app; a headless serve leaves open and shot refusing. */
@@ -67,7 +70,7 @@ export function bindPluginDesktopViews(
     return requestPluginViewFromRenderer(
       contents(key, body.kind === 'open-folder-workspace'),
       body,
-      HOST_ACTION_TIMEOUT_MS
+      body.kind === 'open-orchestration-worker' ? OPEN_WORKER_TIMEOUT_MS : HOST_ACTION_TIMEOUT_MS
     )
   })
   setPluginViewForRpc(async () => {

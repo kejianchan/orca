@@ -3,6 +3,7 @@ import type {
   PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
@@ -19,7 +20,7 @@ import {
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
 
-/** A plugin worker's `editor.open` and `commands.run`, run in this window. */
+/** A plugin worker's `editor.open`, `commands.run` and the like, run in this window. */
 
 const fail = (requestId: string, code: string, message: string): PluginViewReply => ({
   requestId,
@@ -112,6 +113,24 @@ export function openFolderWorkspace(
       : fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
   return { requestId, ok: true }
+}
+
+/** As the orchestration board opens a worker, but with no workspace to fall back on. */
+export async function openDispatchSession(
+  request: Extract<PluginViewRequest, { kind: 'open-orchestration-worker' }>
+): Promise<PluginViewReply> {
+  const { requestId, dispatchId, title } = request
+  const opened = await openOrchestrationWorker(
+    {
+      dispatchId,
+      title: title ?? dispatchId,
+      worktreeId: null,
+      chatSessionId: null,
+      host: 'local'
+    },
+    { kind: 'local' }
+  )
+  return { requestId, ok: true, opened }
 }
 
 // Rule: the raw built-in handler, never a wrapper that runs a plugin's replacement first, or a

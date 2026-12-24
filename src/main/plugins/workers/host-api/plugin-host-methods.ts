@@ -196,6 +196,8 @@ function summarizeParams(method: string, params: unknown): string {
         .join(',')}`
     case 'automation.delete':
       return `automation=${String(record.automationId)}`
+    case 'orchestration.openWorker':
+      return `dispatch=${String(record.dispatchId)} titleChars=${textLength(record.title)}`
     case 'bots.handoff':
       return `bot=${String(record.bot)} titleChars=${textLength(record.title)} bodyChars=${textLength(record.body)}`
     case 'notifications.show': {
