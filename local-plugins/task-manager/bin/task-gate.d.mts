@@ -4,16 +4,23 @@ import type { AcceptanceRef, Task } from '../src/domain/task-model'
 
 type GateItem = { id: string; acceptance?: AcceptanceRef | null }
 
+export type RunEntry = { record?: RunRecord; stamp?: string; request?: unknown }
+export type ScanRuns = (root: string) => Promise<RunEntry[]>
+
+export const scanRuns: ScanRuns
+
 /** item 能否改为已完成 / 待发布：能返回 null，否则返回原因。 */
 export function checkGate(
   dataDir: string,
   task: GateItem & Partial<Pick<Task, 'key' | 'subtasks'>>,
-  item: GateItem
+  item: GateItem,
+  scan?: ScanRuns
 ): Promise<string | null>
 
 export function latestRun(
   root: string,
   taskId: string,
   itemId: string,
-  acceptance: AcceptanceRef
+  acceptance: AcceptanceRef,
+  scan?: ScanRuns
 ): Promise<{ record: RunRecord | undefined; lost: boolean }>

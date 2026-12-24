@@ -145,6 +145,10 @@ export function linkTask(
   since: number,
   now: string
 ): Task {
+  // 父任务已取消：连子任务也不自动改。
+  if (task.status === 'cancelled') {
+    return task
+  }
   let demotedSub = ''
   let changed = false
   const subtasks = (task.subtasks ?? []).map((sub) => {
@@ -188,7 +192,7 @@ export function linkTask(
   const { acceptance } = task
   const registered = acceptance ? registrationId(acceptance) : ''
   const verdict = acceptance ? verdicts.get(task.id) : undefined
-  if (verdict && next.status !== 'cancelled') {
+  if (verdict) {
     const ready =
       subtasks.length === 0 ||
       (subtasks.every((sub) => isClosed(sub.status)) &&

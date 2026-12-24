@@ -6,7 +6,7 @@ import type { Task } from '../domain/task-model'
 import type { TaskFileStore } from '../storage/task-file-store'
 import { errorCode, isRecord } from '../type-guards'
 import type { AcceptanceTarget } from './acceptance-case-loader'
-import { marksSnapshot, readVerdict } from './acceptance-verdict'
+import { marksSnapshot, readVerdict, scanOnce, type VerdictCache } from './acceptance-verdict'
 
 export const LINK_FILE = 'acceptance-link.json'
 
@@ -53,7 +53,8 @@ type Read = { target: AcceptanceTarget; verdict: Verdict; marks: string }
 /** 这条任务里结论可能改变状态的登记。 */
 function sources(task: Task, dataDir: string): AcceptanceTarget[] {
   const found = new Map<string, AcceptanceTarget>()
-  for (const item of [task, ...(task.subtasks ?? [])]) {
+  const items = task.status === 'cancelled' ? [] : [task, ...(task.subtasks ?? [])]
+  for (const item of items) {
     const source = item.acceptance ? item : task
     if (source.acceptance && mayChange(item)) {
       found.set(source.id, {
@@ -95,7 +96,8 @@ async function stillValid(task: Task, reads: readonly Read[]): Promise<Read[]> {
 export async function linkAcceptance(
   store: TaskFileStore,
   log: (message: string) => void,
-  stopped: () => boolean = () => false
+  stopped: () => boolean = () => false,
+  cache: VerdictCache = new Map()
 ): Promise<number | null> {
   const { dataDir } = store
   if (stopped()) {
@@ -103,6 +105,7 @@ export async function linkAcceptance(
   }
   const since = await ensureLinkSince(dataDir)
   let count: number | null = null
+  const scan = scanOnce()
   const tasks = stopped() ? [] : (await store.read()).tasks
   for (const task of tasks) {
     if (stopped()) {
@@ -116,7 +119,7 @@ export async function linkAcceptance(
         }
         const marks = await marksSnapshot(target)
         // 读不出来按未完处理，不挡同一任务的其他登记。
-        const verdict = await readVerdict(target).catch((error: unknown) => {
+        const verdict = await readVerdict(target, marks, scan, cache).catch((error: unknown) => {
           log(`验收联动读不出 ${task.key} 的结果：${reasonOf(error)}`)
           return null
         })
@@ -171,6 +174,7 @@ export function createLinker(options: {
   let running: Promise<void> | null = null
   let again = false
   let closed = false
+  const cache: VerdictCache = new Map()
   const run = async (): Promise<void> => {
     // 让出一步：running 先赋值，下面才能在结束时清掉它。
     await Promise.resolve()
@@ -179,7 +183,7 @@ export function createLinker(options: {
       const store = bound
       const stopped = (): boolean => closed || bound !== store
       try {
-        const count = await linkAcceptance(store, options.log, stopped)
+        const count = await linkAcceptance(store, options.log, stopped, cache)
         if (count !== null && !stopped()) {
           options.onChanged(count)
         }

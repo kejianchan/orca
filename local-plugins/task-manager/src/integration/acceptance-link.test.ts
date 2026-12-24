@@ -65,13 +65,21 @@ async function setup(task: Task, since = SINCE) {
   }))
   let runs = 0
   const logs: string[] = []
+  // 与后台一样跨轮保留结论缓存：新执行、改标后必须失效。
+  const cache = new Map()
   const latest = async (): Promise<Task> => (await store.read()).tasks[0]
   return {
     dir,
     store,
     logs,
     latest,
-    link: () => linkAcceptance(store, (message) => logs.push(message)),
+    link: () =>
+      linkAcceptance(
+        store,
+        (message) => logs.push(message),
+        () => false,
+        cache
+      ),
     /** 状态依次为父任务、各子任务。 */
     statuses: async () => {
       const t = await latest()

@@ -28,9 +28,22 @@ declare module 'node:fs/promises' {
   ): Promise<{ size: number; isFile(): boolean; isDirectory(): boolean }>
   export function realpath(path: string): Promise<string>
   export function symlink(target: string, path: string): Promise<void>
-  export function open(path: string, flags: string): Promise<{ close(): Promise<void> }>
+  export function open(
+    path: string,
+    flags: string | number
+  ): Promise<{
+    stat(): Promise<{ size: number; isFile(): boolean }>
+    read(
+      buffer: Uint8Array,
+      offset: number,
+      length: number,
+      position: number
+    ): Promise<{ bytesRead: number }>
+    close(): Promise<void>
+  }>
 }
 declare module 'node:fs' {
+  export const constants: { O_RDONLY: number; O_NOFOLLOW: number; O_NONBLOCK: number }
   export type FSWatcher = {
     close(): void
     on(event: 'error', listener: (error: Error) => void): FSWatcher

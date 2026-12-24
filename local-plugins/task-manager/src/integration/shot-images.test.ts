@@ -1,10 +1,20 @@
 // 截图复制的边界：只认列出的文件，软链接不认，超尺寸给原因，内容变了 src 变，旧执行副本清掉。
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
 import { registrationOf, writeFakeRun } from '../storage/task-cli-gate.fixture'
 import { shotImages } from './acceptance-runner'
+import { copyShots } from './shot-images'
 
 function png(width: number, height: number, tail = 0): Uint8Array {
   const bytes = new Uint8Array(34)
@@ -73,6 +83,37 @@ test('截图复制到插件图片目录', async () => {
     assert.equal(await failed(get('acc-1')), 'not_found')
     await get('acc-2')
     assert.deepEqual(await readdir(join(images, 'shots', 't')), ['acc-2'])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('内容相同的图同时复制都成功；列出后被换成软链接或超大文件的不复制', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'acc-shot-')))
+  try {
+    const images = join(root, 'images')
+    await writeFile(join(root, 'a.png'), png(10, 10))
+    await symlink(join(root, 'a.png'), join(root, 'link.png'))
+    const huge = new Uint8Array(8 * 1024 * 1024 + 1)
+    huge.set(png(10, 10))
+    await writeFile(join(root, 'huge.png'), huge)
+    const copy = (...names: string[]) =>
+      copyShots(
+        images,
+        { itemId: 't', runId: 'acc-1' },
+        names.map((name) => ({ name, path: join(root, name) }))
+      )
+    const same = await Promise.all(Array.from({ length: 8 }, () => copy('a.png', 'a.png')))
+    assert.equal(
+      same.flatMap((list) => list ?? []).every((image) => 'src' in image),
+      true
+    )
+    const refused = (await copy('link.png', 'huge.png')) ?? []
+    assert.deepEqual(
+      refused.map((image) => 'src' in image),
+      [false, false]
+    )
+    assert.equal((await readdir(join(images, 'shots', 't', 'acc-1'))).length, 1)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

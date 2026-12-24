@@ -1,6 +1,7 @@
 // 把列出的截图复制到插件的图片目录，给面板的 <Image source="data"> 用。
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { constants } from 'node:fs'
+import { mkdir, open, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inspectImage } from '../domain/image-header'
 import { SHOT_MAX_BYTES } from '../domain/acceptance-shots'
@@ -10,6 +11,38 @@ import type { ShotImage } from '../protocol'
 /** 编号来自数据与执行文件，会拼进路径。 */
 const SEGMENT = /^[A-Za-z0-9_-]{1,100}$/
 
+/**
+ * 列出之后文件可能被换掉：不跟软链接打开，按打开到的文件核对大小，最多读到上限。
+ * 不是原处的普通文件、或超过上限返回原因。
+ */
+async function readShot(path: string): Promise<Uint8Array | string> {
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  const handle = await open(path, flags)
+  try {
+    const info = await handle.stat()
+    // 上层目录换成软链接时，解析出来的位置会变。
+    if (!info.isFile() || (await realpath(path)) !== path) {
+      return '不是截图目录里的普通文件'
+    }
+    const bytes = new Uint8Array(Math.min(info.size, SHOT_MAX_BYTES) + 1)
+    let length = 0
+    while (length < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, length, bytes.length - length, length)
+      if (bytesRead === 0) {
+        break
+      }
+      length += bytesRead
+    }
+    if (info.size > SHOT_MAX_BYTES) {
+      return '图片超过 8 MB'
+    }
+    // 读满了多留的一字节：检查大小之后又变长了。
+    return length === bytes.length ? '图片正在写入，请稍后再看' : bytes.subarray(0, length)
+  } finally {
+    await handle.close()
+  }
+}
+
 async function copyShot(
   imagesDir: string,
   folder: string,
@@ -17,9 +50,9 @@ async function copyShot(
   path: string
 ): Promise<ShotImage> {
   try {
-    const bytes = await readFile(path)
-    if (bytes.length > SHOT_MAX_BYTES) {
-      return { name, error: '图片超过 8 MB' }
+    const bytes = await readShot(path)
+    if (typeof bytes === 'string') {
+      return { name, error: bytes }
     }
     const info = inspectImage(bytes)
     if ('error' in info) {
@@ -29,7 +62,8 @@ async function copyShot(
     const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 32)
     const src = `${folder}/${hash}.${info.extension}`
     const target = join(imagesDir, src)
-    const temporary = `${target}.${process.pid}.tmp`
+    // 同样内容的图可能同时在复制，临时文件各用各的。
+    const temporary = `${target}.${randomBytes(8).toString('hex')}.tmp`
     await writeFile(temporary, bytes)
     await rename(temporary, target)
     return { name, src }
