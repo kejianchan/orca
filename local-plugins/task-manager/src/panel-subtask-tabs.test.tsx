@@ -1,7 +1,7 @@
 // 子任务「方案」「用例」页里容易悄悄错掉的部分：旧请求盖新内容、登记变更作废、父任务回退。
 import { afterEach, assert, mockHost, mount, test, type TestPanel } from 'orca/testing'
 import type { SubTask, Task } from './domain/task-model'
-import type { SubPlanContent } from './protocol'
+import type { SubPlanFileContent } from './protocol'
 import * as panelModule from './panel'
 import { acceptanceTick } from './panel-acceptance-state'
 import { planTick } from './panel-plan-state'
@@ -55,7 +55,7 @@ afterEach(async () => {
 const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
 const detail = { detail: { taskId: 't1', subId: 's1' } }
 
-test('登记更新后换成新方案，晚回来的旧请求不盖掉它', async () => {
+test('登记更新后换成新内容，晚回来的旧请求不盖掉它', async () => {
   const register = (time: string): void => {
     sub.plan = { path: '', by: 'Chen', at: time }
   }
@@ -67,11 +67,14 @@ test('登记更新后换成新方案，晚回来的旧请求不盖掉它', async
       'tasks.bots': () => ({ bots: [] }),
       'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
       'subtasks.plan': () => {
-        const plan = { ...sub.plan!, truncated: false }
-        return new Promise<{ plan: SubPlanContent }>((resolve) =>
-          pending.push((content) => resolve({ plan: { ...plan, content } }))
+        const { by, at: time } = sub.plan!
+        const file = { id: 'legacy', kind: 'text' as const, path: '', by, at: time }
+        return { plan: { path: '', by, at: time, files: [{ ...file, openable: false }] } }
+      },
+      'subtasks.planFile': () =>
+        new Promise<SubPlanFileContent>((resolve) =>
+          pending.push((content) => resolve({ kind: 'text', content, truncated: false }))
         )
-      }
     }
   })
   const view = await mount(panelModule, { host, persisted: { plugin: detail } })
@@ -92,6 +95,86 @@ test('登记更新后换成新方案，晚回来的旧请求不盖掉它', async
   await Promise.all([selected, posted, ticked])
   await view.settled()
   assert.equal(view.find({ type: 'Markdown' })?.props.content, '新方案')
+})
+
+test('展开的才读正文，读过的失败不自动重读；收起和展开在登记变化后保持', async () => {
+  const entry = (id: string, name: string) => ({
+    id,
+    kind: 'text' as const,
+    path: `/work/${name}`,
+    by: 'Chen',
+    at
+  })
+  const files = [entry('a', 'a.md'), entry('b', 'b.txt')]
+  const register = (): void => {
+    sub.plan = { path: '/work/a.md', by: 'Chen', at, files: [...files] }
+  }
+  register()
+  const asked: string[] = []
+  const host = mockHost({
+    requests: {
+      'tasks.list': () => ({ tasks: [task] }),
+      'tasks.bots': () => ({ bots: [] }),
+      'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
+      'subtasks.plan': () => ({
+        plan: { ...sub.plan!, files: files.map((file) => ({ ...file, openable: true })) }
+      }),
+      'subtasks.planFile': (input) => {
+        const { fileId } = input as { fileId: string }
+        asked.push(fileId)
+        if (fileId === 'b') {
+          throw new Error('存档读不到')
+        }
+        return { kind: 'text' as const, content: `正文 ${fileId}`, truncated: false }
+      }
+    }
+  })
+  const view = await mount(panelModule, { host, persisted: { plugin: detail } })
+  panel = view
+  await view.select({ type: 'Tabs' }, 'plan')
+  assert.deepEqual(asked, ['a'])
+  await view.press({ type: 'Button', text: '查看' })
+  await planTick()
+  await view.settled()
+  assert.deepEqual(asked, ['a', 'b'])
+  assert.ok(view.find({ text: '存档读不到' }))
+  assert.equal(view.find({ type: 'Markdown' })?.props.content, '正文 a')
+
+  await view.press({ type: 'Button', text: '收起' })
+  files.push(entry('c', 'c.md'))
+  register()
+  await view.post('tasks.changed', { count: 1 })
+  await planTick()
+  await view.settled()
+  assert.ok(view.find({ text: '方案（3 个文件）' }))
+  assert.equal(view.find({ type: 'Markdown' }), null)
+  assert.ok(view.find({ text: '存档读不到' }))
+  assert.deepEqual(asked, ['a', 'b'])
+})
+
+test('正文截断时，只有能打开的项提示点「打开」', async () => {
+  for (const [openable, notice] of [
+    [true, '内容过长，只显示前 60000 字，完整内容请点「打开」'],
+    [false, '内容过长，只显示前 60000 字']
+  ] as const) {
+    sub.plan = { path: '/work/run.sh', by: 'Chen', at }
+    const file = { id: 'legacy', kind: 'text' as const, path: '/work/run.sh', by: 'Chen', at }
+    const host = mockHost({
+      requests: {
+        'tasks.list': () => ({ tasks: [task] }),
+        'tasks.bots': () => ({ bots: [] }),
+        'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
+        'subtasks.plan': () => ({ plan: { ...sub.plan!, files: [{ ...file, openable }] } }),
+        'subtasks.planFile': () => ({ kind: 'text' as const, content: '长', truncated: true })
+      }
+    })
+    const view = await mount(panelModule, { host, persisted: { plugin: detail } })
+    panel = view
+    await view.select({ type: 'Tabs' }, 'plan')
+    assert.ok(view.find({ text: notice }))
+    await view.unmount()
+    panel = undefined
+  }
 })
 
 test('子任务没登记时看父任务的用例和结果，就地验收针对父任务', async () => {

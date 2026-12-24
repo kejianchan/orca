@@ -1,5 +1,5 @@
 // 子任务与验收登记字段的校验：缺省合法，类型不对按文件损坏处理。bin/task.mjs 有同样的实现。
-import { isSubStage, isTaskStatus } from '../domain/task-model'
+import { PLAN_MAX_FILES, isSubStage, isTaskStatus } from '../domain/task-model'
 import { isRecord } from '../type-guards'
 
 type Fields = Record<string, unknown>
@@ -23,11 +23,33 @@ function isAcceptance(value: unknown): boolean {
   )
 }
 
+const PLAN_FILE_ID = /^[A-Za-z0-9_-]{1,100}$/
+
+function isPlanFiles(value: unknown): boolean {
+  if (value === undefined) {
+    return true
+  }
+  const ids = new Set<unknown>()
+  return (
+    Array.isArray(value) &&
+    value.length <= PLAN_MAX_FILES &&
+    isListOf(value, (f) => {
+      ids.add(f.id)
+      return (
+        allStrings(f, ['id', 'kind', 'path', 'by', 'at']) &&
+        PLAN_FILE_ID.test(String(f.id)) &&
+        (f.kind === 'text' || f.kind === 'image')
+      )
+    }) &&
+    ids.size === value.length
+  )
+}
+
 function isPlan(value: unknown): boolean {
   return (
     value === undefined ||
     value === null ||
-    (isRecord(value) && allStrings(value, ['path', 'by', 'at']))
+    (isRecord(value) && allStrings(value, ['path', 'by', 'at']) && isPlanFiles(value.files))
   )
 }
 

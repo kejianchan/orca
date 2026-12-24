@@ -112,7 +112,7 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
           <DispatchTab task={task} sub={sub} />
         </Tab>
         <Tab value="plan" label="方案">
-          <PlanTab sub={sub} />
+          <PlanTab taskId={task.id} sub={sub} />
         </Tab>
         <Tab value="acceptance" label="用例">
           <CasesTab task={task} sub={sub} />

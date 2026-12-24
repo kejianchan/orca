@@ -52,11 +52,26 @@ const planDoc = [
 ].join('\n')
 
 const planScenario = () => {
-  const plan = {
-    path: '/Users/demo/Documents/workspace/demo/feat-task-subtasks/.plan/t-3/spec.md',
+  const root = '/Users/demo/Documents/workspace/demo/feat-task-subtasks/.plan/t-3'
+  const at = iso(-0.01)
+  const file = (id: string, kind: 'text' | 'image', name: string) => ({
+    id,
+    kind,
+    path: name ? `${root}/${name}` : '',
     by: 'Chen',
-    at: iso(-0.01)
-  }
+    at
+  })
+  const files = [
+    file('f1', 'text', 'spec.md'),
+    file(
+      'f2',
+      'text',
+      'a-very-long-contract-file-name-that-has-to-truncate-at-the-narrowest-width.json'
+    ),
+    file('f3', 'image', 'list.png'),
+    file('f4', 'text', '')
+  ]
+  const plan = { path: files[0].path, by: 'Chen', at, files }
   const tasks = withSubtasks.map((item) => ({
     ...item,
     ...(item.subtasks && {
@@ -69,7 +84,13 @@ const planScenario = () => {
     requests: {
       ...base.requests,
       'tasks.list': listOn('plan', tasks),
-      'subtasks.plan': () => ({ plan: { ...plan, content: planDoc, truncated: false } })
+      'subtasks.plan': () => ({
+        plan: { ...plan, files: files.map((item) => ({ ...item, openable: item.path !== '' })) }
+      }),
+      'subtasks.planFile': (input: unknown) =>
+        (input as { fileId: string }).fileId === 'f3'
+          ? { kind: 'image' as const, reason: '示例数据没有图片文件' }
+          : { kind: 'text' as const, content: planDoc, truncated: false }
     }
   }
 }

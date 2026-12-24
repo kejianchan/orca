@@ -1,24 +1,64 @@
-// 子任务「方案」页：按当前登记读取方案正文。
+// 子任务「方案」页：按当前登记读清单，展开了哪项才读哪项的内容。
 import { atom, plugin, read, update, type PanelContext, type ReadonlyAtom } from 'orca'
 import { findSubtask } from './domain/subtask-rules'
-import type { SubPlan, SubPlanContent } from './protocol'
+import { codeOf } from './panel-acceptance-reads'
 import { detailAtom, detailTabAtom, draftAtom, errorText, refresh, tasksAtom } from './panel-state'
+import { SHOT_IMAGES } from './panel-ui'
+import type { SubPlan, SubPlanFileContent, SubPlanList } from './protocol'
 
 const TICK_MS = 1000
 
-/** 按子任务 id 存放；registered 不等于当前登记时一律当没有。plan 为 null 且没有 error = 读取中。 */
-export type PlanEntry = { registered: string; plan: SubPlanContent | null; error: string }
-export const planAtom = atom<Record<string, PlanEntry>>('subPlans', {})
+type PlanFileItem = SubPlanList['files'][number]
+/** list 为 null 且没有 error = 读取中；登记刚换时先留着上一份清单。 */
+export type PlanEntry = { registered: string; list: SubPlanList | null; error: string }
+/** version 不等于该项当前登记时一律当没有。 */
+export type PlanFileEntry = { version: string; content: SubPlanFileContent | null; error: string }
 
-export const planKey = (plan: SubPlan): string => JSON.stringify([plan.at, plan.path, plan.by])
+export const planAtom = atom<Record<string, PlanEntry>>('subPlans', {})
+export const planFilesAtom = atom<Record<string, PlanFileEntry>>('subPlanFiles', {})
+/** 主人手动展开或收起过的项。 */
+export const planChoiceAtom = atom<Record<string, boolean>>('subPlanChoices', {})
+export const planOpenErrorAtom = atom<Record<string, { version: string; message: string }>>(
+  'subPlanOpenErrors',
+  {}
+)
+
+/** 按路径记：旧单份登记追加文件后编号会变，路径不变。 */
+export const planFileKey = (subId: string, file: PlanFileItem): string => `${subId}|${file.path}`
+export const planFileVersion = (file: PlanFileItem): string => JSON.stringify([file.id, file.at])
+
+export function planKey(plan: SubPlan): string {
+  const files = plan.files ?? [{ id: 'legacy', path: plan.path, at: plan.at }]
+  return JSON.stringify([
+    plan.at,
+    plan.path,
+    plan.by,
+    files.map((file) => [file.id, file.path, file.at])
+  ])
+}
+
+/** 图片直接显示；文本默认只展开第一个。只有一项时总是展开。 */
+export function isPlanFileShown(
+  subId: string,
+  files: PlanFileItem[],
+  file: PlanFileItem,
+  choices: Record<string, boolean>
+): boolean {
+  if (file.kind === 'image' || files.length === 1) {
+    return true
+  }
+  return choices[planFileKey(subId, file)] ?? file === files.find((item) => item.kind === 'text')
+}
 
 let visibility: ReadonlyAtom<boolean> | null = null
 const loading = new Set<string>()
-/** 每个子任务最后一次请求的序号：更早发出的回来得再晚也不写入。 */
+/** 每个清单 / 每项最后一次请求的序号：更早发出的回来得再晚也不写入。 */
 const latest = new Map<string, number>()
 
+type Shown = { taskId: string; subId: string; registered: string }
+
 /** 停在「方案」页时，当前要显示的登记。 */
-function shownPlan(): { taskId: string; subId: string; registered: string } | null {
+function shownPlan(): Shown | null {
   const detail = read(detailAtom)
   if (!detail || read(draftAtom) || read(detailTabAtom) !== 'plan') {
     return null
@@ -28,42 +68,97 @@ function shownPlan(): { taskId: string; subId: string; registered: string } | nu
   return plan ? { ...detail, registered: planKey(plan) } : null
 }
 
-async function loadPlan(taskId: string, subId: string, registered: string): Promise<void> {
-  const key = `${subId}|${registered}`
-  if (loading.has(key)) {
+/** 同一请求在路上时不重发；返回的 isLatest 用来丢掉过时应答。 */
+async function once(
+  slot: string,
+  request: string,
+  run: (isLatest: () => boolean) => Promise<void>
+): Promise<void> {
+  if (loading.has(request)) {
     return
   }
-  loading.add(key)
-  const seq = (latest.get(subId) ?? 0) + 1
-  latest.set(subId, seq)
-  const put = (plan: SubPlanContent | null, error: string): void => {
-    if (latest.get(subId) === seq) {
-      update(planAtom, (map) => ({ ...map, [subId]: { registered, plan, error } }))
-    }
-  }
-  // 同一份登记重读时旧正文留着，不闪占位块。
-  const before = read(planAtom)[subId]
-  put(before?.registered === registered ? before.plan : null, '')
+  loading.add(request)
+  const seq = (latest.get(slot) ?? 0) + 1
+  latest.set(slot, seq)
   try {
-    const { plan } = await plugin.request('subtasks.plan', { taskId, subId })
-    if (plan && planKey(plan) === registered) {
-      put(plan, '')
-    } else {
-      put(null, '方案刚刚更新过，请重试')
-      void refresh()
-    }
-  } catch (error) {
-    put(null, errorText(error))
+    await run(() => latest.get(slot) === seq)
   } finally {
-    loading.delete(key)
+    loading.delete(request)
   }
 }
 
-/** 切到该页、按「重试」时读一次。 */
+function loadList({ taskId, subId, registered }: Shown): Promise<void> {
+  return once(subId, `${subId}|${registered}`, async (isLatest) => {
+    const put = (list: SubPlanList | null, error: string): void => {
+      if (isLatest()) {
+        update(planAtom, (map) => ({ ...map, [subId]: { registered, list, error } }))
+      }
+    }
+    put(read(planAtom)[subId]?.list ?? null, '')
+    try {
+      const { plan } = await plugin.request('subtasks.plan', { taskId, subId })
+      if (plan && planKey(plan) === registered) {
+        put(plan, '')
+      } else {
+        put(null, '方案刚刚更新过，请重试')
+        void refresh()
+      }
+    } catch (error) {
+      put(null, errorText(error))
+    }
+  })
+}
+
+export function loadPlanFile(taskId: string, subId: string, file: PlanFileItem): Promise<void> {
+  const key = planFileKey(subId, file)
+  const version = planFileVersion(file)
+  return once(key, `${key}|${version}`, async (isLatest) => {
+    const put = (content: SubPlanFileContent | null, error: string): void => {
+      if (isLatest()) {
+        update(planFilesAtom, (map) => ({ ...map, [key]: { version, content, error } }))
+      }
+    }
+    // 同一份内容重读时旧的留着，不闪占位块。
+    const before = read(planFilesAtom)[key]
+    put(before?.version === version ? before.content : null, '')
+    try {
+      put(await plugin.request('subtasks.planFile', { taskId, subId, fileId: file.id }), '')
+    } catch (error) {
+      put(null, errorText(error))
+      if (codeOf(error) === 'not_found') {
+        void refresh()
+      }
+    }
+  })
+}
+
+/** 读正在显示的项；force 时读过的也重读。 */
+async function loadShownFiles(force: boolean): Promise<void> {
+  const shown = shownPlan()
+  if (!shown) {
+    return
+  }
+  const { taskId, subId, registered } = shown
+  const list = read(planAtom)[subId]?.list
+  if (!list || planKey(list) !== registered) {
+    return
+  }
+  const choices = read(planChoiceAtom)
+  const wanted = list.files.filter(
+    (file) =>
+      isPlanFileShown(subId, list.files, file, choices) &&
+      (file.kind === 'text' || SHOT_IMAGES) &&
+      (force || read(planFilesAtom)[planFileKey(subId, file)]?.version !== planFileVersion(file))
+  )
+  await Promise.all(wanted.map((file) => loadPlanFile(taskId, subId, file)))
+}
+
+/** 切到该页、按清单的「重试」时读一次。 */
 export async function reloadPlan(): Promise<void> {
   const shown = shownPlan()
   if (shown) {
-    await loadPlan(shown.taskId, shown.subId, shown.registered)
+    await loadList(shown)
+    await loadShownFiles(true)
   }
 }
 
@@ -73,8 +168,43 @@ export async function planTick(): Promise<void> {
     return
   }
   const shown = shownPlan()
-  if (shown && read(planAtom)[shown.subId]?.registered !== shown.registered) {
-    await loadPlan(shown.taskId, shown.subId, shown.registered)
+  if (!shown) {
+    return
+  }
+  if (read(planAtom)[shown.subId]?.registered !== shown.registered) {
+    await loadList(shown)
+  }
+  await loadShownFiles(false)
+}
+
+export async function togglePlanFile(
+  taskId: string,
+  subId: string,
+  file: PlanFileItem,
+  show: boolean
+): Promise<void> {
+  const key = planFileKey(subId, file)
+  update(planChoiceAtom, (map) => ({ ...map, [key]: show }))
+  const entry = read(planFilesAtom)[key]
+  if (show && (entry?.version !== planFileVersion(file) || entry.error)) {
+    await loadPlanFile(taskId, subId, file)
+  }
+}
+
+export async function openPlanFile(
+  taskId: string,
+  subId: string,
+  file: PlanFileItem
+): Promise<void> {
+  const key = planFileKey(subId, file)
+  const version = planFileVersion(file)
+  const put = (message: string): void =>
+    update(planOpenErrorAtom, (map) => ({ ...map, [key]: { version, message } }))
+  put('')
+  try {
+    await plugin.request('subtasks.openPlanFile', { taskId, subId, fileId: file.id })
+  } catch (error) {
+    put(errorText(error))
   }
 }
 

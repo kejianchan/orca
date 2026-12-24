@@ -6,7 +6,8 @@ import type {
   AcceptanceProject,
   AcceptanceProjectDraft,
   AcceptanceRun,
-  SubPlanContent,
+  SubPlanFileContent,
+  SubPlanList,
   SubStage,
   Task,
   TaskInput,
@@ -33,7 +34,8 @@ export type {
   SendBackRecord,
   SubActivity,
   SubPlan,
-  SubPlanContent,
+  SubPlanFileContent,
+  SubPlanList,
   SubStage,
   SubTask,
   TaskProgress
@@ -124,10 +126,26 @@ declare module 'orca' {
       input: { taskId: string; dispatchId: string; subId: string | null }
       output: Task
     }
-    /** 未登记为 null。任务或子任务不存在 'not_found'；已登记但存档读不到 'plan_missing'。 */
+    /**
+     * 登记的清单（不含正文），按登记顺序；未登记为 null。任务或子任务不存在 'not_found'。
+     */
     'subtasks.plan': {
       input: { taskId: string; subId: string }
-      output: { plan: SubPlanContent | null }
+      output: { plan: SubPlanList | null }
+    }
+    /** 一项的内容。没有这一项 'not_found'；存档读不到 'plan_missing'。 */
+    'subtasks.planFile': {
+      input: { taskId: string; subId: string; fileId: string }
+      output: SubPlanFileContent
+    }
+    /**
+     * 用系统默认程序打开：原文件还在开原文件，否则开存档。不在登记里 'not_found'；
+     * 文字说明或不允许打开的类型 'unsupported'；原文件与存档都读不到 'plan_missing'；
+     * 系统打不开 'open_failed'。
+     */
+    'subtasks.openPlanFile': {
+      input: { taskId: string; subId: string; fileId: string }
+      output: { ok: true }
     }
     'tasks.progress': { input: { taskId: string }; output: TaskProgress }
     /** 以下四个 subId 为 null = 任务本身。按清单顺序列出登记版本里的用例。 */

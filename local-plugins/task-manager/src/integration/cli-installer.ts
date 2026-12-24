@@ -11,7 +11,7 @@ export function stableCliPath(dataDir: string): string {
 }
 
 /** 脚本依赖在前，入口最后替换。 */
-const CLI_SOURCES = ['task-data.mjs', 'task-gate.mjs', CLI_FILE]
+const CLI_SOURCES = ['task-data.mjs', 'task-gate.mjs', 'task-plan.mjs', CLI_FILE]
 
 async function syncFile(source: string, target: string): Promise<void> {
   const content = await readFile(source, 'utf8')

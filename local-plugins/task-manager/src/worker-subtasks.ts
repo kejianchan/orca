@@ -5,7 +5,6 @@ import {
   assignSubtask,
   checkAssignable,
   deleteSubtask,
-  findSubtask,
   isDispatchId,
   linkDispatch,
   passSubtask,
@@ -15,7 +14,7 @@ import {
 import { LIMITS, OWNER_NAME, type Task } from './domain/task-model'
 import { installCli } from './integration/cli-installer'
 import { HandoffError, hostCanHandoff } from './integration/orca-host-handoff'
-import { readPlan, removePlans } from './storage/plan-store'
+import { removePlans } from './storage/plan-store'
 import { errorCode } from './type-guards'
 import {
   fail,
@@ -77,22 +76,6 @@ export function registerSubtaskHandlers(context: WorkerContext): void {
     )
     await syncCli(context)
     return task
-  })
-
-  orca.panels.handle('subtasks.plan', async ({ taskId, subId }) => {
-    const sub = findSubtask(await findTask(context, taskId), subId)
-    if (!sub) {
-      throw fail('not_found', '找不到这条子任务，可能已被删除')
-    }
-    if (!sub.plan) {
-      return { plan: null }
-    }
-    const archived = await readPlan(context.store().dataDir, sub.id)
-    if (!archived) {
-      throw fail('plan_missing', '方案内容读不到，请让 Bot 重新登记')
-    }
-    const { path, by, at } = sub.plan
-    return { plan: { path, by, at, ...archived } }
   })
 
   orca.panels.handle('subtasks.assign', async ({ taskId, subId, bot }) => {

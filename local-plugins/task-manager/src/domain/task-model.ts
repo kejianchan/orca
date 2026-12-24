@@ -72,16 +72,40 @@ export type AcceptanceProject = {
 /** 识别不出的字段为空串。 */
 export type AcceptanceProjectDraft = Omit<AcceptanceProject, 'id' | 'updatedAt'>
 
-/** 子任务登记的方案；内容另存 <数据目录>/plans/<子任务 id>.md。 */
-export type SubPlan = {
-  /** 原文档绝对路径；用文字登记时为空串。 */
+/** 方案里的一项；path 为空串 = 文字说明。 */
+export type SubPlanFile = {
+  id: string
+  kind: 'text' | 'image'
   path: string
   by: string
   at: string
 }
 
-/** 面板读到的方案：content 最多前 60000 字。 */
-export type SubPlanContent = SubPlan & { content: string; truncated: boolean }
+/**
+ * 子任务登记的方案。files 缺省 = 旧的单份登记（内容在 <数据目录>/plans/<子任务 id>.md）；
+ * 各项内容另存 <数据目录>/plans/<子任务 id>/。
+ */
+export type SubPlan = {
+  /** 第一个文本项（没有则第一项）的原路径；文字登记时为空串。 */
+  path: string
+  /** by / at 取最近一次改动登记的。 */
+  by: string
+  at: string
+  files?: SubPlanFile[]
+}
+
+/** 面板读到的清单（不含正文）；旧单份登记是一项，id 为 'legacy'。 */
+export type SubPlanEntry = SubPlanFile & { openable: boolean }
+
+export type SubPlanList = Omit<SubPlan, 'files'> & { files: SubPlanEntry[] }
+
+/** 单项内容：文本最多前 60000 字；图片给 `<Image source="data">` 的 src，显示不了给原因。 */
+export type SubPlanFileContent =
+  | { kind: 'text'; content: string; truncated: boolean }
+  | { kind: 'image'; src: string }
+  | { kind: 'image'; reason: string }
+
+export const PLAN_MAX_FILES = 50
 
 export type SubTask = {
   id: string
