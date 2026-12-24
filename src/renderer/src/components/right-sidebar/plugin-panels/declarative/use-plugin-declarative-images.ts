@@ -1,48 +1,24 @@
-import { useCallback, useEffect, useRef } from 'react'
-
-// A panel draws a handful of images; the cap only bounds a plugin that cycles through many.
-const MAX_CACHED_IMAGES = 64
+import { useEffect, useMemo } from 'react'
+import type { PluginDeclarativeImageLoader } from '@/components/plugins/declarative/plugin-declarative-assets'
+import { createPluginDeclarativeImageCache } from './plugin-declarative-image-cache'
 
 /**
- * Object URLs for a components panel's plugin images, read by main inside the plugin. One read per
- * path per session; every URL is revoked when the session changes or the panel closes.
+ * Object URLs for a components panel's plugin images, read by main inside the plugin or its data
+ * images folder. All URLs are revoked when the session changes or the panel closes.
  */
 export function usePluginDeclarativeImages(
   sessionToken: string | null
-): (path: string) => Promise<string | null> {
-  const cache = useRef(new Map<string, Promise<string | null>>())
-  useEffect(() => {
-    const entries = cache.current
-    return () => {
-      for (const pending of entries.values()) {
-        void pending.then((url) => url && URL.revokeObjectURL(url))
-      }
-      entries.clear()
-    }
-  }, [sessionToken])
-  return useCallback(
-    (path: string) => {
-      const known = cache.current.get(path)
-      if (known) {
-        return known
-      }
-      const read = window.api?.plugins?.panelImage
-      if (!sessionToken || !read || cache.current.size >= MAX_CACHED_IMAGES) {
-        return Promise.resolve(null)
-      }
-      const pending = read({ sessionToken, path })
-        .then((image) =>
-          // Copied: a Blob needs bytes backed by a plain ArrayBuffer.
-          image
-            ? URL.createObjectURL(
-                new Blob([new Uint8Array(image.bytes)], { type: image.contentType })
-              )
-            : null
-        )
-        .catch(() => null)
-      cache.current.set(path, pending)
-      return pending
-    },
+): PluginDeclarativeImageLoader {
+  const cache = useMemo(
+    () =>
+      createPluginDeclarativeImageCache(async (path, source) => {
+        const read = window.api?.plugins?.panelImage
+        return sessionToken && read
+          ? read({ sessionToken, path, ...(source === 'data' ? { source } : {}) })
+          : null
+      }),
     [sessionToken]
   )
+  useEffect(() => cache.clear, [cache])
+  return cache.load
 }

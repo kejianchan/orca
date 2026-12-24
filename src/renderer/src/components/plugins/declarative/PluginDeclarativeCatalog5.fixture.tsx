@@ -112,3 +112,52 @@ export const steps360 = defineFixture({
     <PluginDeclarativeView tree={stepsParsed.ok ? stepsParsed.tree : null} onEvent={onEvent} />
   )
 })
+
+// A mostly white screenshot, the case whose edge has to show on a light panel.
+const SHOT = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900"><rect width="1440" height="900" fill="#fff"/><rect x="80" y="80" width="520" height="56" fill="#bbb"/><rect x="80" y="200" width="1280" height="620" fill="#eee"/></svg>'
+)}`
+const loadShot = (path: string) => ({
+  url: Promise.resolve(path === 'missing.png' ? null : SHOT),
+  release: () => {}
+})
+
+const shotsParsed = parsePluginDeclarativeTree(
+  node('Stack', { gap: 'sm' }, [
+    node('Image', { src: 'a.png', alt: 'C-1 login page', source: 'data', zoom: true }, [], 'a'),
+    node('Text', {}, ['C-1-login.png'], 'name'),
+    node('Image', { src: 'missing.png', alt: 'C-2', source: 'data', zoom: true }, [], 'missing'),
+    node('Image', { src: 'b.png', alt: 'Small', size: 'md', zoom: true }, [], 'small')
+  ])
+)
+
+const renderShots = () => (
+  <PluginDeclarativeView
+    tree={shotsParsed.ok ? shotsParsed.tree : null}
+    onEvent={onEvent}
+    onLoadImage={loadShot}
+  />
+)
+
+export const shots360 = defineFixture({ width: 360, render: renderShots })
+
+export const shotsNarrow = defineFixture({ width: 260, render: renderShots })
+
+export const shotsFocused = defineFixture({
+  width: 360,
+  render: renderShots,
+  interact: async (frame) => {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const options: FocusOptions & { focusVisible: boolean } = { focusVisible: true }
+    frame.querySelector<HTMLElement>('button')?.focus(options)
+  }
+})
+
+export const shotsZoomed = defineFixture({
+  width: 360,
+  render: renderShots,
+  interact: async (frame) => {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    frame.querySelector<HTMLElement>('button')?.click()
+  }
+})

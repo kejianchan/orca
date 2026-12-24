@@ -406,7 +406,7 @@ var PLUGIN_DECLARATIVE_MESSAGES = {
   /** host → guest, `{ document }`: put the atoms back to the last `ui.snapshot`. */
   restore: "ui.restore"
 };
-var PLUGIN_DECLARATIVE_CATALOG_VERSION = 5;
+var PLUGIN_DECLARATIVE_CATALOG_VERSION = 6;
 var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   Stack: ["gap", "align"],
   Row: ["gap", "align", "justify", "wrap"],
@@ -523,7 +523,7 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   ],
   Markdown: ["content"],
   CodeView: ["code", "language", "label", "lineNumbers", "wrap", "maxHeight"],
-  Image: ["src", "alt", "size", "fit", "rounded"],
+  Image: ["src", "alt", "size", "fit", "rounded", "source", "zoom"],
   KeyValue: ["label", "items"],
   Callout: ["tone", "title", "icon"],
   Skeleton: ["shape", "lines", "label"],

@@ -36,6 +36,9 @@ export const storageKeysResult = lazyZodSchema(() =>
   })
 )
 
+export const storageImagesDirParams = lazyZodSchema(() => z.strictObject({}).optional())
+export const storageImagesDirResult = lazyZodSchema(() => z.object({ path: z.string().min(1) }))
+
 export const secretsGetParams = lazyZodSchema(() => z.strictObject({ key: storageKeySchema }))
 export const secretsGetResult = lazyZodSchema(() => z.object({ value: z.string().nullable() }))
 export const secretsSetParams = lazyZodSchema(() =>

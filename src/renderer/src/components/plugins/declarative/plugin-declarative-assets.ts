@@ -1,13 +1,23 @@
 import { createContext } from 'react'
 import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 
+export type PluginDeclarativeImageSource = 'plugin' | 'data'
+
+/**
+ * An object URL for a plugin image, or null when it cannot be shown. The URL stays valid until
+ * `release`, which every caller must call once it stops showing the image.
+ */
+export type PluginDeclarativeImageLoader = (
+  path: string,
+  source: PluginDeclarativeImageSource
+) => { url: Promise<string | null>; release: () => void }
+
 /**
  * What a drawn panel needs from its host beyond events: plugin image files (as object URLs the
  * host made from bytes main read inside the plugin) and the checked link-open path.
  */
 export type PluginDeclarativeHostServices = {
-  /** Resolves an object URL for a plugin-relative image, or null when it cannot be shown. */
-  loadImage?: (path: string) => Promise<string | null>
+  loadImage?: PluginDeclarativeImageLoader
   /** Opens an `http(s):`/`mailto:` URL once the control carrying `gestureId` has settled. */
   openLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
 }

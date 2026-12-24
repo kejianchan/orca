@@ -84,13 +84,20 @@ declare module 'orca' {
     wrap?: boolean
     maxHeight?: MaxHeight
   }
-  /** An image file in the plugin (`assets/logo.png`); never a URL. `alt: ''` for decoration. */
+  /**
+   * An image file in the plugin (`assets/logo.png`) or, with `source: 'data'`, in the folder
+   * `storage.imagesDir` names; never a URL. `alt: ''` for decoration.
+   */
   export type ImageProps = Leaf & {
     src: string
     alt: string
     size?: 'xs' | 'sm' | 'md' | 'lg' | 'full'
     fit?: 'contain' | 'cover'
     rounded?: boolean
+    /** Catalog 6: check `ui.has('Image', 'source')`. `data`: `src` is relative to that folder. */
+    source?: 'plugin' | 'data'
+    /** Catalog 6: a click or key press enlarges it inside Orca; no event reaches the plugin. */
+    zoom?: boolean
   }
   export type KeyValueItem = {
     label: string

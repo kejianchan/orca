@@ -51,7 +51,7 @@ Everything a components panel (`"ui": "components"`) imports comes from `orca`. 
 - `Steps` (children: none): `label: string; steps: readonly { key: string; label: string; status: 'done' | 'current' | 'pending' }[]`
 - `Markdown` (children: none): `content: string`
 - `CodeView` (children: none): `code: string; language?: string; label?: string; lineNumbers?: boolean; wrap?: boolean; maxHeight?: MaxHeight`
-- `Image` (children: none): `src: string; alt: string; size?: 'xs' | 'sm' | 'md' | 'lg' | 'full'; fit?: 'contain' | 'cover'; rounded?: boolean`
+- `Image` (children: none): `src: string; alt: string; size?: 'xs' | 'sm' | 'md' | 'lg' | 'full'; fit?: 'contain' | 'cover'; rounded?: boolean; source?: 'plugin' | 'data'; zoom?: boolean`
 - `KeyValue` (children: none): `label?: string; items: readonly KeyValueItem[]`
 - `Callout` (children: any): `tone?: Tone; title?: string; icon?: IconName`
 - `Skeleton` (children: none): `shape?: 'text' | 'block' | 'circle'; lines?: number; label?: string`

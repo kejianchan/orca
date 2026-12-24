@@ -20,6 +20,11 @@ export function pluginDataDir(pluginsDataDir: string, qualifiedKey: string): str
   return join(pluginsDataDir, qualifiedKey)
 }
 
+/** The only folder of a plugin's data a components panel can draw from (`source="data"`). */
+export function pluginImagesDir(pluginsDataDir: string, qualifiedKey: string): string {
+  return join(pluginDataDir(pluginsDataDir, qualifiedKey), 'images')
+}
+
 export type PluginKvWriteResult = { ok: true } | { ok: false; error: string }
 
 export class PluginKvStore {

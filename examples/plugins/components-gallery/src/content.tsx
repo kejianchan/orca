@@ -56,7 +56,13 @@ export function ContentTab() {
       </Callout>
       <Grid minItemWidth="sm" gap="sm">
         <Card title="Logo">
-          <Image src="assets/logo.png" alt="Gallery logo" size="sm" rounded />
+          <Image
+            src="assets/logo.png"
+            alt="Gallery logo"
+            size="sm"
+            rounded
+            {...(ui.has('Image', 'zoom') ? { zoom: true } : {})}
+          />
         </Card>
         <Card title="Repository">
           <KeyValue

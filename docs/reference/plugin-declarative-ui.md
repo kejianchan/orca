@@ -568,6 +568,28 @@ const gallery = ui.has('Carousel') ? (
 )
 ```
 
+### Added in `ui.catalog` 6
+
+Check `ui.has('Image', 'source')` or `ui.has('Image', 'zoom')` (or `ui.catalog >= 6`); leave both props out on an
+older Orca.
+
+| Component | Props                                                                 | Children |
+| --------- | --------------------------------------------------------------------- | -------- |
+| `Image`   | adds `source` (`plugin` default, `data`) and `zoom` (default `false`) | none     |
+
+With `source="data"`, `src` is relative to the plugin's own data images folder. The worker gets its
+absolute path, created when missing, from `host.call('storage.imagesDir', {})` (capability
+`storage:own`, host API 1.12, workers only), writes files there and sends panels the relative path.
+Path rules, formats and size limits match plugin images; a link leading out of the folder reads as
+missing. Orca keeps what it read for a path, so give changed content a new name.
+
+With `zoom`, the image is a focusable button that enlarges inside Orca on a click or key press; Esc
+or the close button leaves. It cannot enlarge until it has loaded, and no event reaches the plugin.
+
+```tsx
+<Image source="data" src="shots/login-3f2a.png" alt="Login screen" size="md" zoom />
+```
+
 ## Inputs
 
 Orca owns what the person types, so a re-render never drops characters and Enter submits exactly what is on
