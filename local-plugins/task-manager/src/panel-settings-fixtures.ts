@@ -6,6 +6,7 @@ const projectDraft = {
   root: '/Users/demo/Documents/workspace/demo',
   qaName: 'demo-qa',
   qaPath: '/Users/demo/Documents/workspace/demo/.qa',
+  casesDir: 'cases',
   profile: 'orca',
   envFile: '/Users/demo/.qa/demo.env',
   runnerSource: '/Users/demo/Documents/workspace/ai_standard',
@@ -33,6 +34,22 @@ export const settingsScenarios = {
     { form: null },
     { projects: [{ id: 'proj-1', ...projectDraft, updatedAt: iso(-1) }] }
   ),
+  验收设置非默认目录: settingsScenario(
+    { form: null },
+    {
+      projects: [
+        { id: 'proj-1', ...projectDraft, updatedAt: iso(-1) },
+        {
+          id: 'proj-2',
+          ...projectDraft,
+          root: '/Users/demo/Documents/workspace/docs',
+          qaName: 'erp-docs',
+          casesDir: 'qa/automation/cases',
+          updatedAt: iso(-1)
+        }
+      ]
+    }
+  ),
   验收设置有旧配置: settingsScenario(
     { form: null },
     { suggestions: [{ ...projectDraft, root: '' }] }
@@ -42,6 +59,31 @@ export const settingsScenarios = {
   验收设置保存出错: settingsScenario(
     projectForm({ error: { field: 'qaPath', message: '不是 git 仓库' } })
   ),
+  验收设置用例目录出错: settingsScenario(
+    projectForm({
+      values: { ...projectDraft, casesDir: 'qa/automations/cases' },
+      error: {
+        field: 'casesDir',
+        message: '用例仓库当前提交里没有 qa/automations/cases 这个目录'
+      }
+    })
+  ),
+  用例页读不到清单: {
+    ...subtaskScenario({ acceptanceView: { taskId: 'id-T-3', subId: 'sub-2' } }),
+    requests: {
+      'tasks.list': () => ({ tasks: withSubtasks }),
+      'tasks.bots': () => ({ bots }),
+      'acceptance.cases': () => {
+        throw Object.assign(
+          new Error(
+            '读不到验收用例：用例仓库 /Users/demo/Documents/workspace/docs 里读不到登记提交的 cases/demo/manifest.json。请核对「验收设置」里的用例目录（现在是 cases）'
+          ),
+          { code: 'cases_unavailable' }
+        )
+      },
+      'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false })
+    }
+  },
   用例页项目未设置: {
     ...subtaskScenario({ acceptanceView: { taskId: 'id-T-3', subId: 'sub-2' } }),
     requests: {

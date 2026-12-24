@@ -59,6 +59,7 @@ async function setup(root: string) {
       root,
       qaName: 'q',
       qaPath: join(root, 'qa-repo'),
+      casesDir: 'cases',
       profile: 'p',
       envFile,
       runnerSource: join(root, 'runner'),

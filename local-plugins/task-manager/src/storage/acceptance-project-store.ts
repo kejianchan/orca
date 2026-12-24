@@ -1,7 +1,7 @@
 // <数据目录>/acceptance-projects.json：加锁、原子写、.bak，损坏时拒绝覆盖。
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isStoredProject } from '../domain/acceptance-project'
+import { DEFAULT_CASES_DIR, isStoredProject } from '../domain/acceptance-project'
 import type { AcceptanceProject } from '../domain/task-model'
 import { errorCode, isRecord } from '../type-guards'
 import { LOCK_SUFFIX, withLock } from './file-lock'
@@ -44,7 +44,11 @@ export async function readProjects(dataDir: string): Promise<AcceptanceProject[]
   if (!Array.isArray(projects) || !projects.every(isStoredProject)) {
     throw corrupt('项目内容格式不对')
   }
-  return projects
+  // 旧文件缺用例目录：只在内存里补上，读取不改写文件。
+  return projects.map((project) => ({
+    ...project,
+    casesDir: project.casesDir ?? DEFAULT_CASES_DIR
+  }))
 }
 
 /** 锁内读-改-写；change 抛错则不写盘。 */

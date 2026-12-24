@@ -3,7 +3,13 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readdir, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { checkAcceptance, matchResult, panelResult, type ResultFile } from '../domain/acceptance'
+import {
+  checkAcceptance,
+  matchResult,
+  panelResult,
+  refIn,
+  type ResultFile
+} from '../domain/acceptance'
 import type { RunCase } from '../domain/acceptance-cases'
 import type { AcceptanceCase, AcceptanceResult, AcceptanceRun } from '../domain/task-model'
 import type { ShotImage } from '../protocol'
@@ -140,10 +146,21 @@ export async function startAcceptance(
       )
       // 开始时的设置写进执行目录：之后改设置不影响这一次。
       const { runnerSource: source, runnerSha: sha, profile, envFile } = project
+      // 给验收脚本的是带用例目录的完整写法；run.json 仍记登记的短写法。
+      const scriptRef = refIn(project.casesDir, ref)
       await writeFile(
         join(runDir, 'request.json'),
         // taskId / itemId：run.json 读不出来时，命令靠它认出是谁的执行。
-        JSON.stringify({ taskId, itemId, ...snapshot, source, sha, profile, envFile })
+        JSON.stringify({
+          taskId,
+          itemId,
+          ...snapshot,
+          ref: scriptRef,
+          source,
+          sha,
+          profile,
+          envFile
+        })
       )
       const launcher = join(options.pluginDir, 'bin', 'acceptance-launcher.mjs')
       pid = await launch(options.node ?? 'node', launcher, runDir)

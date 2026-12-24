@@ -1,5 +1,6 @@
 // 用例页，以及它与子任务「用例」页共用的主体：开始 / 停止、整体结论、分组清单与逐条结果。
 import { Box, Button, Callout, Row, Skeleton, Stack, Text, read, type OrcaNode } from 'orca'
+import { CASES_DIR_HINT } from './domain/acceptance-project'
 import { findSubtask } from './domain/subtask-rules'
 import type { SubTask, Task } from './domain/task-model'
 import type { AcceptanceRef, AcceptanceRun } from './protocol'
@@ -22,9 +23,18 @@ import { SendBack } from './panel-send-back'
 import { setupProject, viewSettings } from './panel-settings-state'
 import { detailAtom, formatDateTime } from './panel-state'
 
-/** 项目没设置或对不上时给出去处。 */
-function SettingsLink({ code, target }: { code: string | undefined; target: AcceptanceTarget }) {
-  if (code !== 'project_unset' && code !== 'project_mismatch') {
+/** 项目没设置、对不上或用例目录可能填错时给出去处。 */
+function SettingsLink({
+  code,
+  message,
+  target
+}: {
+  code: string | undefined
+  message: string
+  target: AcceptanceTarget
+}) {
+  const wrongDir = code === 'cases_unavailable' && message.includes(CASES_DIR_HINT)
+  if (code !== 'project_unset' && code !== 'project_mismatch' && !wrongDir) {
     return null
   }
   return (
@@ -153,7 +163,7 @@ export function AcceptanceBody({
           <Text size="xs" tone="danger">
             {hideHome(action.error)}
           </Text>
-          <SettingsLink code={action.code} target={target} />
+          <SettingsLink code={action.code} message={action.error} target={target} />
         </Stack>
       ) : null}
       {entry?.failed ? (
@@ -178,7 +188,7 @@ export function AcceptanceBody({
         <Callout tone="danger" title="读不到用例清单">
           <Stack gap="xs">
             <Text size="xs">{hideHome(list.error)}</Text>
-            <SettingsLink code={list.code} target={target} />
+            <SettingsLink code={list.code} message={list.error} target={target} />
             <Button
               size="xs"
               variant="outline"

@@ -10,6 +10,10 @@ export type ListedCase = RunCase & { manual: boolean }
 
 const COLUMNS = ['场景 ID', '分类', '前置条件', '操作', '期望结果', '对应测试 ID']
 
+/** 表头列名后面可以带一段括号说明，如「前置条件（数据 / 身份）」。 */
+const isColumn = (cell: string, name: string): boolean =>
+  cell.startsWith(name) && /^(?:\s*(?:（.*）|\(.*\)))?$/.test(cell.slice(name.length))
+
 const cellsOf = (line: string): string[] =>
   line
     .trim()
@@ -27,7 +31,7 @@ export function parseScenarios(markdown: string): Map<string, AcceptanceScenario
     }
     const cells = cellsOf(line)
     if (!header) {
-      const found = COLUMNS.map((name) => cells.indexOf(name))
+      const found = COLUMNS.map((name) => cells.findIndex((cell) => isColumn(cell, name)))
       header = found.every((index) => index >= 0) ? found : null
       continue
     }

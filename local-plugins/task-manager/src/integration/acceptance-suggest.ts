@@ -1,7 +1,14 @@
 // 项目设置的建议值：只供面板预填。旧的 ~/.qa 配置只在这里读。
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { NAME, emptyDraft, isPlainText } from '../domain/acceptance-project'
+import {
+  DEFAULT_CASES_DIR,
+  ERP_DOCS,
+  ERP_DOCS_CASES_DIR,
+  NAME,
+  emptyDraft,
+  isPlainText
+} from '../domain/acceptance-project'
 import type { AcceptanceProject, AcceptanceProjectDraft } from '../domain/task-model'
 import { readProjects } from '../storage/acceptance-project-store'
 import { isRecord } from '../type-guards'
@@ -65,6 +72,7 @@ async function complete(
   return {
     ...draft,
     ...runner,
+    casesDir: draft.qaName === ERP_DOCS ? ERP_DOCS_CASES_DIR : DEFAULT_CASES_DIR,
     profile: text(field(entry, 'profile')) || (draft.qaPath && (await onlyProfile(draft.qaPath))),
     envFile: text(field(entry, 'envFile'))
   }

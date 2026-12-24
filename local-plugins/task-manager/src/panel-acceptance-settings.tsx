@@ -1,6 +1,6 @@
 // 验收设置：按项目管理用例仓库与验收脚本。
 import { Box, Button, Callout, Input, Row, Skeleton, Stack, Text, read } from 'orca'
-import { PROJECT_FIELDS, type ProjectField } from './domain/acceptance-project'
+import { DEFAULT_CASES_DIR, PROJECT_FIELDS, type ProjectField } from './domain/acceptance-project'
 import { tildePath } from './panel-format'
 import {
   addProject,
@@ -23,6 +23,7 @@ const LABELS: Record<ProjectField, string> = {
   root: '项目根目录',
   qaName: '用例仓库名',
   qaPath: '用例仓库位置',
+  casesDir: '用例目录',
   profile: '环境配置',
   envFile: '环境变量文件',
   runnerSource: '验收脚本位置',
@@ -93,6 +94,11 @@ function ProjectRows() {
           <Text size="xs" muted truncate>
             {`用例仓库 ${project.qaName} · 验收脚本 ${project.runnerSha.slice(0, 7)}`}
           </Text>
+          {project.casesDir === DEFAULT_CASES_DIR ? null : (
+            <Text size="xs" muted truncate>
+              {`用例目录 ${project.casesDir}`}
+            </Text>
+          )}
         </Box>
       ))}
       {list.suggestions.map((draft) => (
@@ -141,6 +147,11 @@ function FormView({ form }: { form: ProjectForm }) {
               </Button>
             ) : null}
           </Row>
+          {field === 'casesDir' && error?.field !== field ? (
+            <Text size="xs" muted>
+              相对用例仓库的目录，默认 cases
+            </Text>
+          ) : null}
           {error?.field === field ? (
             <Text size="xs" tone="danger">
               {tildePath(error.message)}

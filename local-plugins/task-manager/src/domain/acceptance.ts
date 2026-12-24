@@ -14,6 +14,14 @@ export function parseAcceptanceRef(ref: string): ParsedRef | null {
   return match ? { repo: match[1], sha: match[2], caseName: match[3] } : null
 }
 
+/** 调用验收脚本用的完整写法：登记的 `cases/` 换成项目设置的用例目录。 */
+export const refIn = (casesDir: string, { repo, sha, caseName }: ParsedRef): string =>
+  `${repo}@${sha}:${casesDir}/${caseName}`
+
+/** 去掉 `cases/` 前面的上级目录，得到登记用的写法。bin/task-gate.mjs 有同样的一份。 */
+export const shortRef = (ref: string): string =>
+  ref.replace(/^([^:]*:)(?:[a-z0-9._-]+\/)+(?=cases\/[a-z0-9][a-z0-9-]*$)/, '$1')
+
 /** 整条登记都合格才返回解析结果。 */
 export function checkAcceptance(acceptance: AcceptanceRef): ParsedRef | null {
   const { ref, products } = acceptance
@@ -45,14 +53,14 @@ function sameProducts(raw: unknown, products: readonly string[]): boolean {
 
 const count = (value: unknown): number => (typeof value === 'number' ? value : 0)
 
-/** result.json 的引用与产品提交是否和登记完全一致。 */
+/** result.json 的引用（不计 cases/ 的上级目录）与产品提交是否和登记一致。 */
 export function matchesRegistration(
   json: unknown,
   acceptance: Pick<AcceptanceRef, 'ref' | 'products'>
 ): json is Record<string, unknown> {
   return (
     isRecord(json) &&
-    json.acceptance_ref === acceptance.ref &&
+    shortRef(text(json.acceptance_ref)) === acceptance.ref &&
     sameProducts(json.product_commits, acceptance.products)
   )
 }

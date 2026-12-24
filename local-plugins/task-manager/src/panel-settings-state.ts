@@ -1,6 +1,7 @@
 // 验收设置页：项目列表、编辑中的表单（重开面板仍在），以及识别 / 保存 / 删除。
 import { atom, plugin, read, set, update } from 'orca'
 import {
+  DEFAULT_CASES_DIR,
   FIELD_LABELS,
   PROJECT_FIELDS,
   emptyDraft,
@@ -111,7 +112,7 @@ export function leaveForm(): void {
 }
 
 export function addProject(): void {
-  showForm(null, emptyDraft(), false)
+  showForm(null, { ...emptyDraft(), casesDir: DEFAULT_CASES_DIR }, false)
 }
 
 export function editProject(project: AcceptanceProject): void {
@@ -215,6 +216,11 @@ export function pressRemoveProject(token: number, id: string): Promise<void> {
 /** 每次面板运行一次：停在项目列表时重新读。 */
 export function startSettings(): void {
   const state = read(settingsAtom)
+  // 升级前存下的未完成表单没有用例目录。
+  if (state?.form && state.form.values.casesDir === undefined) {
+    const values = { ...state.form.values, casesDir: DEFAULT_CASES_DIR }
+    set(settingsAtom, { form: { ...state.form, values } })
+  }
   if (state && !state.form) {
     void loadProjects()
   }
