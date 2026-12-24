@@ -64,7 +64,8 @@ export function createMockPluginData(options: MockPluginDataOptions) {
   // A worker mounted on the same host answers what `requests` does not stub, as Orca's would.
   let worker: ((name: string, input: unknown) => Promise<unknown>) | null = null
 
-  let imagesDir: string | null = null
+  // The promise, so two calls at once still share one folder.
+  let imagesDir: Promise<string> | null = null
 
   async function request(params: unknown): Promise<{ output: unknown }> {
     const name = String(field(params, 'name'))
@@ -94,7 +95,7 @@ export function createMockPluginData(options: MockPluginDataOptions) {
           return { keys: [...areas.storage.keys()] }
         case 'storage.imagesDir':
           imagesDir ??= createMockImagesDir()
-          return { path: imagesDir }
+          return { path: await imagesDir }
         case 'settings.get':
           return { settings: Object.fromEntries(areas.settings) }
         case 'secrets.get':
