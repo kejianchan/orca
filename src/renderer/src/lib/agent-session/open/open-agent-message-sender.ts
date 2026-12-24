@@ -3,7 +3,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
-import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
@@ -11,7 +10,7 @@ import {
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
-import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
+import { terminalEnvironmentId } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 import { useAppStore } from '@/store/index'
 import {
@@ -20,6 +19,7 @@ import {
   showLookupFailure
 } from './open-located-agent-message-sender'
 import type { LookupFailure } from './open-located-agent-message-sender'
+import { openOrchestrationDispatch } from './open-orchestration-dispatch'
 import {
   agentMessageSenderOpens,
   agentMessageSenderReplacedOnHandle,
@@ -162,62 +162,7 @@ async function openSender(
   }
 }
 
-type TerminalFocusFeedback = Parameters<typeof focusTerminal>[2]
-
-/** Opens an orchestration party by address on its host; a terminal worker Orca closed reopens there. */
-export async function openOrchestrationDispatch(
-  address: string,
-  label: string,
-  host: RuntimeClientTarget,
-  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
-  pairedServer?: string,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const terminal = feedback?.terminal ?? {
-    lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
-  }
-  try {
-    const result = await openDesktopStructuredSession(
-      {
-        kind: 'sender',
-        party: { address, terminalHandle: null, orcaSessionId: null },
-        messageIds: [],
-        displayName: label
-      },
-      {
-        target: host,
-        pairedServer,
-        deps: sessionOpenDeps(signal),
-        feedback: feedback?.open,
-        retry: () => openOrchestrationDispatch(address, label, host, feedback, pairedServer)
-      }
-    )
-    if (signal?.aborted) {
-      return false
-    }
-    if (result.kind === 'terminal') {
-      // An agent known to have ended says how it ended, wherever its exited terminal ran.
-      const ended = feedback?.open?.ended
-      const onServer = ended
-        ? { ...terminal, gone: () => ended(label) }
-        : pairedServerTerminalFeedback(terminal, host, result, label)
-      return await focusTerminal(
-        result.handle,
-        terminalEnvironmentId(host, result),
-        onServer,
-        signal
-      )
-    }
-    return result.kind === 'opened'
-  } catch (error) {
-    showLookupFailure(
-      isRuntimeCompatBlockError(error) ? 'update' : 'unreachable',
-      label,
-      feedback?.open
-    )
-    return false
-  }
-}
+export { openOrchestrationDispatch }
 
 /** Crew opens share the sender's host-aware navigation; mailbox identity is never a terminal handle.
  *  `ended`: what to say, for an agent the caller knows has ended, when its host has nothing to open. */

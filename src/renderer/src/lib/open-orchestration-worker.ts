@@ -6,7 +6,8 @@ import {
 import { openOrchestrationDispatch } from './agent-session/open/open-agent-message-sender'
 import {
   showLookupFailure,
-  type LookupFailure
+  type LookupFailure,
+  type UnopenedReason
 } from './agent-session/open/open-located-agent-message-sender'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
@@ -105,11 +106,13 @@ function revealWorkspaceOfGoneTerminal(
 
 /** Opens the worker's chat tab, else the worker through its Dispatch, so a terminal Orca closed reopens;
  *  a terminal that is gone for good (its workspace removed, say) shows the conversation's log instead,
- *  and with no log to show, the worker's workspace. */
+ *  and with no log to show, the worker's workspace. `unopened`: on the Dispatch route, why nothing
+ *  showed when that is not for lack of a session. */
 export async function openOrchestrationWorker(
   worker: OpenableWorker,
   target: RuntimeClientTarget,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  unopened?: (why: UnopenedReason) => void
 ): Promise<boolean> {
   if (signal?.aborted) {
     return false
@@ -142,7 +145,8 @@ export async function openOrchestrationWorker(
       terminal: {
         gone: terminalGone,
         lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
-      }
+      },
+      unopened
     },
     worker.host === 'remote' ? worker.hostEnvironmentId : undefined,
     signal

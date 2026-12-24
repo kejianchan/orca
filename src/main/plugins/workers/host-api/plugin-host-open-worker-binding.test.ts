@@ -11,7 +11,7 @@ function call(
     noWindow?: boolean
   } = {}
 ) {
-  const openOrchestrationWorker = vi.fn(async () => false)
+  const openOrchestrationWorker = vi.fn(async () => ({ opened: false }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.openWorker reads only renderer.
   const services = {
     renderer: options.noWindow ? null : { openOrchestrationWorker }

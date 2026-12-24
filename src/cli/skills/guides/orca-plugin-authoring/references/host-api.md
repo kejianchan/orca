@@ -157,8 +157,8 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
   `(params: { bot: string; title: string; body: string }) => { sent: boolean; chatId?: string; messageId?: string; reason?: "bot-not-found" | "bot-paused" | "bots-disabled"; message?: string }`
 - `storage.imagesDir` (capability `storage:own`; worker; since 1.12): The folder, created when missing, whose PNG, JPEG and WebP files the plugin's components panels draw with `<Image source="data">`.
   `(params?: {}) => { path: string }`
-- `orchestration.openWorker` (capability `workspace:write`; worker; since 1.13): Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls.
-  `(params: { dispatchId: string; title?: string }) => { opened: boolean }`
+- `orchestration.openWorker` (capability `workspace:write`; worker; since 1.13): Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. `superseded` means a newer pick replaced the open, which is no error; a host Orca cannot reach rejects. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls.
+  `(params: { dispatchId: string; title?: string }) => { opened: boolean; superseded?: true }`
 - `editor.readTypography` (no capability; worker, panel, editor; since 1.6): The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after.
   `(params?: {}) => { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }`
 

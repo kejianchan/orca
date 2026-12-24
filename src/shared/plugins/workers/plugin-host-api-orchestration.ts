@@ -27,15 +27,18 @@ const openWorkerParams = lazyZodSchema(() =>
 )
 const openWorkerResult = lazyZodSchema(() =>
   z.object({
-    /** False when Orca found no session or conversation log to show. */
-    opened: z.boolean()
+    /** False when nothing was shown. */
+    opened: z.boolean(),
+    /** With `opened: false`: the person picked another session or view while it was opening.
+     *  Without it, Orca found no session or conversation log to show. */
+    superseded: z.literal(true).optional()
   })
 )
 
 export const PLUGIN_ORCHESTRATION_API = {
   'orchestration.openWorker': spec({
     summary:
-      "Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls.",
+      "Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. `superseded` means a newer pick replaced the open, which is no error; a host Orca cannot reach rejects. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls.",
     since: 13,
     scope: 'desktop',
     capability: 'workspace:write',

@@ -190,7 +190,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     api['orchestration.openWorker'],
     async ({ dispatchId, title }, { services, scope }) => {
       scope.assertActive()
-      return { opened: await renderer(services).openOrchestrationWorker(dispatchId, title) }
+      return renderer(services).openOrchestrationWorker(dispatchId, title)
     }
   ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {

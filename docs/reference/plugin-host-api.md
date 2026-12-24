@@ -55,7 +55,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`agent.listSessions`](#agentlistsessions) | `history:read` | worker | no | 1.9 | Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. |
 | [`bots.handoff`](#botshandoff) | `bots:handoff` | worker | yes | 1.11 | Starts a new chat on one of the bots with `body` as a handoff, sent as this plugin (sender `plugin:<plugin key>`, named by Orca, never by a param): the bot reads which plugin sent it and is not shown as the person's own instruction. A plugin receives no mail, so the message offers no reply: it says the plugin takes no replies, a bot that replies anyway is refused with a plain explanation (nothing is stored or mailed to anyone), and the request ending unanswered tells no one. Put how the work reports back (a command, a file) in `body`. Answers `{ sent: false, reason }` when the bot is missing, paused or bots are off; other failures reject. |
 | [`storage.imagesDir`](#storageimagesdir) | `storage:own` | worker | no | 1.12 | The folder, created when missing, whose PNG, JPEG and WebP files the plugin's components panels draw with `<Image source="data">`. |
-| [`orchestration.openWorker`](#orchestrationopenworker) | `workspace:write` | worker | yes | 1.13 | Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls. |
+| [`orchestration.openWorker`](#orchestrationopenworker) | `workspace:write` | worker | yes | 1.13 | Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. `superseded` means a newer pick replaced the open, which is no error; a host Orca cannot reach rejects. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls. |
 | [`editor.readTypography`](#editorreadtypography) | none | worker, panel, editor | no | 1.6 | The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. |
 
 ### `workspace.readContext`
@@ -404,10 +404,10 @@ The folder, created when missing, whose PNG, JPEG and WebP files the plugin's co
 
 ### `orchestration.openWorker`
 
-Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls.
+Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. `superseded` means a newer pick replaced the open, which is no error; a host Orca cannot reach rejects. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls.
 
 ```ts
-(params: { dispatchId: string; title?: string }) => { opened: boolean }
+(params: { dispatchId: string; title?: string }) => { opened: boolean; superseded?: true }
 ```
 
 ### `editor.readTypography`

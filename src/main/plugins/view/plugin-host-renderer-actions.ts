@@ -11,8 +11,11 @@ export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
-  /** False when the window found nothing to show for the dispatch. */
-  openOrchestrationWorker(dispatchId: string, title?: string): Promise<boolean>
+  /** Not opened: nothing to show for the dispatch, or `superseded` by a newer pick. */
+  openOrchestrationWorker(
+    dispatchId: string,
+    title?: string
+  ): Promise<{ opened: boolean; superseded?: true }>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -60,7 +63,10 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
         },
         openOrchestrationWorker: async (dispatchId, title) => {
           const reply = await ask({ kind: 'open-orchestration-worker', dispatchId, title })
-          return reply.opened === true
+          return {
+            opened: reply.opened === true,
+            ...(reply.superseded ? { superseded: true as const } : {})
+          }
         }
       }
     : null

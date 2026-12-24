@@ -124,13 +124,15 @@ export type PluginViewDrawnPanel = {
 
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  /** `opened`: on `open-orchestration-worker`, whether anything was shown. */
+  /** `opened`: on `open-orchestration-worker`, whether anything was shown; `superseded` when a
+   *  newer pick replaced the open. */
   | {
       requestId: string
       ok: true
       panel?: PluginViewDrawnPanel
       restored?: boolean
       opened?: boolean
+      superseded?: true
     }
   | { requestId: string; ok: false; code: string; message: string }
 

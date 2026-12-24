@@ -292,10 +292,10 @@ declare module 'orca/host' {
       result: { path: string }
       surfaces: "worker"
     }
-    /** Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls. Since host API 1.13. */
+    /** Shows the session of an orchestration dispatch in Orca's window, as clicking it on the orchestration board does: its chat tab, else its terminal, reopened if Orca closed it, else its read-only conversation log. `superseded` means a newer pick replaced the open, which is no error; a host Orca cannot reach rejects. Only dispatches of this computer; desktop app only. Reopening a closed session can take longer than other host calls. Since host API 1.13. */
     "orchestration.openWorker": {
       params: { dispatchId: string; title?: string }
-      result: { opened: boolean }
+      result: { opened: boolean; superseded?: true }
       surfaces: "worker"
     }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. Since host API 1.6. */

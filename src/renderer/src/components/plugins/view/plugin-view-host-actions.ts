@@ -4,6 +4,7 @@ import type {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
+import type { UnopenedReason } from '@/lib/agent-session/open/open-located-agent-message-sender'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
@@ -120,6 +121,7 @@ export async function openDispatchSession(
   request: Extract<PluginViewRequest, { kind: 'open-orchestration-worker' }>
 ): Promise<PluginViewReply> {
   const { requestId, dispatchId, title } = request
+  let unopened: UnopenedReason | undefined
   const opened = await openOrchestrationWorker(
     {
       dispatchId,
@@ -128,9 +130,18 @@ export async function openDispatchSession(
       chatSessionId: null,
       host: 'local'
     },
-    { kind: 'local' }
+    { kind: 'local' },
+    undefined,
+    (why) => {
+      unopened = why
+    }
   )
-  return { requestId, ok: true, opened }
+  if (!opened && unopened === 'failed') {
+    return fail(requestId, 'action_failed', 'Orca could not reach or show the session.')
+  }
+  return !opened && unopened === 'superseded'
+    ? { requestId, ok: true, opened, superseded: true }
+    : { requestId, ok: true, opened }
 }
 
 // Rule: the raw built-in handler, never a wrapper that runs a plugin's replacement first, or a
