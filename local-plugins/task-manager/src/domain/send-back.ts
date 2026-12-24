@@ -12,7 +12,7 @@ import type {
 } from './task-model'
 
 export type SendBackTarget = {
-  /** 请求里应传的 subId：子任务借用父任务用例时为 null。 */
+  /** 记录所在的子任务：子任务借用父任务用例时为 null。 */
   subId: string | null
   /** 登记与打回记录所在的对象。 */
   item: Task | SubTask
@@ -36,8 +36,12 @@ export function sendBackTarget(task: Task, subId: string | null): SendBackTarget
     subId: own?.id ?? null,
     item,
     bot: own?.assignee ?? task.assignee,
-    // 父任务「待发布」时子任务仍可指派，这里与指派一致。
-    closed: SHUT.includes(item.status) || task.status === 'done' || task.status === 'cancelled'
+    // 借用父任务用例时也看正在看的子任务；父任务「待发布」时子任务仍可指派，这里与指派一致。
+    closed:
+      SHUT.includes(item.status) ||
+      (sub !== undefined && sub !== null && SHUT.includes(sub.status)) ||
+      task.status === 'done' ||
+      task.status === 'cancelled'
   }
 }
 

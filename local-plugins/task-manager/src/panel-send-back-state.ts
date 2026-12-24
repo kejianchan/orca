@@ -1,12 +1,13 @@
 // 打回修复：发送状态与提交（均不持久化）。
 import { atom, plugin, read, update } from 'orca'
+import { registrationId } from './domain/acceptance-link'
 import {
   sendBackState,
   sendBackTarget,
   type SendBackState,
   type SendBackTarget
 } from './domain/send-back'
-import type { SubTask, Task } from './domain/task-model'
+import type { SendBackRecord, SubTask, Task } from './domain/task-model'
 import {
   caseListAtom,
   codeOf,
@@ -25,8 +26,16 @@ type Stale = { item: string; run: string | null }
 type Sending = { batch: string; seen: string; busy: boolean; error: string; stale?: Stale }
 export const sendBackAtom = atom<Record<string, Sending>>('sendBack', {})
 
-/** 已发出但没记录成功：本次面板运行里不清，同一批不能直接再点。 */
-type Unrecorded = { batch: string; caseIds: string[]; message: string }
+/**
+ * 已发出但没记录成功：同一批（编号和原因都没变）不能直接再点。
+ * reasons = 发出时各条的人工失败原因；known = 发出时这一批已有几条打回记录。
+ */
+type Unrecorded = {
+  batch: string
+  reasons: Record<string, string>
+  known: number
+  message: string
+}
 export const unrecordedAtom = atom<Record<string, Unrecorded>>('sendBackUnrecorded', {})
 
 export const batchOf = (registered: string, runId: string | null): string =>
@@ -35,6 +44,37 @@ export const batchOf = (registered: string, runId: string | null): string =>
 /** 带上最近一次打回时间：别处打回过之后，编号又相同也不让旧错误回来。 */
 export const seenOf = (state: SendBackState | null): string =>
   [state?.last?.at ?? '', ...(state?.pending ?? [])].join(' ')
+
+function recordsOf(item: Task | SubTask, batch: string) {
+  const activity: readonly { sendBack?: SendBackRecord }[] = item.activity
+  return activity.flatMap(({ sendBack: sent }) =>
+    sent &&
+    item.acceptance &&
+    sent.registered === registrationId(item.acceptance) &&
+    batch === batchOf(registrationKey(item.acceptance), sent.runId)
+      ? [sent]
+      : []
+  )
+}
+
+/** 之后出现的打回记录已经包含发出的那几条（补记录或再次打回成功）。 */
+export function isRecorded(item: Task | SubTask, unrecorded: Unrecorded): boolean {
+  const added = recordsOf(item, unrecorded.batch).slice(unrecorded.known)
+  const ids = new Set(added.flatMap((sent) => sent.caseIds))
+  return Object.keys(unrecorded.reasons).every((id) => ids.has(id))
+}
+
+function reasonsOf(ownerId: string, caseIds: string[]): Record<string, string> {
+  const manual = read(runsAtom)[ownerId]?.manual
+  return Object.fromEntries(caseIds.map((id) => [id, manual?.[id]?.reason ?? '']))
+}
+
+/** 要打回的全都原样发出过。 */
+export function isRepeat(ownerId: string, unrecorded: Unrecorded, pending: string[]): boolean {
+  return Object.entries(reasonsOf(ownerId, pending)).every(
+    ([id, reason]) => Object.hasOwn(unrecorded.reasons, id) && unrecorded.reasons[id] === reason
+  )
+}
 
 function itemOf(target: AcceptanceTarget): Task | SubTask | null {
   const task = read(tasksAtom).find((item) => item.id === target.taskId)
@@ -83,13 +123,14 @@ async function staleNow(target: AcceptanceTarget): Promise<Stale> {
 export function currentSendBack(
   target: AcceptanceTarget,
   ownerId: string,
+  viewerId: string | null,
   registration: AcceptanceRef
 ): { batch: string; to: SendBackTarget; state: SendBackState | null } | null {
   const registered = registrationKey(registration)
   const entry = read(runsAtom)[ownerId]
   const list = read(caseListAtom)[ownerId]
   const task = read(tasksAtom).find((item) => item.id === target.taskId)
-  const to = task ? sendBackTarget(task, target.subId) : null
+  const to = task ? sendBackTarget(task, viewerId) : null
   if (entry?.registered !== registered || !to) {
     return null
   }
@@ -126,12 +167,14 @@ export function resetSendBackErrors(): void {
 export async function sendBack({
   target,
   ownerId,
+  viewerId,
   registration,
   to,
   state
 }: {
   target: AcceptanceTarget
   ownerId: string
+  viewerId: string | null
   registration: AcceptanceRef
   to: SendBackTarget
   state: SendBackState
@@ -143,10 +186,12 @@ export async function sendBack({
   const seen = seenOf(state)
   const put = (next: Sending): void => update(sendBackAtom, (map) => ({ ...map, [ownerId]: next }))
   put({ batch, seen, busy: true, error: '' })
+  const reasons = reasonsOf(ownerId, state.pending)
+  const known = recordsOf(to.item, batch).length
   try {
     const task = await plugin.request('acceptance.sendBack', {
       taskId: target.taskId,
-      subId: to.subId,
+      subId: viewerId,
       ref: registration.ref,
       products: registration.products,
       runId: state.runId,
@@ -159,9 +204,15 @@ export async function sendBack({
     const message = errorText(error)
     if (message.startsWith('已发给 Bot')) {
       update(unrecordedAtom, (map) => {
-        const before = map[ownerId]?.batch === batch ? map[ownerId].caseIds : []
-        const caseIds = [...new Set([...before, ...state.pending])]
-        return { ...map, [ownerId]: { batch, caseIds, message } }
+        const last = map[ownerId]
+        const open = last?.batch === batch && !isRecorded(to.item, last) ? last : undefined
+        const next = {
+          batch,
+          reasons: { ...open?.reasons, ...reasons },
+          known: open?.known ?? known,
+          message
+        }
+        return { ...map, [ownerId]: next }
       })
       await refresh()
       put({ batch, seen, busy: false, error: '' })

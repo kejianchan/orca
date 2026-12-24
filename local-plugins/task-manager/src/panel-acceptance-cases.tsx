@@ -85,6 +85,7 @@ export function AcceptanceBody({
   ownerId,
   registration,
   startLabel,
+  viewerId,
   children
 }: {
   target: AcceptanceTarget
@@ -93,6 +94,8 @@ export function AcceptanceBody({
   registration: AcceptanceRef
   /** 还没跑过时的按钮名。 */
   startLabel: string
+  /** 正在看的子任务；任务自己的页面为 null。借用父任务用例时与 ownerId 不同。 */
+  viewerId: string | null
   /** 放在整体结论与清单之间。 */
   children?: OrcaNode
 }) {
@@ -164,7 +167,7 @@ export function AcceptanceBody({
         </Row>
       ) : null}
       {run ? <Outcome run={run} /> : null}
-      <SendBack target={target} ownerId={ownerId} registration={registration} />
+      <SendBack target={target} ownerId={ownerId} viewerId={viewerId} registration={registration} />
       {children}
       {marking?.stale ? (
         <Text size="xs" tone="danger">
@@ -243,7 +246,13 @@ export function AcceptanceCases({ task, sub }: { task: Task; sub?: SubTask }) {
       <Text size="xs" muted>
         {`代码 ${shortProducts(ref.products)} · 用例版本 ${shortRefSha(ref.ref)}`}
       </Text>
-      <AcceptanceBody target={target} ownerId={item.id} registration={ref} startLabel="开始验收" />
+      <AcceptanceBody
+        target={target}
+        ownerId={item.id}
+        viewerId={(sub ?? from)?.id ?? null}
+        registration={ref}
+        startLabel="开始验收"
+      />
     </Stack>
   )
 }

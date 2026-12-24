@@ -248,6 +248,44 @@ test('开始验收、执行记录还没写出时不发；发送中开始验收�
   assert.equal((await pending).assignHistory.length, 1)
 })
 
+test('发出后记录失败：再请求只补记录不重发，之后的新失败另发', async () => {
+  const { id } = await seed()
+  let sentTimes = 0
+  await worker!.deactivate()
+  worker = await mountWorker({
+    ...main,
+    default: (orca: Parameters<typeof main.default>[0]) =>
+      main.default({
+        ...orca,
+        host: {
+          ...orca.host,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in that makes the data dir read-only.
+          call: (async () => {
+            sentTimes += 1
+            if (sentTimes === 1) {
+              await exec('chmod', ['500', dir])
+            }
+            return { sent: true, chatId: `c${sentTimes}` }
+          }) as unknown as typeof orca.host.call
+        }
+      })
+  })
+  const request = await panelRequest(id)
+  const unrecorded = (error: unknown): boolean => String(error).includes('已发给 Bot')
+  try {
+    await assert.rejects(worker.request('acceptance.sendBack', request), unrecorded)
+    await assert.rejects(worker.request('acceptance.sendBack', request), unrecorded)
+  } finally {
+    await exec('chmod', ['700', dir])
+  }
+  const saved = await worker.request('acceptance.sendBack', request)
+  assert.deepEqual(saved.activity.at(-1)?.sendBack?.caseIds, ['T03'])
+  assert.equal(sentTimes, 1)
+  await markFailed(id, { M01: '新的' })
+  assert.deepEqual((await send(id)).activity.at(-1)?.sendBack?.caseIds, ['M01'])
+  assert.equal(sentTimes, 2)
+})
+
 test('宿主拒绝时数据不变、可重试；没有负责人或已完成不发', async () => {
   const { id } = await seed()
   await mount({ results: { 'bots.handoff': { sent: false, reason: 'bot-paused' } } })

@@ -342,9 +342,11 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 ### 打回修复（0.11.0）
 
 - `acceptance.sendBack { taskId, subId, ref, products, runId, caseIds }` → `Task`。后四项是面板当时显示的登记、执行、待打回编号；后台按最新数据重算，不一致 `stale`。另有 `no_assignee`、`closed`（已完成 / 待发布 / 已取消）、`busy`、`not_found`、`invalid`、`cli_install_failed` 与指派的发送错误；发出后记录失败时 message 为「已发给 Bot「X」，但记录失败，请不要重复打回：…」。成功推送 `tasks.changed`。
+- 发出后记录失败时，后台在内存里记着这次：同一对象再来请求先补记录，补上且请求里有发过的用例就直接返回 `Task` 不重发，补不上继续报记录失败、不发。插件进程重启后记不住，再点会重发。
+- `subId` 传正在看的子任务；借用父任务用例时记到父任务上，子任务已完成 / 已取消则 `closed`。
 - `activity` 条目可缺字段 `sendBack: { registered, runId, caseIds, reasons? }`（`reasons`：编号 → 打回时的人工原因）：`action: 'assign'`、`by: '主人'`、`from` 为原 assignee、`to` 为收件 Bot、`note: '打回修复：…'`；同时追加 `assignHistory`（含 chatId）。记在登记所在的对象上，不改 `assignee`、`status`。旧版与命令读写保留该字段。
 - 规则在 `src/domain/send-back.ts`（面板与后台共用）：只认同一登记且同一 `runId` 的打回记录；没打回过的编号，或人工原因与最近一次打回它时不同，才算待打回；原因没改只是重标不算。
-- 消息（`src/domain/send-back-message.ts`）：引用内容去控制字符与不可见字符；每条写成「[序号] 编号「标题」（自动 / 人工用例）」一行，原因与报错摘要逐行加「> 」；正文不超过 65536，超长时依次压缩截图列表、报错摘要、标题，最后才截原因，并注明。
+- 消息（`src/domain/send-back-message.ts`）：引用内容去控制字符与不可见字符；每条写成「[序号] 编号「标题」（自动 / 人工用例）」一行，任务、子任务、用例标题都放在「」里（自带的「」换成『』），重新登记命令带上次登记的 `--workdir`（没有时注明要在项目目录里执行），原因与报错摘要逐行加「> 」；正文不超过 65536，超长时依次压缩截图列表、报错摘要、标题，最后才截原因，并注明。
 - 不影响联动：`lastChange` 不认这类指派条目。
 
 ### 文件

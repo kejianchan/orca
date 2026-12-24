@@ -31,7 +31,13 @@ export function CasesTab({ task, sub }: { task: Task; sub: SubTask }) {
           {`来自父任务 ${task.key} 的登记`}
         </Text>
       )}
-      <AcceptanceBody target={target} ownerId={item.id} registration={ref} startLabel="验收">
+      <AcceptanceBody
+        target={target}
+        ownerId={item.id}
+        viewerId={sub.id}
+        registration={ref}
+        startLabel="验收"
+      >
         <OtherResult task={task} item={item} target={target} />
       </AcceptanceBody>
     </Stack>

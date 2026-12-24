@@ -102,10 +102,16 @@ function dispatchIds(
   return [...new Set([...linked, ...subtasks.flatMap((sub) => sub.dispatches)])]
 }
 
-type Sent = { bot: string; chatId: string; at: string; sendBack: SendBackRecord }
+type Sent = {
+  subId: string | null
+  bot: string
+  chatId: string
+  at: string
+  sendBack: SendBackRecord
+}
 
 /** 只追加指派历史与操作记录，不改 assignee、status。 */
-function record(task: Task, subId: string | null, { bot, chatId, at, sendBack }: Sent): Task {
+function record(task: Task, { subId, bot, chatId, at, sendBack }: Sent): Task {
   const entry = {
     at,
     by: OWNER_NAME,
@@ -142,6 +148,36 @@ function record(task: Task, subId: string | null, { bot, chatId, at, sendBack }:
 }
 
 const inflight = new Set<string>()
+/** 已发出但没记录成功的那次，键同 inflight；只在内存里，插件重启后记不住。 */
+const unrecorded = new Map<string, Sent>()
+
+async function save(
+  context: WorkerContext,
+  taskId: string,
+  slot: string,
+  sent: Sent
+): Promise<Task> {
+  try {
+    const task = await mutateTask(context, taskId, (current) => record(current, sent))
+    unrecorded.delete(slot)
+    return task
+  } catch (error) {
+    unrecorded.set(slot, sent)
+    throw fail(
+      errorCode(error) ?? 'io',
+      `已发给 Bot「${sent.bot}」，但记录失败，请不要重复打回：${reason(error)}`
+    )
+  }
+}
+
+/** 这次请求里有那次已经发出去的用例。 */
+function alreadySent({ sendBack }: Sent, request: SendBackRequest): boolean {
+  return (
+    sendBack.registered === registrationId({ ...request, by: '', at: '' }) &&
+    sendBack.runId === request.runId &&
+    request.caseIds.some((id) => sendBack.caseIds.includes(id))
+  )
+}
 
 export async function sendBack(context: WorkerContext, request: SendBackRequest): Promise<Task> {
   checkRequest(request)
@@ -155,6 +191,14 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
   }
   inflight.add(slot)
   try {
+    const missed = unrecorded.get(slot)
+    if (missed) {
+      // 先补记录：补不上就不发；这次请求的已经发过则到此为止，新的失败下次再发。
+      const saved = await save(context, request.taskId, slot, missed)
+      if (alreadySent(missed, request)) {
+        return saved
+      }
+    }
     recipient(owner)
     if (!hostCanHandoff(orca)) {
       const error = new HandoffError('orca_outdated', 'host method bots.handoff is missing')
@@ -228,26 +272,18 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
     const reasons = Object.fromEntries(
       cases.filter((item) => item.manual).map((item) => [item.id, item.reason])
     )
-    try {
-      return await mutateTask(context, request.taskId, (current) =>
-        record(current, target.subId, {
-          bot,
-          chatId,
-          at,
-          sendBack: {
-            registered: registrationId(latest),
-            runId: state.runId,
-            caseIds: state.pending,
-            reasons
-          }
-        })
-      )
-    } catch (error) {
-      throw fail(
-        errorCode(error) ?? 'io',
-        `已发给 Bot「${bot}」，但记录失败，请不要重复打回：${reason(error)}`
-      )
-    }
+    return await save(context, request.taskId, slot, {
+      subId: target.subId,
+      bot,
+      chatId,
+      at,
+      sendBack: {
+        registered: registrationId(latest),
+        runId: state.runId,
+        caseIds: state.pending,
+        reasons
+      }
+    })
   } finally {
     inflight.delete(slot)
   }
