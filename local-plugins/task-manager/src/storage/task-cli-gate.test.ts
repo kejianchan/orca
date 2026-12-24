@@ -274,16 +274,26 @@ test('子任务借用父任务的登记与运行结果；自己登记了用自�
   await expectDone('T-1.2')
 })
 
-test('父任务：先报未取消且未完成的子任务，全部完成后再看自己的用例', async () => {
+test('父任务：先报未取消且未完成的子任务，全部完成后登记了的再看自己的用例', async () => {
   await addSubs('doing', 'cancelled', 'done', 'review')
   await expectRefused('T-1', '还有子任务没完成：T-1.1、T-1.4')
   await edit((task) => ({
     ...task,
     subtasks: task.subtasks?.map((s) => (s.status === 'cancelled' ? s : { ...s, status: 'done' }))
   }))
-  await expectRefused('T-1', NONE)
   await register()
+  await expectRefused('T-1', NEVER)
   await writeFakeRun(dir, { taskId: 't', itemId: 't' })
+  await expectDone('T-1')
+})
+
+test('没登记的父任务：子任务都完成即可；全部取消仍拒绝', async () => {
+  await addSubs('cancelled', 'cancelled')
+  await expectRefused('T-1', NONE)
+  await edit((task) => ({
+    ...task,
+    subtasks: task.subtasks?.map((s) => (s.id === 's1' ? { ...s, status: 'done' } : s))
+  }))
   await expectDone('T-1')
 })
 

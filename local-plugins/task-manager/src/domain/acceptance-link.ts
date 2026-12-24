@@ -69,6 +69,8 @@ export const mayChange = (item: StatusItem): boolean =>
 
 type Change = { to: TaskStatus; kind: ActivityLink['kind']; note: string }
 
+const finishedLabel = (status: TaskStatus): string => (status === 'release' ? '待发布' : '已完成')
+
 const failedNote = (ids: readonly string[]): string =>
   `验收未通过${ids.length > 0 ? `（${ids.join('、')}）` : ''}，自动退回进行中`
 
@@ -88,7 +90,7 @@ function ownChange(
       ? {
           to: pass.to,
           kind: 'passed',
-          note: `验收用例全部通过，自动改为${pass.to === 'release' ? '待发布' : '已完成'}`
+          note: `验收用例全部通过，自动改为${finishedLabel(pass.to)}`
         }
       : null
   }
@@ -192,20 +194,23 @@ export function linkTask(
   const { acceptance } = task
   const registered = acceptance ? registrationId(acceptance) : ''
   const verdict = acceptance ? verdicts.get(task.id) : undefined
+  const ready =
+    subtasks.length === 0 ||
+    (subtasks.every((sub) => isClosed(sub.status)) && subtasks.some((sub) => sub.status === 'done'))
+  const to = task.needsRelease ? ('release' as const) : ('done' as const)
+  let change: Change | null = null
   if (verdict) {
-    const ready =
-      subtasks.length === 0 ||
-      (subtasks.every((sub) => isClosed(sub.status)) &&
-        subtasks.some((sub) => sub.status === 'done'))
-    const pass = {
-      to: task.needsRelease ? ('release' as const) : ('done' as const),
-      at: verdict.kind === 'passed' ? Math.max(verdict.at, ...subtasks.map(doneAt)) : 0,
-      allowed: ready
+    const at = verdict.kind === 'passed' ? Math.max(verdict.at, ...subtasks.map(doneAt)) : 0
+    change = ownChange(next, verdict, registered, { to, at, allowed: ready }, since)
+  } else if (!acceptance && subtasks.length > 0 && ready && OPEN.includes(next.status)) {
+    // 没登记用例的父任务只看子任务；早于父任务最后状态变更的完成不算，免得覆盖手动改回。
+    const at = Math.max(...subtasks.map(doneAt))
+    if (at > changedAt(next) && at >= since) {
+      change = { to, kind: 'passed', note: `子任务已全部完成，自动改为${finishedLabel(to)}` }
     }
-    const change = ownChange(next, verdict, registered, pass, since)
-    if (change) {
-      next = apply(next, change, registered, now)
-    }
+  }
+  if (change) {
+    next = apply(next, change, registered, now)
   }
   // 子任务从联动完成退回后，联动完成的父任务也不再满足条件。
   if (demotedSub !== '' && linkedPass(next)) {

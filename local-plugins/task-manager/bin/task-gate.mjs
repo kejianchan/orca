@@ -381,7 +381,7 @@ export function releaseRefusal(task, item, status) {
 
 /**
  * item（task 本身或它的子任务）能否改为已完成 / 待发布：能返回 null，否则返回原因。
- * 父任务先看子任务；子任务没登记时用父任务的登记和父任务的执行记录。
+ * 父任务先看子任务；没登记的父任务有子任务都完成即可。子任务没登记时用父任务的登记和父任务的执行记录。
  */
 export async function checkGate(dataDir, task, item, scan) {
   if (item === task) {
@@ -390,6 +390,10 @@ export async function checkGate(dataDir, task, item, scan) {
     )
     if (open.length > 0) {
       return `还有子任务没完成：${open.map((s) => s.key).join('、')}`
+    }
+    // 全部取消不算完成。
+    if (!task.acceptance && task.subtasks?.some((s) => s.status === 'done')) {
+      return null
     }
   }
   const source = item.acceptance ? item : task.acceptance ? task : null

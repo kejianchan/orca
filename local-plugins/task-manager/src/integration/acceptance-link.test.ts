@@ -375,6 +375,65 @@ test('正在重跑、被停止、换登记不恢复；发版登记过的不退�
   }
 })
 
+test('没登记的父任务随子任务完成；改回后等再次完成；联动完成的子任务失败时一起退回', async () => {
+  const t = await setup(makeTask({ status: 'doing' }, [{ status: 'review', own: true }]))
+  const released = await setup(
+    makeTask({ status: 'todo', needsRelease: true }, [{ status: 'review', own: true }])
+  )
+  try {
+    await t.run('s1')
+    await released.run('s1')
+    await later()
+    await released.link()
+    assert.equal(await released.statuses(), 'release done')
+
+    await t.link()
+    assert.equal(await t.statuses(), 'done done')
+    const parent = await t.latest()
+    assert.equal(parent.activity.length, 1)
+    assert.equal(parent.activity[0].note, '子任务已全部完成，自动改为已完成')
+    assert.deepEqual(parent.activity[0].link, { kind: 'passed', registered: '' })
+    assert.equal(await t.link(), null)
+
+    await later()
+    await t.run('s1', FAIL)
+    await later()
+    await t.link()
+    assert.equal(await t.statuses(), 'doing doing')
+
+    await later()
+    await t.run('s1')
+    await later()
+    await t.link()
+    assert.equal(await t.statuses(), 'done done')
+
+    // 主人改回后不被旧的完成覆盖，手动完成的也不随子任务退回。
+    await later()
+    for (const status of ['doing', 'done'] as const) {
+      await t.store.transact((data) => {
+        const applied = applyPatch(data.tasks[0], { status }, new Date().toISOString())
+        return { data: applied.ok ? { ...data, tasks: [applied.task] } : null, result: null }
+      })
+      assert.equal(await t.link(), null)
+    }
+    await later()
+    await t.run('s1', FAIL)
+    await later()
+    await t.link()
+    assert.equal(await t.statuses(), 'done doing')
+  } finally {
+    await t.close()
+    await released.close()
+  }
+
+  const cancelled = await setup(makeTask({ status: 'doing' }, [{ status: 'cancelled' }]))
+  try {
+    assert.equal(await cancelled.link(), null)
+  } finally {
+    await cancelled.close()
+  }
+})
+
 test('启用时间在将来时标记不起作用；关闭后不再写，换目录后不动旧目录', async () => {
   const t = await setup(makeTask({ status: 'todo', own: true }), '2099-01-01T00:00:00.000Z')
   try {

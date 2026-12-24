@@ -173,6 +173,32 @@ function waitingSubtasks(task: Task, registered: string): string {
   return keys.length ? `还差子任务：${keys.join('、')}` : ''
 }
 
+/** 自己的用例还差哪一步；状态没读到、正在跑、有失败（另有红字）或已全过时为空串。 */
+function pendingHint(taskId: string, registered: string): string {
+  const entry = read(runsAtom)[taskId]
+  if (entry?.registered !== registered || entry.failed || !entry.manualIds) {
+    return ''
+  }
+  const { run, manual, manualIds } = entry
+  if (run === undefined || run?.state === 'running' || failureText(taskId, registered)) {
+    return ''
+  }
+  if (run?.state === 'stopped' || run?.state === 'blocked') {
+    return '上次验收没有跑完，请重新验收'
+  }
+  if (!run) {
+    const marked = manualIds.some((id) => manual?.[id])
+    const list = read(caseListAtom)[taskId]
+    const cases = list?.registered === registered ? list.cases : null
+    // 标过人工的要等清单读到，才知道还有没有自动用例。
+    if (!marked || cases?.some((item) => !item.manual)) {
+      return '本任务的用例还没在面板验收，请点「验收」'
+    }
+  }
+  const left = manualLeft(taskId, registered)
+  return left ? `还差 ${left} 条人工用例` : ''
+}
+
 /** 「可改为…」提示；任务本身另要求未取消的子任务都已完成。 */
 export function PassHint({ item, needsRelease }: { item: Task | SubTask; needsRelease?: boolean }) {
   const ref = item.acceptance
@@ -195,10 +221,23 @@ export function PassHint({ item, needsRelease }: { item: Task | SubTask; needsRe
 
 export function Acceptance({ task }: { task: Task }) {
   const ref = task.acceptance
+  const unconfirmed = !isClosed(task.status) && task.status !== 'release'
   if (!ref) {
+    if (!unconfirmed && task.subtasks?.length) {
+      return null
+    }
+    // 子任务全部取消的仍要登记用例。
+    const { done, total } = subtaskCounts(task)
+    let text = 'Bot 还没登记验收用例'
+    if (unconfirmed && total > 0) {
+      text =
+        done === total
+          ? `子任务已全部完成，可在上面改为${STATUS_LABELS[task.needsRelease ? 'release' : 'done']}`
+          : '有子任务时可以不登记用例，子任务全部完成后自动完成'
+    }
     return (
       <Text size="xs" muted>
-        Bot 还没登记验收用例
+        {text}
       </Text>
     )
   }
@@ -208,6 +247,7 @@ export function Acceptance({ task }: { task: Task }) {
   const open = !isClosed(task.status)
   const failure = open ? failureText(task.id, registered) : ''
   const waiting = open && !failure ? waitingSubtasks(task, registered) : ''
+  const pending = unconfirmed ? pendingHint(task.id, registered) : ''
   return (
     <Stack gap="xs">
       <Row justify="between" align="center" gap="xs">
@@ -237,6 +277,11 @@ export function Acceptance({ task }: { task: Task }) {
         </Text>
       ) : null}
       {waiting ? <Text size="xs">{waiting}</Text> : null}
+      {pending ? (
+        <Text size="xs" muted>
+          {pending}
+        </Text>
+      ) : null}
       <PassHint item={task} needsRelease={task.needsRelease} />
     </Stack>
   )

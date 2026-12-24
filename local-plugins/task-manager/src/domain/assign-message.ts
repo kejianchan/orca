@@ -66,15 +66,25 @@ export function commands(context: Context): { script: string; by: string } {
 
 const DONE_RULE = '主人在面板跑过验收且全部通过后才能改，否则命令会拒绝'
 
-/** needsRelease：这个编号是需要发版的父任务，通过后进「待发布」。 */
-function statusCommands(id: string, context: Context, needsRelease = false): string[] {
+const parentRule = (label: string): string =>
+  `子任务全部完成后会自动${label}，一般不用手动改；没有子任务或本任务登记了用例时，${DONE_RULE}`
+
+/** parent：这个编号是父任务；needsRelease：它需要发版，通过后进「待发布」。 */
+function statusCommands(
+  id: string,
+  context: Context,
+  parent = false,
+  needsRelease = false
+): string[] {
   const { script, by } = commands(context)
   const finish = needsRelease
     ? [
-        `- 改为「待发布」（${DONE_RULE}）：${script} status ${id} release --note "验收通过" ${by}`,
+        `- 改为「待发布」（${parentRule('变成待发布')}）：${script} status ${id} release --note "验收通过" ${by}`,
         '- 「已完成」由主人发版后在面板点「发版」登记，不要对这个任务用 done。'
       ]
-    : [`- 改为「已完成」（${DONE_RULE}）：${script} status ${id} done --note "验收通过" ${by}`]
+    : [
+        `- 改为「已完成」（${parent ? parentRule('完成') : DONE_RULE}）：${script} status ${id} done --note "验收通过" ${by}`
+      ]
   return [
     `- 开工时：${script} status ${id} doing --note "开始处理" ${by}`,
     `- 交付时改为「待验收」：${script} status ${id} review --note "已交付：<一句话说明交付了什么>" ${by}`,
@@ -124,7 +134,7 @@ function conventions(
     '',
     '—— 完成与验收约定 ——',
     needsRelease
-      ? `交付时改到「待验收」。子任务改为「已完成」、父任务改为「待发布」：${DONE_RULE}。父任务的「已完成」由主人点「发版」登记。`
+      ? `交付时改到「待验收」。子任务改为「已完成」：${DONE_RULE}。父任务何时改为「待发布」见上面的回写说明，它的「已完成」由主人点「发版」登记。`
       : `交付时改到「待验收」。改为「已完成」：${DONE_RULE}。`,
     '交付前先把代码提交到任务分支（不推送），再登记验收用例：',
     '每个子任务登记自己的验收用例（只放该子任务的场景，共用场景各放一份），不要只登记到父任务上。',
@@ -183,13 +193,13 @@ export function buildAssignMessage(
     '—— 状态回写方法 ——',
     COMMAND_HINT,
     `- 拆分：${script} add ${task.key} --title "<子任务标题>" --desc "<说明>" ${by}`,
-    ...statusCommands(task.key, context, task.needsRelease),
+    ...statusCommands(task.key, context, true, task.needsRelease),
     `子任务用子任务编号回写（下面以 ${example} 为例）：`,
     `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
     ...subtaskCommands(example, context),
     ...planCommands(registerIds, hasMore, context),
     ...conventions(registerIds, hasMore, context, task.needsRelease),
-    '整套用例可以另外登记到父任务作整体验收：',
+    '需要验几个子任务合在一起的效果时，才把整套用例登记到父任务；登记了就必须通过，父任务才会完成：',
     `  ${acceptanceCommand(task.key, context)}`
   ].join('\n')
   return { subject: subjectOf(task.key, task.title), body }
