@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.12.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.13.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -295,7 +295,8 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 方案：子任务可缺字段 `plan: { path, by, at }`（`--text` 登记时 `path` 为空串），缺少或 null 为未登记，类型不对按文件损坏处理；旧版读写时保留。命令 `plan <子任务> --file | --text | --remove`（三选一，只接受子任务）；`--file` 须是普通文件、UTF-8、不超过 1 MB，内容去空白后非空，否则退出码 2 且数据不变。内容存 `<数据目录>/plans/<子任务 id>.md`（id 不能当文件名时拒绝），再次登记覆盖；`--remove`、面板删除子任务或父任务时删掉存档，原文档不动。登记不改状态、阶段和操作记录。请求 `subtasks.plan { taskId, subId }` 返回 `{ plan: { path, by, at, content, truncated } | null }`，`content` 最多前 60000 字；`not_found`；存档读不到为 `plan_missing`。指派消息要求每个子任务各登记自己的方案并附命令（任务消息按归收件 Bot 且未完成、未取消的子任务列，最多 3 条），`show` 显示方案来源。
 - 派发状态：有验收记录或手动完成 `accepted`；完成且等主人且有续派 `handed_on`；`review` / `reply`；`done`；`failed`；`running`；其余 `unknown`。归类与状态里的续派取派发文件，缺时用 `worker-show` 的 `followUpOf` / `handedOnTo`；手动归类（含继承）且还不知道续派的已结束派发最多每分钟复查一次；归到多个子任务的派发每轮也只查一次。
 - 验收登记：引用 `<QA仓库>@<SHA>:cases/<用例>`、产品 `<仓库>=<SHA>`；名称以小写字母或数字开头，用例名不含 `_`。读数据、读用例、执行前都校验。命令另记 `workdir`（缺省当前目录）；旧登记没有该字段。
-- 验收设置（0.5.1）：`<数据目录>/acceptance-projects.json`，只经面板请求修改，加锁、原子写、`.bak`、损坏拒绝写入。保存时校验目录、git 仓库、可读的环境变量文件、用例仓库 `HEAD` 的 `envs/<profile>.json`、本地 Runner 仓库含指定提交。
+- 验收设置（0.5.1）：`<数据目录>/acceptance-projects.json`，只经面板请求修改，加锁、原子写、`.bak`、损坏拒绝写入。保存时校验目录、git 仓库、可读的环境变量文件、用例仓库 `HEAD` 里的用例目录与环境配置、本地 Runner 仓库含指定提交。
+- 用例目录（0.13.0）：项目字段 `casesDir`（`schemaVersion` 仍为 1，旧文件缺省按 `cases`，读取时不改写）。须为相对目录、各级只含 `[a-z0-9._-]`、最后一级 `cases`，`erp-docs` 只能是 `qa/automation/cases`，且 `HEAD` 里是目录。环境配置：一般仓库查 `<用例目录上一级>/envs/<profile>.json`；`erp-docs` 查 Runner 指定版本的 `qa/automation/scripts/envs/<profile>.json`（Runner 是网址时不查）。登记、`tasks.json`、`run.json` 仍用 `:cases/<用例>`；读清单、`request.json` 与 `--acceptance-ref` 用 `:<用例目录>/<用例>`；比对 `result.json`（及命令读 `request.json`）时忽略 `cases/` 前的上级目录。保存设置后清单缓存作废。场景表列名后允许带一段括号说明。
 - 认项目：有 `workdir` 取包含它的最深根目录（先解析软链接），仓库名不一致 `project_mismatch`；没有则仓库名唯一时认；否则 `project_unset`。执行不读 `~/.qa`，建议值才读。
 - 用例清单：从项目设置的用例仓库的登记提交读 `manifest.json` 与 `acceptance.md`；用例编号重复按清单格式不对处理。
 - 执行：独立进程组运行 `bin/acceptance-launcher.mjs <执行目录>`，把项目设置指定版本的 Runner 克隆到临时目录（用例仓库位置经本次执行的 `repos.json` 与 `QA_REPOS_FILE` 传入）执行 `accept.mjs run --evidence-root <执行目录>/evidence`；取值作为独立参数传递（`node --` 避免 Node 截走 `--env-file`）。状态只由执行目录文件与进程存活得出；停止前确认进程组里有命令行带本次 `runId` 的进程。
@@ -375,7 +376,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 验收用例页（点「验收」进入，替换整个面板）：‹ 返回 → 代码与用例版本 → [开始验收 / 停止 / 重新验收]、进度与用时
 → 整体结果 → 逐条用例（失败的带原因首行，点开看场景与完整原因）
 顶部显示所属项目根目录；项目没设置时给「去设置」（按任务预填，保存后回到用例页），对不上时给「查看设置」
-验收设置页（列表顶部的齿轮进入）：项目列表、旧配置「核对并保存」（只预填）→ 编辑页：七项设置、识别（只填空着的）、
+验收设置页（列表顶部的齿轮进入）：项目列表、旧配置「核对并保存」（只预填）→ 编辑页：八项设置、识别（只填空着的）、
 保存（出错写在对应项下面）、删除（二次确认）；未保存的内容重开面板仍在
 子任务详情（替换整个面板；0.6.1）：‹ 返回 T-3 / 刷新 → 标题行（编号、标题、状态、推进、Bot、「⋯」；换行、待发让位、删除确认、
 旧版退回同任务卡片，删除后回到列表；Bot 下拉放宽到能写全「跟随 X」）→ 描述（没有时「没有描述」）→

@@ -3,11 +3,14 @@ import { randomBytes } from 'node:crypto'
 import { open, stat } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import {
+  ERP_DOCS,
+  ERP_DOCS_CASES_DIR,
   FIELD_LABELS,
   HTTP_URL,
   PROJECT_FIELDS,
   emptyDraft,
   formatProblem,
+  normalizeCasesDir,
   type ProjectField
 } from '../domain/acceptance-project'
 import type { AcceptanceProject, AcceptanceProjectDraft, AcceptanceRef } from '../domain/task-model'
@@ -21,6 +24,7 @@ import { isRecord } from '../type-guards'
 import {
   canonical,
   expandHome,
+  hasDirectory,
   hasObject,
   isDirectory,
   isGitRepo,
@@ -63,12 +67,14 @@ async function isReadableFile(path: string): Promise<boolean> {
 }
 
 async function checkProject(input: unknown): Promise<AcceptanceProjectDraft> {
-  const problem = formatProblem(input)
+  const record: Record<string, unknown> = isRecord(input)
+    ? { ...input, casesDir: normalizeCasesDir(input.casesDir) }
+    : {}
+  const problem = formatProblem(isRecord(input) ? record : input)
   if (problem) {
     throw new AcceptanceError('invalid', problem)
   }
   const draft = emptyDraft()
-  const record = isRecord(input) ? input : {}
   for (const field of PROJECT_FIELDS) {
     // formatProblem 已确认每项都是非空字符串。
     draft[field] = String(record[field])
@@ -87,8 +93,20 @@ async function checkProject(input: unknown): Promise<AcceptanceProjectDraft> {
   if (!(await isReadableFile(draft.envFile))) {
     throw invalid('envFile', '文件不存在或读不了')
   }
-  if (!(await hasObject(draft.qaPath, `HEAD:envs/${draft.profile}.json`))) {
-    throw invalid('profile', `用例仓库当前提交里没有 envs/${draft.profile}.json`)
+  const erpDocs = draft.qaName === ERP_DOCS
+  if (erpDocs && draft.casesDir !== ERP_DOCS_CASES_DIR) {
+    throw invalid('casesDir', `erp-docs 的用例目录须为 ${ERP_DOCS_CASES_DIR}（验收脚本的规定）`)
+  }
+  if (!(await hasDirectory(draft.qaPath, draft.casesDir))) {
+    throw invalid('casesDir', `用例仓库当前提交里没有 ${draft.casesDir} 这个目录`)
+  }
+  if (!erpDocs) {
+    // 与用例目录同级的 envs/；默认目录即仓库根下的 envs/。
+    const parent = draft.casesDir.split('/').slice(0, -1)
+    const file = [...parent, 'envs', `${draft.profile}.json`].join('/')
+    if (!(await hasObject(draft.qaPath, `HEAD:${file}`))) {
+      throw invalid('profile', `用例仓库当前提交里没有 ${file}`)
+    }
   }
   if (!HTTP_URL.test(draft.runnerSource)) {
     draft.runnerSource = absolute('runnerSource', draft.runnerSource)
@@ -98,9 +116,19 @@ async function checkProject(input: unknown): Promise<AcceptanceProjectDraft> {
     if (!(await hasObject(draft.runnerSource, `${draft.runnerSha}^{commit}`))) {
       throw invalid('runnerSha', '验收脚本仓库里没有这个提交')
     }
+    // erp-docs 的环境配置随验收脚本走；脚本是网址时查不了，放行。
+    const file = `qa/automation/scripts/envs/${draft.profile}.json`
+    if (erpDocs && !(await hasObject(draft.runnerSource, `${draft.runnerSha}:${file}`))) {
+      throw invalid('profile', `验收脚本里没有 ${file}`)
+    }
   }
   return draft
 }
+
+let saves = 0
+
+/** 本进程保存过几次项目设置；清单缓存据此作废。 */
+export const settingsRevision = (): number => saves
 
 const notFound = (): AcceptanceError =>
   new AcceptanceError('not_found', '找不到这个项目设置，可能已被删除')
@@ -111,7 +139,7 @@ export async function saveProject(
 ): Promise<AcceptanceProject> {
   const draft = await checkProject(input.project)
   const root = await canonical(draft.root)
-  return withProjects(() =>
+  const result = await withProjects(() =>
     updateProjects(dataDir, async (projects) => {
       if (input.id !== undefined && !projects.some((item) => item.id === input.id)) {
         throw notFound()
@@ -135,6 +163,8 @@ export async function saveProject(
       }
     })
   )
+  saves += 1
+  return result
 }
 
 export async function removeProject(dataDir: string, id: string): Promise<{ ok: true }> {

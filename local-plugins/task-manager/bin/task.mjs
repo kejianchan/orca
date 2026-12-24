@@ -42,6 +42,9 @@ const MAX_SUBTASKS = 50
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
 // 与 src/domain/acceptance.ts 一致。
 const ACCEPTANCE_REF = /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:cases\/[a-z0-9][a-z0-9-]*$/
+// 带了上级目录的写法：单独提示。
+const PREFIXED_REF =
+  /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:(?:[a-z0-9._-]+\/)+cases\/[a-z0-9][a-z0-9-]*$/
 const PRODUCT = /^[a-z0-9][a-z0-9_-]*=[0-9a-f]{40}$/
 
 const HELP = `任务回写命令（Orca「任务管理」插件）
@@ -424,6 +427,11 @@ async function runAcceptance([, rawKey], options, env) {
       throw usage('--remove 不能和 --ref / --product / --workdir 一起用')
     }
   } else {
+    if (ref && PREFIXED_REF.test(ref)) {
+      throw usage(
+        '--ref 的 cases/ 前面不要带目录，请去掉后按 <QA仓库名>@<40位SHA>:cases/<用例名> 登记；用例目录在任务面板「验收设置」里填'
+      )
+    }
     if (!ref || !ACCEPTANCE_REF.test(ref)) {
       throw usage(
         '--ref 格式应为 <QA仓库名>@<40位SHA>:cases/<用例名>（小写字母、数字、-、_，以字母或数字开头；用例名不能含 _）'

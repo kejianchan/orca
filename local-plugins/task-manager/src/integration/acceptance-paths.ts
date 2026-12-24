@@ -50,3 +50,10 @@ export async function isGitRepo(path: string): Promise<boolean> {
 
 export const hasObject = (repo: string, object: string): Promise<boolean> =>
   succeeds(repo, ['cat-file', '-e', object])
+
+/** repo 当前提交里 dir 是不是目录（是文件不算）。 */
+export const hasDirectory = (repo: string, dir: string): Promise<boolean> =>
+  git(repo, ['cat-file', '-t', `HEAD:${dir}`]).then(
+    (type) => type.trim() === 'tree',
+    () => false
+  )

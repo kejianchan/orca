@@ -52,6 +52,9 @@ const isRunRecord = (v) =>
   Array.isArray(v.cases)
 
 const productKey = (products) => [...products].sort().join(' ')
+// 同 src/domain/acceptance.ts：验收脚本拿到和写出的引用可能在 cases/ 前带上级目录。
+const shortRef = (ref) =>
+  text(ref).replace(/^([^:]*:)(?:[a-z0-9._-]+\/)+(?=cases\/[a-z0-9][a-z0-9-]*$)/, '$1')
 
 /**
  * 读一遍执行目录：run.json 合格的给 record；缺失、读不出来的给启动前写下的 request.json。
@@ -86,7 +89,7 @@ export async function scanRuns(root) {
 export async function latestRun(root, taskId, itemId, acceptance, scan = scanRuns) {
   const entries = await scan(root)
   const products = productKey(acceptance.products)
-  const isCurrent = (v) => v.ref === acceptance.ref && productKey(v.products) === products
+  const isCurrent = (v) => shortRef(v.ref) === acceptance.ref && productKey(v.products) === products
   const records = []
   const lostAt = []
   // 旧版 request.json 没写归属，认不出是谁的，仍算在本任务头上。
@@ -166,7 +169,11 @@ async function probeRun(dir, record) {
 
 /** result.json 的引用、产品提交与执行记录一致，且带合法的 outcome。 */
 function isResultOf(json, record) {
-  if (!isRecord(json) || json.acceptance_ref !== record.ref || !OUTCOMES.includes(json.outcome)) {
+  if (
+    !isRecord(json) ||
+    shortRef(json.acceptance_ref) !== record.ref ||
+    !OUTCOMES.includes(json.outcome)
+  ) {
     return false
   }
   const found = Array.isArray(json.product_commits) ? json.product_commits : []

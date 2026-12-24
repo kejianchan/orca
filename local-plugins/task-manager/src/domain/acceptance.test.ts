@@ -1,7 +1,7 @@
 // 验收登记与结果判定：登记内容进进程参数与路径，必须挡住注入与路径穿越。
 import { assert, test } from 'orca/testing'
-import { checkAcceptance, matchResult } from './acceptance'
-import { parseCases } from './acceptance-cases'
+import { checkAcceptance, matchResult, matchesRegistration } from './acceptance'
+import { parseCases, parseScenarios } from './acceptance-cases'
 import { parseTap } from './acceptance-report'
 import { judgeRun, type RunFacts } from './acceptance-run'
 
@@ -156,4 +156,26 @@ test('人工用例：自动在前人工在后；缺项、场景对不上、编�
   ]) {
     assert.equal(parse(bad), null, JSON.stringify(bad))
   }
+})
+
+test('结果匹配：cases/ 前有没有上级目录算同一份，仓库、提交、用例名须一致', () => {
+  const sha = '1'.repeat(40)
+  const registration = { ref: `q@${sha}:cases/demo`, products: [] }
+  const matches = (ref: string): boolean =>
+    matchesRegistration({ acceptance_ref: ref, product_commits: [] }, registration)
+  assert.ok(matches(`q@${sha}:cases/demo`))
+  assert.ok(matches(`q@${sha}:qa/automation/cases/demo`))
+  assert.ok(!matches(`r@${sha}:qa/cases/demo`))
+  assert.ok(!matches(`q@${'2'.repeat(40)}:qa/cases/demo`))
+  assert.ok(!matches(`q@${sha}:qa/cases/other`))
+  assert.ok(!matches(`q@${sha}:qacases/demo`))
+})
+
+test('场景表：列名后带全角或半角括号说明也认，其他后缀不认', () => {
+  const table = (precondition: string): string =>
+    `| 场景 ID | 分类 | ${precondition} | 操作 | 期望结果 | 对应测试 ID |\n|---|---|---|---|---|---|\n| S1 | a | b | c | d | T1 |`
+  for (const column of ['前置条件', '前置条件（数据 / 身份）', '前置条件 (data)']) {
+    assert.equal(parseScenarios(table(column)).get('S1')?.precondition, 'b', column)
+  }
+  assert.equal(parseScenarios(table('前置条件补充')).size, 0)
 })

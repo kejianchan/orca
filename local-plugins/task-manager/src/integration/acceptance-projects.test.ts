@@ -16,6 +16,8 @@ async function setup() {
   const repo = join(root, 'repo')
   await mkdir(join(repo, 'envs'), { recursive: true })
   await writeFile(join(repo, 'envs', 'p.json'), '{}')
+  await mkdir(join(repo, 'cases'))
+  await writeFile(join(repo, 'cases', 'keep'), '')
   const git = async (...args: string[]): Promise<string> =>
     (await exec('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args]))
       .stdout
@@ -29,6 +31,7 @@ async function setup() {
     root,
     qaName: 'q',
     qaPath: repo,
+    casesDir: 'cases',
     profile: 'p',
     envFile,
     runnerSource: repo,

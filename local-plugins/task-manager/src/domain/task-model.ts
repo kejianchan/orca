@@ -59,6 +59,8 @@ export type AcceptanceProject = {
   /** 用例仓库名，与登记引用 @ 前的部分一致。 */
   qaName: string
   qaPath: string
+  /** 用例仓库里放用例的相对目录，最后一级是 cases。 */
+  casesDir: string
   profile: string
   envFile: string
   /** 验收脚本仓库：本地路径或 http(s) 地址。 */

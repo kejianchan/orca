@@ -30,6 +30,7 @@ const found: AcceptanceProjectDraft = {
   root: '/Users/demo/other',
   qaName: 'qa',
   qaPath: '/Users/demo/work/.qa',
+  casesDir: 'cases',
   profile: 'orca',
   envFile: '/Users/demo/.qa/demo.env',
   runnerSource: 'https://example.com/home/runner.git',
@@ -87,4 +88,92 @@ test('「去设置」后识别不覆盖已填内容，保存后回到原来的�
   })
   assert.ok(panel.find({ text: '‹ 返回 T-1' }))
   assert.ok(panel.find({ text: /T01 唯一用例/ }))
+})
+
+const project = { id: 'p1', ...found, updatedAt: at }
+
+const mountSettings = async (
+  settings: unknown,
+  requests: NonNullable<Parameters<typeof mockHost>[0]>['requests']
+): Promise<TestPanel> => {
+  const host = mockHost({
+    requests: {
+      'tasks.list': () => ({ tasks: [task] }),
+      'tasks.bots': () => ({ bots: [] }),
+      ...requests
+    }
+  })
+  const mounted = await mount(panelModule, {
+    host,
+    persisted: { plugin: { acceptanceSettings: settings } }
+  })
+  await mounted.settled()
+  return mounted
+}
+
+test('列表只给非默认目录多一行；添加预填 cases；后台报错落在用例目录下', async () => {
+  panel = await mountSettings(
+    { form: null },
+    {
+      'acceptance.projects': () => ({
+        projects: [project, { ...project, id: 'p2', casesDir: 'qa/automation/cases' }],
+        suggestions: []
+      }),
+      'acceptance.saveProject': () => {
+        throw new Error('用例目录：最后一级须为 cases，例如 qa/automation/cases')
+      }
+    }
+  )
+  assert.ok(panel.find({ text: '用例目录 qa/automation/cases' }))
+  assert.equal(panel.find({ text: '用例目录 cases' }), null)
+  await panel.press({ text: '添加' })
+  assert.ok(panel.find({ text: '相对用例仓库的目录，默认 cases' }))
+  await panel.press({ text: '保存' })
+  assert.ok(panel.find({ text: '最后一级须为 cases，例如 qa/automation/cases' }))
+  assert.equal(panel.find({ text: '相对用例仓库的目录，默认 cases' }), null)
+})
+
+test('升级前存下的未完成表单没有用例目录：能打开和保存', async () => {
+  const { casesDir: _, ...values } = found
+  let saved: AcceptanceProjectDraft | undefined
+  panel = await mountSettings(
+    { form: { token: 1, id: null, values, fromSetup: false, error: null } },
+    {
+      'acceptance.projects': () => ({ projects: [], suggestions: [] }),
+      'acceptance.saveProject': (input) => {
+        saved = input.project
+        return project
+      }
+    }
+  )
+  assert.ok(panel.find({ label: '用例目录' }))
+  await panel.press({ text: '保存' })
+  assert.equal(saved?.casesDir, 'cases')
+})
+
+test('读不到清单时同时给「查看设置」和「重试」；清单格式不对不给', async () => {
+  for (const [message, linked] of [
+    ['读不到验收用例：…。请核对「验收设置」里的用例目录（现在是 cases）', true],
+    ['读不到验收用例：manifest.json 不是合法 JSON', false]
+  ] as const) {
+    const host = mockHost({
+      requests: {
+        'tasks.list': () => ({ tasks: [task] }),
+        'tasks.bots': () => ({ bots: [] }),
+        'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false }),
+        'acceptance.cases': () => {
+          throw Object.assign(new Error(message), { code: 'cases_unavailable' })
+        }
+      }
+    })
+    panel = await mount(panelModule, {
+      host,
+      persisted: { plugin: { acceptanceView: { taskId: 't1', subId: null } } }
+    })
+    await panel.settled()
+    assert.ok(panel.find({ text: '重试' }))
+    assert.equal(Boolean(panel.find({ text: '查看设置' })), linked, message)
+    await panel.unmount()
+    panel = undefined
+  }
 })

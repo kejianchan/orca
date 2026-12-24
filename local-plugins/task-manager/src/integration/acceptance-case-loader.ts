@@ -1,10 +1,11 @@
 // 按项目设置定位用例仓库，读登记提交里的清单（带缓存）。
 import { checkAcceptance, type ParsedRef } from '../domain/acceptance'
 import { parseCases, type ListedCase } from '../domain/acceptance-cases'
+import { CASES_DIR_HINT } from '../domain/acceptance-project'
 import type { AcceptanceProject, AcceptanceRef } from '../domain/task-model'
 import { AcceptanceError } from './acceptance-error'
 import { git } from './acceptance-paths'
-import { findProject } from './acceptance-projects'
+import { findProject, settingsRevision } from './acceptance-projects'
 
 /** 面板请求针对的任务或子任务。 */
 export type AcceptanceTarget = {
@@ -34,15 +35,20 @@ export function registration(target: AcceptanceTarget): {
 
 /** 只读登记提交里的对象，不看工作区。 */
 export async function loadCases(project: AcceptanceProject, ref: ParsedRef): Promise<ListedCase[]> {
+  const { casesDir } = project
   const read = (file: string): Promise<string> =>
-    git(project.qaPath, ['cat-file', 'blob', `${ref.sha}:cases/${ref.caseName}/${file}`]).catch(
-      () => {
-        throw casesError(
-          `用例仓库 ${project.qaPath} 里读不到登记提交的 cases/${ref.caseName}/${file}`
-        )
-      }
-    )
-  const [manifest, markdown] = await Promise.all([read('manifest.json'), read('acceptance.md')])
+    git(project.qaPath, [
+      'cat-file',
+      'blob',
+      `${ref.sha}:${casesDir}/${ref.caseName}/${file}`
+    ]).catch(() => {
+      throw casesError(
+        `用例仓库 ${project.qaPath} 里读不到登记提交的 ${casesDir}/${ref.caseName}/${file}。${CASES_DIR_HINT}（现在是 ${casesDir}）`
+      )
+    })
+  // 依次读：两个都读不到时，提示固定点名 manifest.json。
+  const manifest = await read('manifest.json')
+  const markdown = await read('acceptance.md')
   let parsed: unknown
   try {
     parsed = JSON.parse(manifest)
@@ -56,8 +62,11 @@ export async function loadCases(project: AcceptanceProject, ref: ParsedRef): Pro
   return cases
 }
 
-/** 清单由提交号决定：读成功的一直用；读失败的隔一会儿再试，免得每次轮询都读 git。 */
-const caseCache = new Map<string, { cases: ListedCase[] | null; at: number }>()
+/**
+ * 清单由提交号和项目设置决定：读成功的用到下次保存设置；读失败的隔一会儿再试，免得每次轮询都读 git。
+ */
+type Cached = { cases: ListedCase[] | null; at: number; revision: number }
+const caseCache = new Map<string, Cached>()
 const RETRY_UNREADABLE_MS = 30_000
 
 export async function readCases(
@@ -65,9 +74,11 @@ export async function readCases(
   acceptance: AcceptanceRef,
   ref: ParsedRef
 ): Promise<{ project: AcceptanceProject; cases: ListedCase[] }> {
+  // 读之前记下：读的途中保存了设置，这份缓存下次即作废。
+  const revision = settingsRevision()
   const project = await findProject(dataDir, acceptance, ref.repo)
   const cases = await loadCases(project, ref)
-  caseCache.set(`${dataDir}\n${acceptance.ref}`, { cases, at: Date.now() })
+  caseCache.set(`${dataDir}\n${acceptance.ref}`, { cases, at: Date.now(), revision })
   return { project, cases }
 }
 
@@ -79,13 +90,14 @@ export async function cachedCases(
 ): Promise<ListedCase[] | null> {
   const key = `${dataDir}\n${acceptance.ref}`
   const hit = caseCache.get(key)
-  if (hit && (hit.cases || Date.now() - hit.at < RETRY_UNREADABLE_MS)) {
+  const revision = settingsRevision()
+  if (hit?.revision === revision && (hit.cases || Date.now() - hit.at < RETRY_UNREADABLE_MS)) {
     return hit.cases
   }
   try {
     return (await readCases(dataDir, acceptance, ref)).cases
   } catch {
-    caseCache.set(key, { cases: null, at: Date.now() })
+    caseCache.set(key, { cases: null, at: Date.now(), revision })
     return null
   }
 }
