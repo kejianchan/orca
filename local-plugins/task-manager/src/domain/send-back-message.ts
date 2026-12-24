@@ -145,7 +145,7 @@ function footer(input: SendBackMessageInput): string[] {
     '',
     '—— 修完后回写（命令里的路径已是本机绝对路径） ——',
     `- 开工时：${script} status ${key} doing --note "开始修复" ${by}`,
-    '1. 把修复提交到任务分支（不推送）。',
+    '1. 把修复提交并推送到任务分支（按项目流程合并、部署）。',
     `2. 重新登记用例：${script} acceptance ${key} --ref ${ref} ${products}${dir ? ` --workdir ${shellQuote(dir)}` : ''} ${by}`,
     dir
       ? '（--workdir 是上次登记的项目目录；已不在时换成现在的项目目录。）'

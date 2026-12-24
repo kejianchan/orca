@@ -1,11 +1,11 @@
 // 子任务详情的进度页：每条派发一行。
-import { Box, Separator, Stack, Text, read } from 'orca'
+import { Box, List, ListItem, Separator, Stack, Text, read } from 'orca'
 import type { SubTask, Task } from './domain/task-model'
 import type { DispatchView } from './protocol'
 import { Pill } from './panel-card-lines'
 import { DISPATCH_LABELS, activityAge, formatClock, hideHome, shortPath } from './panel-format'
 import { ProgressNotice } from './panel-progress-notice'
-import { progressAtom } from './panel-progress-state'
+import { openDispatch, openErrorAtom, progressAtom } from './panel-progress-state'
 
 function DispatchItem({ dispatch }: { dispatch: DispatchView }) {
   const { label, tone } = DISPATCH_LABELS[dispatch.state]
@@ -16,27 +16,46 @@ function DispatchItem({ dispatch }: { dispatch: DispatchView }) {
   ]
     .filter(Boolean)
     .join(' · ')
+  const openError = read(openErrorAtom)[dispatch.dispatchId]
   return (
     <Stack gap="none">
-      {/* 灰字靠右；放不下时整体换到第二行。 */}
-      <Box direction="row" gap="sm" wrap justify="between">
-        <Box direction="row" gap="sm" grow>
-          <Box shrink={false}>
-            <Pill tone={tone}>{label}</Pill>
+      <List label={`派发 ${dispatch.title || dispatch.dispatchId}`}>
+        <ListItem onPress={() => void openDispatch(dispatch.dispatchId, dispatch.title)}>
+          <Box direction="row" gap="xs">
+            <Box grow minWidth={0}>
+              {/* 灰字靠右；放不下时整体换到第二行。 */}
+              <Box direction="row" gap="sm" wrap justify="between">
+                <Box direction="row" gap="sm" grow>
+                  <Box shrink={false}>
+                    <Pill tone={tone}>{label}</Pill>
+                  </Box>
+                  <Box grow minWidth={0}>
+                    <Text size="xs">{dispatch.title || '（取不到标题）'}</Text>
+                  </Box>
+                </Box>
+                {meta ? (
+                  <Text size="xs" muted>
+                    {meta}
+                  </Text>
+                ) : null}
+              </Box>
+              {dispatch.reason ? (
+                <Text size="xs" tone="danger">
+                  {hideHome(dispatch.reason)}
+                </Text>
+              ) : null}
+            </Box>
+            <Box shrink={false}>
+              <Text size="sm" muted>
+                ›
+              </Text>
+            </Box>
           </Box>
-          <Box grow minWidth={0}>
-            <Text size="xs">{dispatch.title || '（取不到标题）'}</Text>
-          </Box>
-        </Box>
-        {meta ? (
-          <Text size="xs" muted>
-            {meta}
-          </Text>
-        ) : null}
-      </Box>
-      {dispatch.reason ? (
+        </ListItem>
+      </List>
+      {openError ? (
         <Text size="xs" tone="danger">
-          {hideHome(dispatch.reason)}
+          {openError}
         </Text>
       ) : null}
     </Stack>

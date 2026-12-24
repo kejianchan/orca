@@ -246,7 +246,22 @@ export const casesScenario = (current: ReturnType<typeof run> | null) => {
   }
 }
 
+/** 已发布（没有「添加」）、已取消（置灰并写原因）、已完成未发布（能添加）三种卡片。 */
+const closedScenario = () => {
+  const tasks = withSubtasks.map((item) =>
+    item.id === 'id-T-3'
+      ? { ...item, status: 'done' as const, needsRelease: true }
+      : { ...item, status: item.id === 'id-T-4' ? ('cancelled' as const) : ('done' as const) }
+  )
+  const base = subtaskScenario({
+    'filter.status': 'all',
+    expanded: { 'id-T-3': true, 'id-T-4': true }
+  })
+  return { ...base, requests: { ...base.requests, 'tasks.list': () => ({ tasks }) } }
+}
+
 export const subtaskScenarios = {
+  子任务区已发布与已取消: closedScenario(),
   用例页未开始: casesScenario(null),
   用例页执行中: casesScenario(run('running', ['passed', 'pending', 'pending'])),
   用例页有失败: casesScenario(run('failed', ['passed', 'failed', 'not_run'], ['1 条用例失败'])),

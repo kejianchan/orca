@@ -17,7 +17,7 @@ import {
   resolveDataDir,
   transact
 } from './task-data.mjs'
-import { checkGate, deleteRefusal, releaseRefusal } from './task-gate.mjs'
+import { checkGate, deleteRefusal, releaseRefusal, subtaskAddRefusal } from './task-gate.mjs'
 import {
   PLAN_NOTE,
   checkPlanOptions,
@@ -162,7 +162,6 @@ function parseArgs(argv) {
 const usage = (message) => new CliError(message, 2)
 const print = (line) => process.stdout.write(`${line}\n`)
 const printLeft = (path) => print(`方案存档没删掉，可手动删除：${path}`)
-const isClosed = (status) => status === 'done' || status === 'cancelled'
 
 function actorOf(options, env) {
   const by = (options.by ?? env.ORCA_TASK_BY ?? '').trim() || DEFAULT_ACTOR
@@ -314,8 +313,9 @@ async function runAdd([, rawKey], options, env) {
   const by = actorOf(options, env)
   const sub = await transact(resolveDataDir(env), (data) => {
     const { task } = find(data, key)
-    if (isClosed(task.status)) {
-      throw new CliError('任务已完成或已取消，请先改回进行中')
+    const refusal = subtaskAddRefusal(task)
+    if (refusal) {
+      throw new CliError(refusal)
     }
     const subtasks = task.subtasks ?? []
     if (subtasks.length >= MAX_SUBTASKS) {
@@ -343,6 +343,14 @@ async function runAdd([, rawKey], options, env) {
       updatedAt: now
     }
     const next = { ...task, nextSubSeq: seq + 1, subtasks: [...subtasks, created], updatedAt: now }
+    if (task.status === 'done' || task.status === 'release') {
+      const note = `新建子任务 ${created.key}，自动改为进行中`
+      next.status = 'doing'
+      next.activity = [
+        ...task.activity,
+        { at: now, by, action: 'status', from: task.status, to: 'doing', note }
+      ]
+    }
     return { data: withTask(data, next), result: created }
   })
   print(`已添加子任务 ${sub.key}「${sub.title}」（回写人：${by}）`)

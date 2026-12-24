@@ -16,12 +16,16 @@ export const POLL_MS = 15_000
 const TICK_MS = 1000
 /** 一次进度读取要串多条 orca 命令，默认 30 秒不够。 */
 const PROGRESS_TIMEOUT_MS = 120_000
+const OPEN_TIMEOUT_MS = 120_000
 
 /** data 是最近一次读到的结果；failed 表示最近一次读取没成功。 */
 export type ProgressEntry = { data: TaskProgress | null; failed: boolean }
 export const progressAtom = atom<Record<string, ProgressEntry>>('progress', {})
 
 export const linkErrorAtom = atom<Record<string, string>>('linkError', {})
+export const openErrorAtom = atom<Record<string, string>>('openDispatchError', {})
+/** 正在打开的派发：回来之前再点不重复。 */
+const opening = new Set<string>()
 
 let visibility: ReadonlyAtom<boolean> | null = null
 let lastPoll = 0
@@ -120,6 +124,7 @@ export function startPolling(ctx: PanelContext): void {
   stale = false
   listing = false
   loading.clear()
+  opening.clear()
   const changed = async (): Promise<void> => {
     if (hidden()) {
       stale = true
@@ -157,6 +162,22 @@ export async function linkDispatch(
   }
   await refresh()
   await loadProgress(taskId)
+}
+
+export async function openDispatch(dispatchId: string, title: string): Promise<void> {
+  if (opening.has(dispatchId)) {
+    return
+  }
+  opening.add(dispatchId)
+  update(openErrorAtom, (map) => ({ ...map, [dispatchId]: '' }))
+  try {
+    // 恢复已关闭的会话可能超过默认的 30 秒。
+    await plugin.request('dispatches.open', { dispatchId, title }, { timeoutMs: OPEN_TIMEOUT_MS })
+  } catch (error) {
+    update(openErrorAtom, (map) => ({ ...map, [dispatchId]: errorText(error) }))
+  } finally {
+    opening.delete(dispatchId)
+  }
 }
 
 /** 登记内容的指纹（产品顺序无关）：引用或任一产品提交变了，旧的结果和执行状态都作废。 */
