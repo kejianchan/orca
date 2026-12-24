@@ -12,12 +12,23 @@ export type PluginDeclarativeImageLoader = (
   source: PluginDeclarativeImageSource
 ) => { url: Promise<string | null>; release: () => void }
 
+/** Saves a picture an `ImageInput` took into the plugin's images folder. */
+export type PluginDeclarativeImageAdder = (args: {
+  name: string
+  bytes: Uint8Array
+  preview?: Uint8Array
+}) => Promise<
+  | { ok: true; src: string; preview: string; name: string; size: number }
+  | { ok: false; reason: 'type' | 'size' | 'failed' }
+>
+
 /**
  * What a drawn panel needs from its host beyond events: plugin image files (as object URLs the
  * host made from bytes main read inside the plugin) and the checked link-open path.
  */
 export type PluginDeclarativeHostServices = {
   loadImage?: PluginDeclarativeImageLoader
+  addImage?: PluginDeclarativeImageAdder
   /** Opens an `http(s):`/`mailto:` URL once the control carrying `gestureId` has settled. */
   openLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
 }

@@ -1,4 +1,5 @@
 // worker 各组处理器共用的小工具与依赖。
+import { join, resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Task } from './domain/task-model'
 import { installCli } from './integration/cli-installer'
@@ -55,6 +56,11 @@ export async function imagesDir(orca: OrcaWorkerApi): Promise<string | null> {
   return isRecord(answer) && typeof answer.path === 'string' ? answer.path : null
 }
 
+/** 指派消息里写的本机绝对路径；不带 file 是那个任务的截图文件夹。 */
+export function shotPathIn(dataDir: string): (key: string, file?: string) => string {
+  return (key, file) => join(resolve(dataDir), 'screenshots', key, file ?? '')
+}
+
 export async function findTask(context: WorkerContext, id: string): Promise<Task> {
   const task = (await context.store().read()).tasks.find((t) => t.id === id)
   if (!task) {
@@ -67,14 +73,14 @@ export async function findTask(context: WorkerContext, id: string): Promise<Task
 export async function mutateTask(
   context: WorkerContext,
   id: string,
-  change: (task: Task) => Task
+  change: (task: Task) => Task | Promise<Task>
 ): Promise<Task> {
-  const { task, count } = await context.store().transact((data) => {
+  const { task, count } = await context.store().transact(async (data) => {
     const current = data.tasks.find((t) => t.id === id)
     if (!current) {
       throw notFound()
     }
-    const next = change(current)
+    const next = await change(current)
     return {
       data: { ...data, tasks: data.tasks.map((t) => (t.id === id ? next : t)) },
       result: { task: next, count: data.tasks.length }

@@ -63,6 +63,7 @@ const ROLES: Record<string, string> = {
   Markdown: 'document',
   CodeView: 'code',
   Image: 'img',
+  ImageInput: 'button',
   KeyValue: 'list',
   Callout: 'note',
   Skeleton: 'status',

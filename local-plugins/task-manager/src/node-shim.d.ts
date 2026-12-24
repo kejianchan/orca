@@ -11,6 +11,7 @@ declare module 'node:fs/promises' {
   export function rename(from: string, to: string): Promise<void>
   export function mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>
   export function mkdtemp(prefix: string): Promise<string>
+  export function rmdir(path: string): Promise<void>
   export function rm(
     path: string,
     options?: { recursive?: boolean; force?: boolean }
@@ -25,9 +26,9 @@ declare module 'node:fs/promises' {
   ): Promise<{ mtimeMs: number; mtime: Date; isFile(): boolean; isDirectory(): boolean }>
   export function lstat(
     path: string
-  ): Promise<{ size: number; isFile(): boolean; isDirectory(): boolean }>
+  ): Promise<{ size: number; mtimeMs: number; isFile(): boolean; isDirectory(): boolean }>
   export function realpath(path: string): Promise<string>
-  export function symlink(target: string, path: string): Promise<void>
+  export function symlink(target: string, path: string, type?: 'junction'): Promise<void>
   export function open(
     path: string,
     flags: string | number
@@ -70,6 +71,7 @@ declare module 'node:path' {
   export const delimiter: string
 }
 declare module 'node:crypto' {
+  export function randomUUID(): string
   export function randomBytes(size: number): { toString(encoding: 'hex'): string }
   export function createHash(algorithm: 'sha256'): {
     update(data: Uint8Array): { digest(encoding: 'hex'): string }

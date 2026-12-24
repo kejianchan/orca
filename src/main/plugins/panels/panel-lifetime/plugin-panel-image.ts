@@ -4,14 +4,12 @@ import { z } from 'zod'
 import { isPluginDeclarativeImagePath } from '../../../../shared/plugins/declarative/plugin-declarative-content-props'
 import {
   PLUGIN_IMAGE_MIME,
+  PLUGIN_PANEL_IMAGE_MAX_BYTES,
   readPluginImageHeader
 } from '../../../../shared/plugins/images/plugin-image-format'
 import { readContainedPluginArtifactBytes } from '../../artifacts/plugin-contained-artifact'
 import { pluginImagesDir } from '../../storage/plugin-storage-store'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-
-/** One `Image` (or Markdown image) file; larger images belong in the plugin's own HTML panels. */
-export const PLUGIN_PANEL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 
 export const pluginPanelImageRequestSchema = lazyZodSchema(() =>
   z
@@ -36,7 +34,7 @@ export type PluginPanelImageDependencies = {
  * The plugin's data images folder, or null unless it is a real folder exactly where Orca puts it.
  * Why: a link in its place would move the containment root onto whatever it points at.
  */
-async function resolvePluginImagesRoot(
+export async function resolvePluginImagesRoot(
   pluginsDataDir: string,
   pluginKey: string
 ): Promise<string | null> {

@@ -22653,6 +22653,11 @@
             "done": "Erledigt",
             "current": "Aktuell",
             "pending": "Noch nicht begonnen"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "Bilder werden hinzugefügt…",
+            "hint": "Klicken zum Auswählen, hierher ziehen oder {{shortcut}} zum Einfügen drücken",
+            "formats": "png / jpg / webp / gif, je bis zu 10 MB"
           }
         },
         "PluginCommandReplacementRow": {

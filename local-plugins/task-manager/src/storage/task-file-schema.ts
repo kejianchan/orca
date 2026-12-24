@@ -53,6 +53,11 @@ function isPlan(value: unknown): boolean {
   )
 }
 
+/** 只查形状；编号、文件名能不能用在读写时另查（domain/shot-names.ts）。 */
+function isShots(value: unknown): boolean {
+  return value === undefined || isListOf(value, (s) => allStrings(s, ['id', 'name', 'file', 'at']))
+}
+
 function isSubActivity(r: Fields): boolean {
   return (
     allStrings(r, ['at', 'by', 'to', 'note']) &&
@@ -74,6 +79,7 @@ function isSubTask(s: Fields): boolean {
     s.dispatches.every(isString) &&
     isAcceptance(s.acceptance) &&
     isPlan(s.plan) &&
+    isShots(s.shots) &&
     isListOf(s.activity, isSubActivity)
   )
 }
@@ -82,6 +88,7 @@ export function hasValidSubtaskFields(task: Fields): boolean {
   return (
     (task.nextSubSeq === undefined || typeof task.nextSubSeq === 'number') &&
     (task.subtasks === undefined || isListOf(task.subtasks, isSubTask)) &&
-    (task.acceptance === undefined || isAcceptance(task.acceptance))
+    (task.acceptance === undefined || isAcceptance(task.acceptance)) &&
+    isShots(task.shots)
   )
 }

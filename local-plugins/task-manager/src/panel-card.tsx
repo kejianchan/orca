@@ -27,6 +27,7 @@ import { toggleCard } from './panel-progress-state'
 import { changeStatus, expandedAtom, openEdit, pressDelete, releaseTask } from './panel-state'
 import { StatusControl } from './panel-status'
 import { SubtaskSection } from './panel-subtasks'
+import { TaskShots } from './panel-task-shots'
 import { TitleRow } from './panel-title-row'
 
 /** 每张卡片各记各的标签页；不持久化，重开面板回到子任务。 */
@@ -112,6 +113,7 @@ function Summary({ task, day }: { task: Task; day: string }) {
           没有描述
         </Text>
       )}
+      <TaskShots owner={{ taskId: task.id, subId: null }} shots={task.shots} />
     </Box>
   )
 }

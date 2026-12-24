@@ -16,7 +16,10 @@ import { usePluginFrameHost } from '../../../plugins/frames/use-plugin-frame-hos
 import { usePluginDeclarativeTree } from './use-plugin-declarative-tree'
 import { usePluginDeclarativeState } from './use-plugin-declarative-state'
 import { useReportDeclarativePanelDraw } from '../health/use-plugin-panel-draw-report'
-import { usePluginDeclarativeImages } from './use-plugin-declarative-images'
+import {
+  usePluginDeclarativeImageAdder,
+  usePluginDeclarativeImages
+} from './use-plugin-declarative-images'
 import { usePluginPanelActDriver } from '../health/plugin-panel-act-driver'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -98,6 +101,7 @@ export function PluginDeclarativePanel({
     return () => frame?.removeEventListener('did-start-loading', resetDocument)
   }, [frameKey, resetDocument])
   const loadImage = usePluginDeclarativeImages(sessionToken)
+  const addImage = usePluginDeclarativeImageAdder(sessionToken)
   const sessionTokenRef = useRef(sessionToken)
   useLayoutEffect(() => {
     sessionTokenRef.current = sessionToken
@@ -186,6 +190,7 @@ export function PluginDeclarativePanel({
         onEvent={onEvent}
         onOpenLink={onOpenLink}
         onLoadImage={loadImage}
+        onAddImage={addImage}
         gestures={gestures}
       />
     </div>

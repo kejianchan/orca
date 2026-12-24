@@ -411,3 +411,10 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 面板不提供修改阶段、取消手动归类、给已归类派发追加子任务的入口。
 - 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
 ```
+
+## 任务截图（0.15.0）
+
+- 数据：任务与子任务可缺字段 `shots: [{ id, name, file, at }]`，缺少为没有截图，`schemaVersion` 不变（2）；形状不对按文件损坏处理，旧版读写时保留。编号与文件名能否拼进路径在读、开、删时另查（`src/domain/shot-names.ts`）。
+- 请求：`tasks.create` / `subtasks.create` 可带 `shots: ShotInput[]`；两个 `update` 的 `patch.shots` 是保存后的完整清单，不带表示不动；`shots.images`、`shots.open`、`shots.discard` 见 `src/protocol.ts`。
+- 保存顺序：先写图，再写任务数据，最后删被移除的图和用过的上传；写数据失败撤掉本次写的图。上传只认图片目录 `uploads/` 下的单个普通文件。
+- 文件：`src/worker-shots.ts`；`src/storage/shot-store.ts`、`shot-files.ts`、`shot-display.ts`；`src/domain/shot-names.ts`。

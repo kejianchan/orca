@@ -59,6 +59,7 @@ import {
   today,
   visibleTasks
 } from './panel-state'
+import { resetTaskShots } from './panel-task-shots-state'
 import { SubtaskDetail } from './panel-subtask-detail'
 
 const STATUS_FILTER_OPTIONS = [
@@ -82,6 +83,7 @@ export function setup(ctx: PanelContext): void {
   startAcceptance(ctx)
   startPlan(ctx)
   startSettings()
+  resetTaskShots()
   expireDeleteArm()
   void loadBots()
 }

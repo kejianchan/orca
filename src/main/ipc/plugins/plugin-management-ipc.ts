@@ -11,6 +11,7 @@ import { uninstallInstalledPlugin } from '../../plugins/installation/plugin-unin
 import { assertTeamAllowsUncatalogedPlugin } from '../../plugins/installation/plugin-team-install-policy'
 import { readApprovedPluginNewFileTemplate } from '../../plugins/contributions/plugin-new-file-template'
 import { readPluginPanelImage } from '../../plugins/panels/panel-lifetime/plugin-panel-image'
+import { writePluginPanelImage } from '../../plugins/panels/panel-lifetime/plugin-panel-image-upload'
 import { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import {
@@ -82,6 +83,21 @@ export function registerPluginManagementHandlers(
           pluginService.panels.componentsPanelRoot(owner, token),
         resolveComponentsPanelPlugin: (token) =>
           pluginService.panels.componentsPanelPlugin(owner, token),
+        pluginsDataDir: getPluginsDataDir(pluginService.options.userDataPath)
+      },
+      args
+    )
+  })
+
+  // A components panel's ImageInput: main picks the file name inside the plugin's images folder.
+  ipc.handle('plugins:addPanelImage', async (event, args: unknown) => {
+    await pluginService.whenReady()
+    const owner = rendererPanelOwner(event.sender.id)
+    return writePluginPanelImage(
+      {
+        resolveComponentsPanelPlugin: (token) =>
+          pluginService.panels.componentsPanelPlugin(owner, token),
+        grantedCapabilities: (pluginKey) => pluginService.getGrantedCapabilities(pluginKey),
         pluginsDataDir: getPluginsDataDir(pluginService.options.userDataPath)
       },
       args

@@ -15,6 +15,9 @@ export const PLUGIN_IMAGE_MIME: Record<PluginImageFormat, string> = {
 /** Absolute bounds the host enforces for any plugin image, before per-kind rules. */
 export const PLUGIN_IMAGE_MAX_SIDE = 4096
 
+/** One `Image` (or Markdown image) file; larger images belong in the plugin's own HTML panels. */
+export const PLUGIN_PANEL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
+
 export type PluginImageInfo = { format: PluginImageFormat; width: number; height: number }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]

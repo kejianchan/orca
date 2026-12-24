@@ -32,7 +32,7 @@ export const PLUGIN_DECLARATIVE_MESSAGES = {
 } as const
 
 /** Grows with the component catalog, so plugins can feature-detect with `ui.catalog`. */
-export const PLUGIN_DECLARATIVE_CATALOG_VERSION = 6
+export const PLUGIN_DECLARATIVE_CATALOG_VERSION = 7
 
 /** Each catalog component's prop names, mirrored by the zod catalog (parity-tested). */
 export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
@@ -184,7 +184,9 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   ],
   // Catalog 5.
   Menu: ['label', 'icon', 'size', 'disabled', 'items', 'onAction'],
-  Steps: ['label', 'steps']
+  Steps: ['label', 'steps'],
+  // Catalog 7.
+  ImageInput: ['label', 'labelHidden', 'disabled', 'maxFiles', 'onAdd', 'onReject', 'onBusyChange']
 } as const satisfies Record<string, readonly string[]>
 
 export type PluginDeclarativeComponentTag = keyof typeof PLUGIN_DECLARATIVE_COMPONENT_PROPS

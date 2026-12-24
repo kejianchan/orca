@@ -1,3 +1,4 @@
+import { createImageAdder } from './testing-image-input'
 import {
   pluginTableVisibleColumns,
   type PluginTableBreakpoint
@@ -142,6 +143,7 @@ export function createPanelActions({
       }
       await commit(element, element.props.onChange, value, value)
     },
+    addImages: createImageAdder({ host, resolve, elements, dispatch, settled }),
     /** An item of a Menu, by key. */
     async choose(target: Target, key: string): Promise<void> {
       const menu = resolve(target, 'choose')

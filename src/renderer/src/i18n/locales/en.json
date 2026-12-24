@@ -22736,6 +22736,11 @@
             "done": "Done",
             "current": "Current",
             "pending": "Not started"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "Adding pictures…",
+            "hint": "Click to choose, drop, or press {{shortcut}} to paste pictures",
+            "formats": "png / jpg / webp / gif, up to 10 MB each"
           }
         },
         "PluginCommandReplacementRow": {

@@ -18,6 +18,14 @@ import {
   type SortKey,
   type StatusFilter
 } from './domain/task-rules'
+import {
+  discardUploads,
+  newFormId,
+  savingAtom,
+  toInput,
+  toShotInput,
+  type DraftShot
+} from './panel-draft'
 import { formatDateTime } from './panel-format'
 
 /** 表单草稿；id 为 null 表示新建。error 是就地显示的校验 / 保存错误。 */
@@ -32,6 +40,10 @@ export type Draft = {
   description: string
   /** 升级前保存的草稿没有这一项；缺少时保存不带它，任务保持原值。 */
   needsRelease?: boolean
+  /** 改过截图才有值（保存后的完整清单）；没有则保存时不动已有截图。 */
+  shots?: DraftShot[]
+  /** 每次打开表单换一个，迟到的上传不会进别的表单。 */
+  formId?: string
   error: string
   /** 有值表示这是子任务表单（只用标题和描述）；subId 为 null 表示添加。 */
   sub?: { taskId: string; subId: string | null }
@@ -119,7 +131,7 @@ export function refresh(): Promise<void> {
 
 export function openCreate(): void {
   set(actionErrorAtom, '')
-  set(draftAtom, blankDraft())
+  set(draftAtom, { ...blankDraft(), formId: newFormId() })
 }
 
 export function openEdit(task: Task): void {
@@ -134,19 +146,21 @@ export function openEdit(task: Task): void {
     dueDate: task.dueDate ?? '',
     description: task.description,
     needsRelease: task.needsRelease === true,
+    formId: newFormId(),
     error: ''
   })
 }
 
 export function openSubCreate(taskId: string): void {
   set(actionErrorAtom, '')
-  set(draftAtom, { ...blankDraft(), sub: { taskId, subId: null } })
+  set(draftAtom, { ...blankDraft(), formId: newFormId(), sub: { taskId, subId: null } })
 }
 
 export function openSubEdit(taskId: string, item: SubTask): void {
   set(actionErrorAtom, '')
   set(draftAtom, {
     ...blankDraft(),
+    formId: newFormId(),
     title: item.title,
     description: item.description,
     sub: { taskId, subId: item.id }
@@ -165,6 +179,10 @@ export function closeDetail(): void {
 }
 
 export function cancelForm(): void {
+  // 保存途中取消不删：后台可能正在用这些文件。
+  if (!read(savingAtom)) {
+    discardUploads(read(draftAtom)?.shots ?? [])
+  }
   set(draftAtom, null)
 }
 
@@ -172,23 +190,9 @@ export function patchDraft(patch: Partial<Draft>): void {
   update(draftAtom, (draft) => (draft ? { ...draft, ...patch, error: '' } : draft))
 }
 
-function toInput(draft: Draft): TaskInput {
-  return {
-    title: draft.title,
-    source: draft.source,
-    description: draft.description,
-    priority: draft.priority,
-    status: draft.status,
-    planDate: draft.planDate,
-    dueDate: draft.dueDate,
-    ...(draft.needsRelease === undefined ? {} : { needsRelease: draft.needsRelease })
-  }
-}
-
-/** 保存中的重复点击会重复添加子任务。 */
-let saving = false
-
-function sendDraft(draft: Draft, input: TaskInput): Promise<unknown> {
+function sendDraft(draft: Draft, base: TaskInput): Promise<unknown> {
+  const shots = draft.shots ? { shots: draft.shots.map(toShotInput) } : {}
+  const input = { ...base, ...shots }
   if (!draft.sub) {
     return draft.id === null
       ? plugin.request('tasks.create', input)
@@ -197,13 +201,17 @@ function sendDraft(draft: Draft, input: TaskInput): Promise<unknown> {
   const { taskId, subId } = draft.sub
   const { title, description } = draft
   return subId === null
-    ? plugin.request('subtasks.create', { taskId, title, description })
-    : plugin.request('subtasks.update', { taskId, subId, patch: { title, description } })
+    ? plugin.request('subtasks.create', { taskId, title, description, ...shots })
+    : plugin.request('subtasks.update', {
+        taskId,
+        subId,
+        patch: { title, description, ...shots }
+      })
 }
 
 export async function saveDraft(): Promise<void> {
   const draft = read(draftAtom)
-  if (!draft || saving) {
+  if (!draft || read(savingAtom)) {
     return
   }
   const input = toInput(draft)
@@ -212,14 +220,15 @@ export async function saveDraft(): Promise<void> {
     set(draftAtom, { ...draft, error: checked.message })
     return
   }
-  saving = true
+  set(savingAtom, true)
   try {
     await sendDraft(draft, input)
   } catch (error) {
-    set(draftAtom, { ...draft, error: errorText(error) })
+    // 保留保存途中新加的图。
+    update(draftAtom, (current) => ({ ...(current ?? draft), error: errorText(error) }))
     return
   } finally {
-    saving = false
+    set(savingAtom, false)
   }
   set(draftAtom, null)
   await refresh()

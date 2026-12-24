@@ -6,6 +6,7 @@ import type {
   AcceptanceProject,
   AcceptanceProjectDraft,
   AcceptanceRun,
+  ShotInput,
   SubPlanFileContent,
   SubPlanList,
   SubStage,
@@ -32,13 +33,15 @@ export type {
   DispatchState,
   DispatchView,
   SendBackRecord,
+  ShotInput,
   SubActivity,
   SubPlan,
   SubPlanFileContent,
   SubPlanList,
   SubStage,
   SubTask,
-  TaskProgress
+  TaskProgress,
+  TaskShot
 } from './domain/task-model'
 
 export type AcceptanceStatusOutput = {
@@ -59,7 +62,13 @@ export type SubTaskPatch = {
   description?: string
   status?: TaskStatus
   stage?: SubStage | null
+  shots?: ShotInput[]
 }
+
+/** 详情里的一张截图：能显示的带 src（`<Image source="data">`），原图没了的带原因。 */
+export type TaskShotImage =
+  | { id: string; name: string; src: string }
+  | { id: string; name: string; error: string }
 
 /** 可指派的 Bot（来自 `orca bot list`）。 */
 export type BotInfo = {
@@ -105,7 +114,7 @@ declare module 'orca' {
      */
     'tasks.assign': { input: { id: string; bot: string }; output: Task }
     'subtasks.create': {
-      input: { taskId: string; title: string; description?: string }
+      input: { taskId: string; title: string; description?: string; shots?: ShotInput[] }
       output: Task
     }
     'subtasks.update': {
@@ -147,6 +156,18 @@ declare module 'orca' {
       input: { taskId: string; subId: string; fileId: string }
       output: { ok: true }
     }
+    /** 按清单顺序；原图没了的给 error。subId 为 null = 任务本身。 */
+    'shots.images': {
+      input: { taskId: string; subId: string | null }
+      output: { images: TaskShotImage[] }
+    }
+    /** 用系统看图软件打开原图。不在清单 'not_found'；原图没了 'shot_missing'；打不开 'open_failed'。 */
+    'shots.open': {
+      input: { taskId: string; subId: string | null; id: string }
+      output: { ok: true }
+    }
+    /** 删掉还没保存的上传（取消表单、移除刚加的图）；不合格的忽略。 */
+    'shots.discard': { input: { uploads: ShotInput[] }; output: { ok: true } }
     'tasks.progress': { input: { taskId: string }; output: TaskProgress }
     /** 以下四个 subId 为 null = 任务本身。按清单顺序列出登记版本里的用例。 */
     'acceptance.cases': {

@@ -21588,6 +21588,11 @@
             "done": "已完成",
             "current": "进行中",
             "pending": "未开始"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "正在添加图片…",
+            "hint": "点击选择、拖入，或按 {{shortcut}} 粘贴图片",
+            "formats": "png / jpg / webp / gif，单张 ≤10 MB"
           }
         },
         "PluginCommandReplacementRow": {

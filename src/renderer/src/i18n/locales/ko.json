@@ -21574,6 +21574,11 @@
             "done": "완료",
             "current": "현재 단계",
             "pending": "시작 전"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "이미지를 추가하는 중…",
+            "hint": "클릭해 선택하거나 끌어다 놓거나 {{shortcut}}로 이미지 붙여넣기",
+            "formats": "png / jpg / webp / gif, 장당 최대 10MB"
           }
         },
         "PluginCommandReplacementRow": {

@@ -70,6 +70,7 @@ export const pluginsApi = {
   getSettings: (args) => ipcRenderer.invoke('plugins:getSettings', args),
   setSetting: (args) => ipcRenderer.invoke('plugins:setSetting', args),
   panelImage: (args) => ipcRenderer.invoke('plugins:panelImage', args),
+  addPanelImage: (args) => ipcRenderer.invoke('plugins:addPanelImage', args),
   resolveGitSource: (args) => ipcRenderer.invoke('plugins:resolveGitSource', args),
   install: (source: PluginHostInstallSource): Promise<PluginHostInstallResult> =>
     ipcRenderer.invoke('plugins:install', source),

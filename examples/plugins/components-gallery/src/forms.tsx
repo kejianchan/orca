@@ -4,6 +4,7 @@ import {
   Checkbox,
   Collapsible,
   Field,
+  ImageInput,
   Input,
   RadioGroup,
   read,
@@ -13,7 +14,8 @@ import {
   Stack,
   Switch,
   Text,
-  Textarea
+  Textarea,
+  ui
 } from 'orca'
 
 export const title = atom('gallery.title', '', { persist: 'plugin' })
@@ -23,6 +25,8 @@ export const effort = atom(3)
 export const notify = atom(true)
 export const agreed = atom(false)
 export const submitted = atom<string | null>(null)
+export const pictures = atom<string[]>([])
+export const addingPictures = atom(false)
 
 export function FormsTab() {
   const titleError = read(title).trim() === '' ? 'Give the task a title' : undefined
@@ -70,6 +74,16 @@ export function FormsTab() {
         checked={read(agreed)}
         onChange={(value) => set(agreed, value)}
       />
+      {ui.has('ImageInput') ? (
+        <ImageInput
+          label="Attachments"
+          onBusyChange={(busy) => set(addingPictures, busy)}
+          onAdd={({ name }) => set(pictures, [...read(pictures), name])}
+          onReject={({ name, reason }) => set(pictures, [...read(pictures), `${name}: ${reason}`])}
+        />
+      ) : null}
+      {read(addingPictures) ? <Text muted>Adding pictures…</Text> : null}
+      {read(pictures).length > 0 ? <Text muted>{read(pictures).join(', ')}</Text> : null}
       <Collapsible title="Advanced" description="Rarely needed">
         <Text muted>Nothing here yet: a Collapsible keeps rare options out of the way.</Text>
       </Collapsible>

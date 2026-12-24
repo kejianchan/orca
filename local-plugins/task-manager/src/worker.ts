@@ -24,12 +24,20 @@ import { registerAcceptanceHandlers } from './worker-acceptance'
 import { registerPlanHandlers } from './worker-plan'
 import { registerProgressHandlers } from './worker-progress'
 import {
+  cleanStaleUploads,
+  registerShotHandlers,
+  removeShotsOf,
+  savingShots,
+  withShots
+} from './worker-shots'
+import {
   fail,
   handoff,
   mutateTask,
   newId,
   notFound,
   reason,
+  shotPathIn,
   syncCli,
   type WorkerContext,
   type WorkerDeps
@@ -114,16 +122,20 @@ export default function activate(orca: OrcaWorkerApi): void {
   registerPlanHandlers(context)
   registerProgressHandlers(context)
   registerAcceptanceHandlers(context)
+  registerShotHandlers(context)
   const inflightAssign = new Set<string>()
   // 激活时不写数据目录，否则 orca plugin test / check 也会写到真实数据目录。
   // 回写脚本除指派、子任务与验收设置改动外，启动后第一次读列表时也同步一次：
   // 否则更新插件后，固定位置仍是旧命令。
   let firstSync: Promise<void> | null = null
+  let firstCleanup: Promise<void> | null = null
 
   orca.panels.handle('tasks.list', async () => {
     const listed = store()
     firstSync ??= syncCli(context)
     await firstSync
+    firstCleanup ??= cleanStaleUploads(context)
+    await firstCleanup
     // 启用时间在第一次读列表时记下；停用后 linker 为空，不再写。
     if (linker === link) {
       await ensureLinkSince(listed.dataDir).catch((error: unknown) =>
@@ -140,38 +152,46 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!checked.ok) {
       throw fail('invalid', checked.message)
     }
-    const { task, count } = await store().transact((data) => {
-      const now = Date.now()
-      const created = createTask(checked.value, {
-        id: newId('t', now),
-        seq: data.nextSeq,
-        now: new Date(now).toISOString()
+    const { task, count } = await savingShots(context, (shots) =>
+      store().transact(async (data) => {
+        const now = Date.now()
+        const at = new Date(now).toISOString()
+        const fresh = createTask(checked.value, {
+          id: newId('t', now),
+          seq: data.nextSeq,
+          now: at
+        })
+        const created = await withShots(shots, fresh, fresh, input.shots, at)
+        const tasks = [...data.tasks, created]
+        return {
+          data: { ...data, nextSeq: data.nextSeq + 1, tasks },
+          result: { task: created, count: tasks.length }
+        }
       })
-      const tasks = [...data.tasks, created]
-      return {
-        data: { ...data, nextSeq: data.nextSeq + 1, tasks },
-        result: { task: created, count: tasks.length }
-      }
-    })
+    )
     changed(count)
     return task
   })
 
   orca.panels.handle('tasks.update', async ({ id, patch }) => {
-    const { task, count } = await store().transact((data) => {
-      const current = data.tasks.find((t) => t.id === id)
-      if (!current) {
-        throw notFound()
-      }
-      const applied = applyPatch(current, patch, new Date().toISOString())
-      if (!applied.ok) {
-        throw fail('invalid', applied.message)
-      }
-      return {
-        data: { ...data, tasks: data.tasks.map((t) => (t.id === id ? applied.task : t)) },
-        result: { task: applied.task, count: data.tasks.length }
-      }
-    })
+    const { task, count } = await savingShots(context, (shots) =>
+      store().transact(async (data) => {
+        const current = data.tasks.find((t) => t.id === id)
+        if (!current) {
+          throw notFound()
+        }
+        const now = new Date().toISOString()
+        const applied = applyPatch(current, patch, now)
+        if (!applied.ok) {
+          throw fail('invalid', applied.message)
+        }
+        const next = await withShots(shots, current, applied.task, patch.shots, now)
+        return {
+          data: { ...data, tasks: data.tasks.map((t) => (t.id === id ? next : t)) },
+          result: { task: next, count: data.tasks.length }
+        }
+      })
+    )
     changed(count)
     return task
   })
@@ -251,7 +271,11 @@ export default function activate(orca: OrcaWorkerApi): void {
           `准备状态回写命令失败，未发送，任务未改动：${reason(error)}`
         )
       }
-      const message = buildAssignMessage(current, { bot: name, scriptPath })
+      const message = buildAssignMessage(current, {
+        bot: name,
+        scriptPath,
+        shotPath: shotPathIn(store().dataDir)
+      })
       const { chatId } = await handoff(orca, current.key, {
         bot: name,
         title: message.subject,
@@ -283,7 +307,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('tasks.delete', async ({ id }) => {
-    const { count, subIds } = await store().transact((data) => {
+    const { count, subIds, owners } = await store().transact((data) => {
       const current = data.tasks.find((t) => t.id === id)
       if (!current) {
         throw notFound()
@@ -293,10 +317,13 @@ export default function activate(orca: OrcaWorkerApi): void {
         throw fail('started', refusal)
       }
       const tasks = data.tasks.filter((t) => t.id !== id)
-      const subIds = (current.subtasks ?? []).map((sub) => sub.id)
-      return { data: { ...data, tasks }, result: { count: tasks.length, subIds } }
+      const subtasks = current.subtasks ?? []
+      const subIds = subtasks.map((sub) => sub.id)
+      const owners = [current, ...subtasks].map(({ id, key }) => ({ id, key }))
+      return { data: { ...data, tasks }, result: { count: tasks.length, subIds, owners } }
     })
     await removePlans(store().dataDir, subIds, (message) => orca.log(message))
+    await removeShotsOf(context, owners)
     changed(count)
     return { ok: true as const }
   })

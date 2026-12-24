@@ -22666,6 +22666,11 @@
             "done": "Tamamlandı",
             "current": "Geçerli",
             "pending": "Başlanmadı"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "Görseller ekleniyor…",
+            "hint": "Seçmek için tıklayın, sürükleyip bırakın veya yapıştırmak için {{shortcut}} tuşlarına basın",
+            "formats": "png / jpg / webp / gif, her biri en fazla 10 MB"
           }
         },
         "PluginCommandReplacementRow": {
