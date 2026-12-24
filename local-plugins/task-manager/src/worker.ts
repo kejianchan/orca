@@ -21,6 +21,7 @@ import {
 } from './storage/task-file-store'
 import { removePlans } from './storage/plan-store'
 import { registerAcceptanceHandlers } from './worker-acceptance'
+import { registerPlanHandlers } from './worker-plan'
 import { registerProgressHandlers } from './worker-progress'
 import {
   fail,
@@ -110,6 +111,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   store()
   const context: WorkerContext = { orca, store, changed, link: link.request, deps: resolveDeps }
   registerSubtaskHandlers(context)
+  registerPlanHandlers(context)
   registerProgressHandlers(context)
   registerAcceptanceHandlers(context)
   const inflightAssign = new Set<string>()

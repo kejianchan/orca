@@ -6,6 +6,7 @@ import type { RunOrca } from './integration/orca-cli'
 import { HandoffError, sendHandoff } from './integration/orca-host-handoff'
 import type { OpenFile } from './integration/open-file'
 import type { TaskFileStore } from './storage/task-file-store'
+import { isRecord } from './type-guards'
 
 /** worker 对外部世界的依赖；测试注入替身，绝不真的执行 orca。 */
 export type WorkerDeps = {
@@ -13,7 +14,7 @@ export type WorkerDeps = {
   runOrca: RunOrca
   /** 插件安装目录（含 bin/task.mjs）。 */
   pluginDir: string
-  /** 用系统程序打开文件（看截图）。 */
+  /** 用系统程序打开文件（截图、方案文件）。 */
   openFile: OpenFile
 }
 
@@ -41,6 +42,17 @@ export function newId(prefix: string, now: number): string {
 
 export function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** 插件的图片目录由宿主给；旧版 Orca 没有这个方法时返回 null。 */
+export async function imagesDir(orca: OrcaWorkerApi): Promise<string | null> {
+  if (!orca.host.has('storage.imagesDir')) {
+    return null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: 本机生成的类型还没有这个方法；返回值下面逐项核对。
+  const host = orca.host as unknown as { call: (method: string, params: object) => unknown }
+  const answer: unknown = await host.call('storage.imagesDir', {})
+  return isRecord(answer) && typeof answer.path === 'string' ? answer.path : null
 }
 
 export async function findTask(context: WorkerContext, id: string): Promise<Task> {

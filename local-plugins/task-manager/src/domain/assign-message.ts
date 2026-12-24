@@ -99,12 +99,13 @@ const REST_HINT = '  其余子任务照此按各自编号登记。'
 function planCommands(ids: string[], rest: boolean, context: Context): string[] {
   const { script, by } = commands(context)
   return [
-    '- 登记方案（方案定稿或改动后）：每个子任务登记自己的方案（只写该子任务的改动、涉及文件和验收场景，公共部分各放一份），不要把整份方案登记到多个子任务上。',
+    '- 登记方案（方案定稿或改动后）：每个子任务只登记自己的那份（只写该子任务的改动、涉及文件和验收场景，公共部分各放一份），不要把整份方案登记到多个子任务上。',
     ...ids.map((id) => {
       const doc = id === ANY_ID ? '<方案文档>' : `<${id} 的方案文档>`
-      return `  ${script} plan ${id} --file ${doc} ${by}`
+      return `  ${script} plan ${id} --file ${doc} <原型图…> ${by}`
     }),
-    ...(rest ? [REST_HINT] : [])
+    ...(rest ? [REST_HINT] : []),
+    '  可一次给多个文件或目录、可多次登记（追加）；图片作原型图；同一路径再登记即更新；移除用 --remove --file <路径>；不要用 --text 填文件路径。'
   ]
 }
 

@@ -283,7 +283,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 请求
 
-`subtasks.create` / `update` / `delete` / `pass` / `assign` / `link` / `plan`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `mark` / `openShot` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
+`subtasks.create` / `update` / `delete` / `pass` / `assign` / `link` / `plan` / `planFile` / `openPlanFile`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `mark` / `openShot` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
 
 ### 规则
 
@@ -292,7 +292,11 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 派发归类：一条派发可归到多个子任务，显示在每一个下面。取手动关联的全部子任务、指派会话对应的子任务、上一条派发（`followUpDispatchId`）归到的全部子任务三者的并集；都没有而发起会话是父任务指派会话则为未归类；否则不显示。
 - 关联：`link`（命令与面板 `subtasks.link`）只把派发加到目标子任务，重复关联不改数据；`link --remove` 只取消目标子任务；`subtasks.link` 的 `subId` 为 null 时从所有子任务移除。面板只对未归类派发提供入口。
 - 自动关联：命令对子任务执行 `status` / `progress` 成功时，关联 `child.sessionId` 等于 `CLAUDE_CODE_SESSION_ID` 的派发（多条取 `recordedAt` 最新），新关联时打印「已自动关联派发 ctx_…」。状态相同时状态与操作记录不变，仍补关联。认不出或记录文件不存在、损坏时不关联、不报错。记录文件取 `ORCA_TASK_MANAGER_RELATIONS_FILE`，否则默认数据目录上一级的 `session-relations.json`；设了 `ORCA_TASK_MANAGER_DATA_DIR` 而没设前者时不关联。派发记录只读。
-- 方案：子任务可缺字段 `plan: { path, by, at }`（`--text` 登记时 `path` 为空串），缺少或 null 为未登记，类型不对按文件损坏处理；旧版读写时保留。命令 `plan <子任务> --file | --text | --remove`（三选一，只接受子任务）；`--file` 须是普通文件、UTF-8、不超过 1 MB，内容去空白后非空，否则退出码 2 且数据不变。内容存 `<数据目录>/plans/<子任务 id>.md`（id 不能当文件名时拒绝），再次登记覆盖；`--remove`、面板删除子任务或父任务时删掉存档，原文档不动。登记不改状态、阶段和操作记录。请求 `subtasks.plan { taskId, subId }` 返回 `{ plan: { path, by, at, content, truncated } | null }`，`content` 最多前 60000 字；`not_found`；存档读不到为 `plan_missing`。指派消息要求每个子任务各登记自己的方案并附命令（任务消息按归收件 Bot 且未完成、未取消的子任务列，最多 3 条），`show` 显示方案来源。
+- 方案（0.14.0 起支持多文件）：子任务可缺字段 `plan: { path, by, at, files?: [{ id, kind: 'text' | 'image', path, by, at }] }`，缺少或 null 为未登记，`schemaVersion` 不变（2）。`files` 缺省 = 旧的单份登记（按一项显示，id 为 `legacy`）；类型不对、`kind` 取值错、编号重复或不是 `[A-Za-z0-9_-]{1,100}`、超过 50 项按文件损坏处理，命令与面板口径一致。`path` 为空串 = 文字说明；外层 `path` 取第一个文本项（没有取第一项），`by / at` 取最近一次改动。旧版读写时保留 `files`；旧版重新登记或取消会整体覆盖 `plan`，新版按其结果显示。
+  - 命令 `plan <子任务>`：`--file <路径…>`（可重复、可一次多个、目录递归展开并跳过隐藏项 / `node_modules` / 软链接）追加登记，同一路径更新且位置不变；`--text` 登记或更新唯一的文字说明，内容每个非空行都是本机路径时拒绝（带空白的行只有整行确实是磁盘上存在的路径才算）；`--remove` 取消全部，配 `--file` 按路径或目录移除（`文字说明` 移除文字说明）。`--file` / `--remove` 不能与 `--text` 同用。支持 UTF-8 非空文本（≤1 MB）与 png / jpg / webp / gif（≤8 MB，按文件头识别）；目录里跳过的文件最多逐个说明 50 条，其余写「另有 N 个文件也跳过了」；单独指定的不合格文件或超过 50 项时退出码 2、全部不登记。登记不改状态、阶段和操作记录。
+  - 存档：`<数据目录>/plans/<子任务 id>/<项编号>.<时间指纹>.<原位置指纹>.<白名单扩展名>`，更新写新版本，数据写成功后才清理旧版本；`plans/<子任务 id>.md` 继续写第一个文本项（没有文本项写文件清单）供旧版面板显示。任何写失败时登记与内容保持原样、不留临时文件。`--remove`、面板删除子任务或父任务时删掉全部存档和图片显示副本（图片目录记在 `plan-images.json`），原文件不动。
+  - 请求：`subtasks.plan` 返回清单（含 `openable`，不含正文）；`subtasks.planFile` 返回文本正文（最多前 60000 字与 `truncated`）或图片 `src` / 显示不了的原因；`subtasks.openPlanFile` 只凭编号按最新登记取路径，原文件仍在原处开原文件，否则开存档；只打开 md、markdown、txt、html、htm、json、yaml、yml、csv、xml、svg、log、sql 与图片（按扩展名）。错误 `not_found` / `plan_missing` / `unsupported` / `open_failed`。
+  - 指派消息要求每个子任务只登记自己的那份并附命令（任务消息按归收件 Bot 且未完成、未取消的子任务列，最多 3 条）；`show` 列出每一项。
 - 派发状态：有验收记录或手动完成 `accepted`；完成且等主人且有续派 `handed_on`；`review` / `reply`；`done`；`failed`；`running`；其余 `unknown`。归类与状态里的续派取派发文件，缺时用 `worker-show` 的 `followUpOf` / `handedOnTo`；手动归类（含继承）且还不知道续派的已结束派发最多每分钟复查一次；归到多个子任务的派发每轮也只查一次。
 - 验收登记：引用 `<QA仓库>@<SHA>:cases/<用例>`、产品 `<仓库>=<SHA>`；名称以小写字母或数字开头，用例名不含 `_`。读数据、读用例、执行前都校验。命令另记 `workdir`（缺省当前目录）；旧登记没有该字段。
 - 验收设置（0.5.1）：`<数据目录>/acceptance-projects.json`，只经面板请求修改，加锁、原子写、`.bak`、损坏拒绝写入。保存时校验目录、git 仓库、可读的环境变量文件、用例仓库 `HEAD` 里的用例目录与环境配置、本地 Runner 仓库含指定提交。
@@ -358,7 +362,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 文件
 
-`src/domain/send-back.ts`、`send-back-message.ts`；`src/integration/send-back.ts`；`src/domain/acceptance-link.ts`、`image-header.ts`；`src/integration/acceptance-link.ts`、`acceptance-verdict.ts`、`shot-images.ts`；`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-delete.ts`、`acceptance-shots.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`、`acceptance-shots.ts`、`open-file.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
+`src/domain/send-back.ts`、`send-back-message.ts`；`src/integration/send-back.ts`；`src/domain/acceptance-link.ts`、`image-header.ts`；`src/integration/acceptance-link.ts`、`acceptance-verdict.ts`、`shot-images.ts`；`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-delete.ts`、`acceptance-shots.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`、`acceptance-shots.ts`、`open-file.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/domain/plan-files.ts`；`src/worker-subtasks.ts`、`worker-plan.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）、`bin/task-plan.mjs`（方案）与 `bin/task-gate.mjs`（完成检查）。
 
 ### 界面
 
@@ -386,8 +390,8 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 两样都有才有分隔线，都没有则不显示）→ 标签页
 [进度] [方案] [用例] [记录 N]
 [进度]（每次打开默认）派发（N）与更新时间；每条一行：状态胶囊、标题、「工作区 · 活动时间 · 报告：路径」，失败原因红字在下
-[方案] 来源行「文件名 · 登记人 · 时间」与路径（用户目录写成 `~`；文字登记写「文字说明 · 登记人 · 时间」，不显示路径）→ 全文（Markdown）；
-超出 60000 字时末尾写「内容过长，只显示前 60000 字，完整内容见原文档」；没登记写「还没有登记方案」，读取中显示占位块，读不到给原因与「重试」。
+[方案] 标题「方案（N 个文件）」，按登记顺序每项一块：文件名、路径（用户目录写成 `~`）· 登记人 · 时间，能打开的类型带「打开」；第一个文本项默认展开，其余点「查看」才读正文，可同时展开多个；md 按 Markdown、其他文本按代码块显示；图片显示缩略图可放大，显示不了写原因。
+超出 60000 字时该文件末尾写「内容过长，只显示前 60000 字，完整内容请点「打开」」；单项读不到或打不开只在该项下显示错误与「重试」；没登记写「还没有登记方案」。停在该页时登记变化自动刷新，已展开的保持展开。
 切到该页才读，停在该页时登记更新自动换新内容
 [用例] 用例（N）、代码版本与「验收」（就地执行）→ 最近一次结果 → 逐条用例（行同用例页：标记为当前登记最近一次面板验收，
 没跑过为待执行，登记变了旧结果作废）；切到该页才读清单；读不到给原因与「重试」，项目没设置给「去设置」，没登记写「Bot 还没登记验收用例」。

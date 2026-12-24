@@ -1,6 +1,6 @@
 // 任务数据文件：Node fs 读写 tasks.json（原子写、.bak、损坏保护、schemaVersion 迁移入口）。
 // 数据目录由调用方注入；测试一律用临时目录，不碰真实用户文件。
-import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -217,6 +217,7 @@ export function createTaskFileStore(options: {
       await rename(tmpPath, filePath)
       lastWrittenText = text
     } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => {})
       throw new StoreError('io', `写入任务数据失败：${errorMessage(error)}`)
     }
   }

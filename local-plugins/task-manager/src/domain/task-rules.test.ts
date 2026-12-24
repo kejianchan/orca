@@ -271,5 +271,6 @@ test('指派消息：登记方案与验收用例的命令不列别人的和已�
     { bot: 'A', scriptPath: '/tmp/task.mjs' }
   )
   assert.deepEqual(body.match(/(?<= plan )\S+/g), ['T-1.1'])
+  assert.ok(body.includes('plan T-1.1 --file <T-1.1 的方案文档> <原型图…>'))
   assert.deepEqual(body.match(/(?<= acceptance )\S+/g), ['T-1.1', 'T-1'])
 })

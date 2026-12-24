@@ -14,13 +14,18 @@ import {
   STATUSES,
   findOwnDispatch,
   readData,
-  readPlanFile,
-  removePlan,
   resolveDataDir,
-  stagePlan,
   transact
 } from './task-data.mjs'
 import { checkGate, deleteRefusal, releaseRefusal } from './task-gate.mjs'
+import {
+  PLAN_NOTE,
+  checkPlanOptions,
+  planLines,
+  planReport,
+  preparePlan,
+  readPlanChange
+} from './task-plan.mjs'
 
 const STATUS_LABELS = {
   todo: '待处理',
@@ -56,9 +61,9 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
   node task.mjs show <T-3> [--json]
   node task.mjs acceptance <T-3 或 T-3.1> --ref <引用> --product <仓库>=<40位SHA> [--product …] [--workdir <目录>] [--by "回写人"]
   node task.mjs acceptance <T-3 或 T-3.1> --remove
-  node task.mjs plan <T-3.1> --file <方案文档> [--by "回写人"]
+  node task.mjs plan <T-3.1> --file <文件或目录> […] [--by "回写人"]
   node task.mjs plan <T-3.1> --text "方案说明" [--by "回写人"]
-  node task.mjs plan <T-3.1> --remove
+  node task.mjs plan <T-3.1> --remove [--file <路径> […]]
   node task.mjs link <T-3.1> --dispatch <ctx_…> [--remove]
   node task.mjs --help
 
@@ -76,8 +81,11 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
   --ref      验收引用：<QA仓库名>@<40位SHA>:cases/<用例名>
   --product  待验收的提交，可写 1–5 个
   --workdir  登记所在的项目目录，面板据此认项目；缺省为当前目录
-  --file     方案文档（UTF-8 文本，不超过 1 MB）；登记时存一份，文档改了要重新登记
-  --text     方案说明文字（与 --file、--remove 三选一）
+  --file     方案文件或目录，可一次给多个或重复写；追加登记，同一路径再登记即更新。支持 UTF-8 文本
+             （不超过 1 MB）和 png / jpg / webp / gif 图片（原型图，不超过 8 MB），每个子任务最多 50 项；
+             登记时存一份，文件改了要重新登记
+  --text     文字说明（每个子任务一条；不要填文件路径，不能与 --file、--remove 同时用）
+  --remove   plan：单独用取消全部登记；配 --file 只移除这些路径（目录 = 其下全部；「${PLAN_NOTE}」= 文字说明）
 
 派发关联：一条派发可关联多个子任务，link 只改目标子任务。worker 对子任务执行 status / progress 时，
 按环境变量 CLAUDE_CODE_SESSION_ID 自动关联自己的派发；派发记录文件可用 ${RELATIONS_ENV} 指定。
@@ -125,7 +133,17 @@ function parseArgs(argv) {
       if (value === undefined) {
         throw new CliError(`参数 ${arg} 缺少内容。用 --help 查看用法`, 2)
       }
-      if (name === 'product') {
+      if (name === 'file') {
+        options.file = [...(options.file ?? []), value]
+        // --file A B C：命令和编号都已给出时，紧跟的非参数也算文件。
+        while (
+          positional.length >= 2 &&
+          argv[i + 1] !== undefined &&
+          !argv[i + 1].startsWith('-')
+        ) {
+          options.file.push(argv[(i += 1)])
+        }
+      } else if (name === 'product') {
         options.product = [...(options.product ?? []), value]
       } else {
         options[name] = value
@@ -143,6 +161,7 @@ function parseArgs(argv) {
 
 const usage = (message) => new CliError(message, 2)
 const print = (line) => process.stdout.write(`${line}\n`)
+const printLeft = (path) => print(`方案存档没删掉，可手动删除：${path}`)
 const isClosed = (status) => status === 'done' || status === 'cancelled'
 
 function actorOf(options, env) {
@@ -389,9 +408,7 @@ function describeTask(task) {
     if (s.dispatches.length > 0) {
       lines.push(`  关联派发：${s.dispatches.join(' ')}`)
     }
-    if (s.plan) {
-      lines.push(`  方案：${s.plan.path || '文字说明'}（${s.plan.by}，${s.plan.at}）`)
-    }
+    lines.push(...planLines(s.plan))
     lines.push(...acceptance(s.acceptance, '  '))
   }
   return lines.join('\n')
@@ -462,52 +479,36 @@ async function runAcceptance([, rawKey], options, env) {
 
 async function runPlan([, rawKey], options, env) {
   const key = keyOf('plan', rawKey, 'sub')
-  const { file, text, remove } = options
-  if ([file !== undefined, text !== undefined, Boolean(remove)].filter(Boolean).length !== 1) {
-    throw usage('请在 --file、--text、--remove 中选一个')
-  }
-  if (text !== undefined && text.trim() === '') {
-    throw usage('--text 不能为空')
-  }
+  checkPlanOptions(options)
   const by = actorOf(options, env)
-  const source = file !== undefined ? await readPlanFile(file) : { path: '', content: text }
+  const read = await readPlanChange(options)
   const dataDir = resolveDataDir(env)
   let staged
-  const dropArchive = async (subId) => {
-    const left = await removePlan(dataDir, subId)
-    if (left) {
-      print(`方案存档没删掉，可手动删除：${left}`)
-    }
-  }
-  let changed
+  let result
   try {
-    changed = await transact(dataDir, async (data) => {
+    result = await transact(dataDir, async (data) => {
       const { task, item } = find(data, key)
-      if (remove && !item.plan) {
-        // 顺手清掉没人引用的残留存档。
-        await dropArchive(item.id)
-        return { data: null, result: false }
+      const change = await preparePlan(dataDir, item, { ...options, sources: read.sources, by })
+      staged = change.staged
+      if (!staged) {
+        change.left.forEach(printLeft)
+        return { data: null, result: change.summary }
       }
-      if (!remove) {
-        staged = await stagePlan(dataDir, item.id, source.content)
-      }
-      const now = new Date().toISOString()
-      const plan = remove ? null : { path: source.path, by, at: now }
-      const after = { ...item, plan, updatedAt: now }
+      const after = { ...item, plan: staged.plan, updatedAt: new Date().toISOString() }
       return {
         data: withTask(data, replaceItem(task, item, after, by)),
-        result: true,
-        after: remove ? () => dropArchive(item.id) : staged.commit
+        result: change.summary,
+        after: async () => {
+          await staged.commit()
+          const left = await staged.prune()
+          left.forEach(printLeft)
+        }
       }
     })
   } finally {
     await staged?.discard()
   }
-  if (!remove) {
-    print(`已登记 ${key} 的方案（回写人：${by}）：${source.path || '文字说明'}`)
-  } else {
-    print(changed ? `已取消 ${key} 的方案登记` : `${key} 没有登记方案，无需取消`)
-  }
+  planReport(key, by, { ...result, skipped: read.skipped }, options).forEach(print)
 }
 
 async function runLink([, rawKey], options, env) {
@@ -586,7 +587,8 @@ const COMMANDS = {
     run: runPlan,
     args: 2,
     options: ['file', 'text', 'remove', 'by'],
-    usage: 'plan <子任务编号> --file <方案文档> | --text "方案说明" | --remove [--by "回写人"]'
+    usage:
+      'plan <子任务编号> --file <文件或目录> […] | --text "方案说明" | --remove [--file <路径> […]] [--by "回写人"]'
   },
   link: {
     run: runLink,

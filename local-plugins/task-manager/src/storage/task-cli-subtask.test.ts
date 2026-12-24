@@ -179,8 +179,13 @@ test('自动关联：认不出时照常回写、不提示', async () => {
 test('plan：存档、覆盖、截断、缺失与取消', async () => {
   const doc = join(dir, 'spec.md')
   const archive = join(dir, 'plans', 's1.md')
-  const read = () => w().request('subtasks.plan', { taskId: 't', subId: 's1' })
-  assert.deepEqual(await read(), { plan: null })
+  const list = async () =>
+    (await w().request('subtasks.plan', { taskId: 't', subId: 's1' })).plan?.files ?? []
+  const read = async () =>
+    w().request('subtasks.planFile', { taskId: 't', subId: 's1', fileId: (await list())[0].id })
+  assert.deepEqual(await w().request('subtasks.plan', { taskId: 't', subId: 's1' }), {
+    plan: null
+  })
   await writeFile(doc, '# 方案', 'utf8')
   const before = (await subtasks())[0]
   assert.equal((await cli(['plan', 'T-1.1', '--file', doc, '--by', 'A'])).code, 0)
@@ -190,26 +195,24 @@ test('plan：存档、覆盖、截断、缺失与取消', async () => {
     [before.status, before.stage, before.activity]
   )
   await rm(doc)
-  const first = (await read()).plan
-  assert.deepEqual(
-    [first?.content, first?.path, first?.by, first?.truncated],
-    ['# 方案', doc, 'A', false]
-  )
+  const [first] = await list()
+  assert.deepEqual([first.path, first.by, first.openable], [doc, 'A', true])
+  assert.deepEqual(await read(), { kind: 'text', content: '# 方案', truncated: false })
 
+  await cli(['plan', 'T-1.1', '--remove'])
   await cli(['plan', 'T-1.1', '--text', `${'字'.repeat(60_000)}尾`])
-  const long = (await read()).plan
-  assert.deepEqual([long?.content, long?.path, long?.truncated], ['字'.repeat(60_000), '', true])
+  assert.deepEqual(await read(), { kind: 'text', content: '字'.repeat(60_000), truncated: true })
 
-  await rm(archive)
-  await assert.rejects(
-    read(),
-    (e: unknown) => e instanceof Error && 'code' in e && e.code === 'plan_missing'
-  )
+  await rm(join(dir, 'plans', 's1'), { recursive: true })
+  await assert.rejects(read(), (e: unknown) => errorCode(e) === 'plan_missing')
 
   await writeFile(doc, 'x', 'utf8')
   await cli(['plan', 'T-1.1', '--file', doc])
   assert.equal((await cli(['plan', 'T-1.1', '--remove'])).code, 0)
-  assert.deepEqual([await exists(archive), await exists(doc)], [false, true])
+  assert.deepEqual(
+    [await exists(archive), await exists(join(dir, 'plans', 's1')), await exists(doc)],
+    [false, false, true]
+  )
   assert.ok((await cli(['plan', 'T-1.1', '--remove'])).stdout.includes('无需取消'))
 })
 
@@ -266,7 +269,8 @@ test('plan：数据或存档写失败时登记与正文保持原样，不留残�
     assert.equal((await cli(['plan', key, '--text', '新', '--by', 'B'])).code, 1)
   }
   assert.equal(await readFile(archive, 'utf8'), '旧')
-  assert.deepEqual(await readdir(plans), ['s1.md'])
+  assert.deepEqual(await readdir(plans), ['s1', 's1.md'])
+  assert.equal((await readdir(join(plans, 's1'))).length, 1)
   assert.deepEqual((await store.read()).tasks, before)
   await rm(bak, { recursive: true })
 
@@ -277,7 +281,8 @@ test('plan：数据或存档写失败时登记与正文保持原样，不留残�
   assert.equal(ran.code, 1)
   assert.ok(ran.stderr.includes('保存方案失败'), ran.stderr)
   assert.deepEqual((await store.read()).tasks, before)
-  assert.deepEqual(await readdir(plans), ['s1.md'])
+  assert.deepEqual(await readdir(plans), ['s1', 's1.md'])
+  assert.equal((await readdir(join(plans, 's1'))).length, 1)
 
   // 存档删不掉时取消仍算成功。
   const removed = await cli(['plan', 'T-1.1', '--remove'])

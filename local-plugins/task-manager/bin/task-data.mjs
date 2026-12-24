@@ -2,7 +2,7 @@
 // src/storage/task-cli.test.ts 有互通测试）。随 task.mjs 一起复制到固定位置。
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const SCHEMA_VERSION = 2
 export const DATA_FILE = 'tasks.json'
@@ -15,8 +15,9 @@ export const STAGES = ['plan', 'dev', 'test', 'review']
 export const RELATIONS_ENV = 'ORCA_TASK_MANAGER_RELATIONS_FILE'
 const SESSION_ENV = 'CLAUDE_CODE_SESSION_ID'
 export const DISPATCH_ID = /^ctx_[A-Za-z0-9_-]{1,100}$/
-// 同 src/storage/plan-store.ts：id 来自数据文件，可能被外部改过，不能带出 plans 目录。
-const PLAN_ID = /^[A-Za-z0-9_-]{1,100}$/
+// 同 src/storage/task-file-schema.ts。
+const PLAN_FILE_ID = /^[A-Za-z0-9_-]{1,100}$/
+const PLAN_MAX_FILES = 50
 
 export class CliError extends Error {
   constructor(message, exitCode = 1) {
@@ -74,50 +75,6 @@ export async function findOwnDispatch(env) {
   } catch {
     return null
   }
-}
-
-// ---------- 方案存档 ----------
-
-/** <数据目录>/plans/<子任务 id>.md；id 不能当文件名时返回 null。 */
-function planPath(dataDir, subId) {
-  return PLAN_ID.test(subId) ? join(dataDir, 'plans', `${subId}.md`) : null
-}
-
-/** 清理用：删不掉返回 false，不抛错。 */
-const tryRemove = (path) =>
-  rm(path, { force: true }).then(
-    () => true,
-    () => false
-  )
-
-/** 新正文先写到临时文件；数据写成功后再 commit 落位，最后总要 discard 清掉临时文件。 */
-export async function stagePlan(dataDir, subId, content) {
-  const path = planPath(dataDir, subId)
-  if (!path) {
-    throw new CliError('子任务内部编号异常，无法保存方案')
-  }
-  const tmp = `${path}.${process.pid}.tmp`
-  const failed = (error) => new CliError(`保存方案失败：${error.message}`)
-  try {
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(tmp, content, 'utf8')
-  } catch (error) {
-    await tryRemove(tmp)
-    throw failed(error)
-  }
-  return {
-    commit: () =>
-      rename(tmp, path).catch((error) => {
-        throw failed(error)
-      }),
-    discard: () => tryRemove(tmp)
-  }
-}
-
-/** 返回没删掉的存档路径；删掉了或本来就没有返回 null。 */
-export async function removePlan(dataDir, subId) {
-  const path = planPath(dataDir, subId)
-  return !path || (await tryRemove(path)) ? null : path
 }
 
 // ---------- 文件锁（同 src/storage/file-lock.ts） ----------
@@ -257,10 +214,22 @@ const isAcceptance = (v) =>
     isStrings(v.products)
   )
 
+const isPlanFiles = (v) =>
+  v === undefined ||
+  (isList(
+    v,
+    (f) =>
+      allStrings(f, ['id', 'kind', 'path', 'by', 'at']) &&
+      PLAN_FILE_ID.test(f.id) &&
+      (f.kind === 'text' || f.kind === 'image')
+  ) &&
+    v.length <= PLAN_MAX_FILES &&
+    new Set(v.map((f) => f.id)).size === v.length)
+
 const isPlan = (v) =>
   v === undefined ||
   v === null ||
-  Boolean(typeof v === 'object' && allStrings(v, ['path', 'by', 'at']))
+  Boolean(typeof v === 'object' && allStrings(v, ['path', 'by', 'at']) && isPlanFiles(v.files))
 
 const isSubTask = (s) =>
   allStrings(s, ['id', 'key', 'title', 'description', 'createdAt', 'updatedAt']) &&
@@ -401,6 +370,7 @@ export async function transact(dataDir, fn) {
       await copyFile(filePath, bakPath)
       await write(outcome.data)
     } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => {})
       throw new CliError(`写入任务数据失败：${error.message}`)
     }
     try {
@@ -415,38 +385,4 @@ export async function transact(dataDir, fn) {
   } finally {
     await release()
   }
-}
-
-// ---------- 方案文档 ----------
-
-const PLAN_MAX_BYTES = 1024 * 1024
-
-/** 读方案文档；任何不合格都按用法有误处理，此时数据还没动。 */
-export async function readPlanFile(file) {
-  const path = resolve(file)
-  let info
-  let bytes
-  try {
-    info = await stat(path)
-    // 先看类型与大小再读：管道会卡住，超大文件不必读进来。
-    bytes = info.isFile() && info.size <= PLAN_MAX_BYTES ? await readFile(path) : null
-  } catch (error) {
-    throw new CliError(`读不到方案文档：${path}（${error.code ?? error.message}）`, 2)
-  }
-  if (!info.isFile()) {
-    throw new CliError(`--file 须是普通文件：${path}`, 2)
-  }
-  if (!bytes || bytes.length > PLAN_MAX_BYTES) {
-    throw new CliError('方案文档不能超过 1 MB', 2)
-  }
-  let content
-  try {
-    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw new CliError('方案文档须是 UTF-8 文本', 2)
-  }
-  if (content.trim() === '') {
-    throw new CliError('方案文档内容为空', 2)
-  }
-  return { path, content }
 }
