@@ -421,6 +421,81 @@ test('没登记的父任务随子任务完成；改回后等再次完成；联�
     await later()
     await t.link()
     assert.equal(await t.statuses(), 'done doing')
+
+    // Bot 交付回写「待验收」：只跳过交付回写和联动完成，主人改回、发版、连带退回仍挡得住。
+    const write = async (on: typeof t, status: TaskStatus, by: string): Promise<void> => {
+      await later()
+      await on.store.transact((data) => {
+        const applied = applyPatch(data.tasks[0], { status }, new Date().toISOString(), by)
+        return { data: applied.ok ? { ...data, tasks: [applied.task] } : null, result: null }
+      })
+    }
+    const finishSub = async (): Promise<void> => {
+      await later()
+      await t.run('s1', FAIL)
+      await later()
+      await t.link()
+      await later()
+      await t.run('s1')
+      await later()
+      await t.link()
+    }
+    // 主人改回后 Bot 回写不算数，子任务再次完成才完成。
+    await write(t, 'doing', '主人')
+    await write(t, 'review', 'Bot')
+    assert.equal(await t.link(), null)
+    await finishSub()
+    assert.equal(await t.statuses(), 'done done')
+
+    // 自动完成后 Bot 回写：再完成一次，不循环。
+    await write(t, 'review', 'Bot')
+    assert.equal(await t.link(), 1)
+    assert.equal(await t.statuses(), 'done done')
+    assert.equal(await t.link(), null)
+
+    // 连带退回后 Bot 回写、子任务没再完成。
+    await later()
+    await t.run('s1', FAIL)
+    await later()
+    await t.link()
+    assert.equal(await t.statuses(), 'doing doing')
+    await write(t, 'review', 'Bot')
+    assert.equal(await t.link(), null)
+
+    // 子任务都完成后 Bot 才回写。
+    const delivered = await setup(makeTask({ status: 'doing' }, [{ status: 'review', own: true }]))
+    try {
+      await delivered.run('s1')
+      await later()
+      // 子任务先完成、父任务还没联动时 Bot 回写：晚于子任务完成也不挡。
+      const task = await delivered.latest()
+      const at = new Date().toISOString()
+      const entry = { at, by: '主人', action: 'status' as const, note: '' }
+      const sub = task.subtasks![0]
+      const activity = [{ ...entry, from: 'review', to: 'done' }]
+      await delivered.store.transact((data) => ({
+        data: { ...data, tasks: [{ ...task, subtasks: [{ ...sub, status: 'done', activity }] }] },
+        result: null
+      }))
+      await write(delivered, 'review', 'Bot')
+      await delivered.link()
+      assert.equal(await delivered.statuses(), 'done done')
+    } finally {
+      await delivered.close()
+    }
+
+    // 发版登记过的不变回待发布。
+    await released.store.transact((data) => {
+      const applied = applyRelease(data.tasks[0], new Date().toISOString())
+      return { data: applied.ok ? { ...data, tasks: [applied.task] } : null, result: null }
+    })
+    await write(released, 'review', 'Bot')
+    assert.equal(await released.link(), null)
+    assert.equal(await released.statuses(), 'review done')
+
+    // 启用时间之前的子任务完成仍不算。
+    await writeFile(join(t.dir, LINK_FILE), JSON.stringify({ since: '2099-01-01T00:00:00.000Z' }))
+    assert.equal(await t.link(), null)
   } finally {
     await t.close()
     await released.close()

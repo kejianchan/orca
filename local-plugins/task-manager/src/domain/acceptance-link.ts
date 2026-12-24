@@ -23,6 +23,7 @@ type StatusItem = {
   createdAt: string
   activity: readonly {
     at: string
+    by: string
     action: string
     to: string
     note: string
@@ -41,15 +42,13 @@ function findFromEnd(item: StatusItem, matches: (entry: Entry) => boolean): Entr
   return undefined
 }
 
-/** 最后一次状态变更；指派时自动开工记在 assign 条目上。 */
-const lastChange = (item: StatusItem): Entry | undefined =>
-  findFromEnd(
-    item,
-    (entry) =>
-      entry.action === 'status' ||
-      entry.action === 'create' ||
-      (entry.action === 'assign' && entry.note.startsWith('状态由「'))
-  )
+/** 指派时自动开工记在 assign 条目上。 */
+const isChange = (entry: Entry): boolean =>
+  entry.action === 'status' ||
+  entry.action === 'create' ||
+  (entry.action === 'assign' && entry.note.startsWith('状态由「'))
+
+const lastChange = (item: StatusItem): Entry | undefined => findFromEnd(item, isChange)
 
 export const changedAt = (item: StatusItem): number =>
   Date.parse(lastChange(item)?.at ?? item.createdAt)
@@ -137,6 +136,23 @@ const doneAt = (item: StatusItem): number =>
     ? Date.parse(findFromEnd(item, (entry) => entry.to === 'done')?.at ?? '') || 0
     : 0
 
+/** 非主人回写的「待验收」：是交付，不是改回。 */
+const isDelivery = (entry: Entry): boolean =>
+  entry.action === 'status' && entry.to === 'review' && entry.by !== OWNER_NAME
+
+/**
+ * 没登记用例的父任务，子任务完成须晚于这个时间。末尾是交付回写时往前找：
+ * 交付回写和联动写的完成都不算，主人改回、发版登记、连带退回仍然挡得住。
+ */
+function reopenedAt(task: Task): number {
+  const last = lastChange(task)
+  if (!last || !isDelivery(last)) {
+    return changedAt(task)
+  }
+  const entry = findFromEnd(task, (e) => isChange(e) && !isDelivery(e) && e.link?.kind !== 'passed')
+  return Date.parse(entry?.at ?? task.createdAt)
+}
+
 /**
  * 按结论改一条任务：先子任务后父任务。没有变化返回原对象。
  * verdicts 的键是登记所在的任务或子任务 id。
@@ -205,7 +221,7 @@ export function linkTask(
   } else if (!acceptance && subtasks.length > 0 && ready && OPEN.includes(next.status)) {
     // 没登记用例的父任务只看子任务；早于父任务最后状态变更的完成不算，免得覆盖手动改回。
     const at = Math.max(...subtasks.map(doneAt))
-    if (at > changedAt(next) && at >= since) {
+    if (at > reopenedAt(next) && at >= since) {
       change = { to, kind: 'passed', note: `子任务已全部完成，自动改为${finishedLabel(to)}` }
     }
   }

@@ -126,15 +126,17 @@ function conventions(
   ids: string[],
   rest: boolean,
   context: Context,
+  parent = false,
   needsRelease = false
 ): string[] {
+  const target = needsRelease ? '待发布' : '已完成'
   return [
     '--note 在 status 命令里可省略；命令成功会打印结果，失败会给出原因。',
     '派 worker 时，请把子任务编号和命令一并转交。',
     '',
     '—— 完成与验收约定 ——',
-    needsRelease
-      ? `交付时改到「待验收」。子任务改为「已完成」：${DONE_RULE}。父任务何时改为「待发布」见上面的回写说明，它的「已完成」由主人点「发版」登记。`
+    parent
+      ? `交付时改到「待验收」。子任务改为「已完成」：${DONE_RULE}。父任务何时改为「${target}」见上面的回写说明${needsRelease ? '，它的「已完成」由主人点「发版」登记' : ''}。`
       : `交付时改到「待验收」。改为「已完成」：${DONE_RULE}。`,
     '交付前先把代码提交到任务分支（不推送），再登记验收用例：',
     '每个子任务登记自己的验收用例（只放该子任务的场景，共用场景各放一份），不要只登记到父任务上。',
@@ -198,7 +200,7 @@ export function buildAssignMessage(
     `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
     ...subtaskCommands(example, context),
     ...planCommands(registerIds, hasMore, context),
-    ...conventions(registerIds, hasMore, context, task.needsRelease),
+    ...conventions(registerIds, hasMore, context, true, task.needsRelease),
     '需要验几个子任务合在一起的效果时，才把整套用例登记到父任务；登记了就必须通过，父任务才会完成：',
     `  ${acceptanceCommand(task.key, context)}`
   ].join('\n')
