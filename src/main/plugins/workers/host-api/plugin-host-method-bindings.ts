@@ -102,6 +102,8 @@ export type PluginHostServices = {
     ): { ok: true } | { ok: false; error: string }
     delete(pluginId: string, key: string): void
     keys(pluginId: string): string[]
+    /** Creates the folder when missing. */
+    imagesDir(pluginId: string): Promise<string>
   }
   secrets: {
     get(
@@ -233,6 +235,9 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   }),
   'storage.keys': bind(api['storage.keys'], async (_params, { pluginId, services }) => ({
     keys: services.storage.keys(pluginId)
+  })),
+  'storage.imagesDir': bind(api['storage.imagesDir'], async (_params, { pluginId, services }) => ({
+    path: await services.storage.imagesDir(pluginId)
   })),
   'secrets.get': bind(api['secrets.get'], async ({ key }, { pluginId, services }) => {
     const result = services.secrets.get(pluginId, key)

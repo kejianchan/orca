@@ -8,6 +8,7 @@ import {
   findSubtask,
   isDispatchId,
   linkDispatch,
+  passSubtask,
   updateSubtask,
   type RuleResult
 } from './domain/subtask-rules'
@@ -66,6 +67,15 @@ export function registerSubtaskHandlers(context: WorkerContext): void {
       unwrap(deleteSubtask(current, subId, now()))
     )
     await removePlans(context.store().dataDir, [subId], (message) => orca.log(message))
+    return task
+  })
+
+  // 只有面板能直接通过；命令没有入口。登记状态在锁内按最新数据检查。
+  orca.panels.handle('subtasks.pass', async ({ taskId, subId }) => {
+    const task = await mutateTask(context, taskId, (current) =>
+      unwrap(passSubtask(current, subId, now(), OWNER_NAME))
+    )
+    await syncCli(context)
     return task
   })
 

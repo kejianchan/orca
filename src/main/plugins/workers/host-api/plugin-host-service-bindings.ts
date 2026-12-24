@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
@@ -10,7 +11,7 @@ import {
 } from '../../../../shared/plugins/contributions/plugin-settings-contribution'
 import { pluginSettingDefaults } from '../../../../shared/plugins/contributions/plugin-settings-values'
 import { PluginSecretsStore, pluginSecretsProtection } from '../../storage/plugin-secrets-store'
-import { PluginKvStore } from '../../storage/plugin-storage-store'
+import { PluginKvStore, pluginImagesDir } from '../../storage/plugin-storage-store'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import {
   pluginWorkspaceTerminal,
@@ -121,7 +122,12 @@ export function bindPluginHostServices(input: {
         new PluginKvStore(pluginsDataDir, key, 'storage.json').set(itemKey, value),
       delete: (key, itemKey) =>
         new PluginKvStore(pluginsDataDir, key, 'storage.json').delete(itemKey),
-      keys: (key) => new PluginKvStore(pluginsDataDir, key, 'storage.json').keys()
+      keys: (key) => new PluginKvStore(pluginsDataDir, key, 'storage.json').keys(),
+      imagesDir: async (key) => {
+        const directory = pluginImagesDir(pluginsDataDir, key)
+        await mkdir(directory, { recursive: true, mode: 0o700 })
+        return directory
+      }
     },
     secrets: {
       get: (key, itemKey) => new PluginSecretsStore(pluginsDataDir, key).get(itemKey),

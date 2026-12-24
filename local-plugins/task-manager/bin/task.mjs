@@ -3,7 +3,6 @@
 //
 // 无构建步骤、无依赖，用系统 node（>=18）直接运行；与 Orca 插件 worker 读写同一个 tasks.json。
 import { statSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   CliError,
@@ -15,12 +14,13 @@ import {
   STATUSES,
   findOwnDispatch,
   readData,
+  readPlanFile,
   removePlan,
   resolveDataDir,
   stagePlan,
   transact
 } from './task-data.mjs'
-import { checkGate, releaseRefusal } from './task-gate.mjs'
+import { checkGate, deleteRefusal, releaseRefusal } from './task-gate.mjs'
 
 const STATUS_LABELS = {
   todo: '待处理',
@@ -40,7 +40,6 @@ const MAX_SUBTASKS = 50
 // 标题只能一行（同 task-model.ts 的 singleLine）。
 // oxlint-disable-next-line no-control-regex -- 正是要替换控制字符
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
-const PLAN_MAX_BYTES = 1024 * 1024
 // 与 src/domain/acceptance.ts 一致。
 const ACCEPTANCE_REF = /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:cases\/[a-z0-9][a-z0-9-]*$/
 const PRODUCT = /^[a-z0-9][a-z0-9_-]*=[0-9a-f]{40}$/
@@ -63,7 +62,9 @@ const HELP = `任务回写命令（Orca「任务管理」插件）
 参数：
   <状态>     todo(待处理) | doing(进行中) | review(待验收) | release(待发布) | done(已完成) | cancelled(已取消)
              改为 done / release 前检查验收用例：当前登记的用例最近一次面板验收须全部通过（子任务没登记时看
-             父任务的；父任务另要求未取消的子任务都已完成），否则拒绝。验收只能由主人在面板运行
+             父任务的），否则拒绝。验收只能由主人在面板运行
+             父任务另要求未取消的子任务都已完成；有子任务且没登记用例的父任务，子任务都完成（至少一个
+             done，全部取消不算）就能改
              清单里的人工用例（manifest.json 的 manual）还须主人在面板全部看过并通过
              需要发版的任务：改为 release，「已完成」由主人发版后在面板点「发版」登记；
              不需要发版的任务和子任务没有 release，用 done。是否需要发版只能在面板修改
@@ -451,36 +452,6 @@ async function runAcceptance([, rawKey], options, env) {
   }
 }
 
-/** 读方案文档；任何不合格都按用法有误处理，此时数据还没动。 */
-async function readPlanFile(file) {
-  const path = resolve(file)
-  let info
-  let bytes
-  try {
-    info = await stat(path)
-    // 先看类型与大小再读：管道会卡住，超大文件不必读进来。
-    bytes = info.isFile() && info.size <= PLAN_MAX_BYTES ? await readFile(path) : null
-  } catch (error) {
-    throw usage(`读不到方案文档：${path}（${error.code ?? error.message}）`)
-  }
-  if (!info.isFile()) {
-    throw usage(`--file 须是普通文件：${path}`)
-  }
-  if (!bytes || bytes.length > PLAN_MAX_BYTES) {
-    throw usage('方案文档不能超过 1 MB')
-  }
-  let content
-  try {
-    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw usage('方案文档须是 UTF-8 文本')
-  }
-  if (content.trim() === '') {
-    throw usage('方案文档内容为空')
-  }
-  return { path, content }
-}
-
 async function runPlan([, rawKey], options, env) {
   const key = keyOf('plan', rawKey, 'sub')
   const { file, text, remove } = options
@@ -568,7 +539,15 @@ async function runLink([, rawKey], options, env) {
   }
 }
 
+/** 命令不提供删除：只说明为什么，永远不写数据。 */
+async function runDelete([, rawKey], options, env) {
+  const key = keyOf('delete', rawKey, 'any')
+  const { task, item } = find(await readData(join(resolveDataDir(env), DATA_FILE)), key)
+  throw new CliError(deleteRefusal(task, item) ?? '命令不支持删除，请主人在面板删除')
+}
+
 const COMMANDS = {
+  delete: { run: runDelete, args: 2, options: [], usage: 'delete <编号>' },
   status: {
     run: runStatus,
     args: 3,
@@ -618,7 +597,9 @@ async function main(argv, env) {
   const name = positional[0]
   if (!Object.hasOwn(COMMANDS, name)) {
     throw usage(
-      `不认识的命令：${name}。支持 ${Object.keys(COMMANDS).join(' / ')}（--help 查看用法）`
+      `不认识的命令：${name}。支持 ${Object.keys(COMMANDS)
+        .filter((command) => command !== 'delete')
+        .join(' / ')}（--help 查看用法）`
     )
   }
   const command = COMMANDS[name]

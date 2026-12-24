@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { checkAcceptance, matchResult, panelResult, type ResultFile } from '../domain/acceptance'
 import type { RunCase } from '../domain/acceptance-cases'
 import type { AcceptanceCase, AcceptanceResult, AcceptanceRun } from '../domain/task-model'
+import type { ShotImage } from '../protocol'
 import {
   loadCases,
   manualIdsOf,
@@ -18,15 +19,18 @@ import { discardRun, launch, removeWorkDir } from './acceptance-launch'
 import { manualView, rememberManualOnly, type ManualView } from './acceptance-marks'
 import { killRunGroup } from './acceptance-process'
 import { findProject } from './acceptance-projects'
+import type { OpenFile } from './open-file'
 import {
   listRuns,
   matchingRecords,
   probeRun,
   readJson,
   readRun,
+  runShots,
   runsRoot,
   type RunRecord
 } from './acceptance-runs'
+import { copyShots } from './shot-images'
 
 export type { AcceptanceTarget }
 
@@ -63,6 +67,16 @@ const stopping = new Map<string, Promise<void>>()
 const targetKey = ({ dataDir, taskId, itemId }: AcceptanceTarget): string =>
   `${dataDir}\n${taskId}\n${itemId}`
 
+/** 每个对象点过几次「验收」。 */
+const startCounts = new Map<string, number>()
+
+/** 返回的函数：此刻有启动在进行，或从现在起又点过「验收」（执行记录可能还没写出）时为 true。 */
+export function watchStarts(target: AcceptanceTarget): () => boolean {
+  const key = targetKey(target)
+  const before = startCounts.get(key)
+  return () => starting.has(key) || startCounts.get(key) !== before
+}
+
 export async function startAcceptance(
   target: AcceptanceTarget,
   options: {
@@ -84,6 +98,7 @@ export async function startAcceptance(
     throw busy()
   }
   starting.add(key)
+  startCounts.set(key, (startCounts.get(key) ?? 0) + 1)
   try {
     const { acceptance, ref } = registration(target)
     for (const record of await listRuns(dataDir, taskId, itemId)) {
@@ -172,6 +187,62 @@ export async function acceptanceStatus(target: AcceptanceTarget): Promise<Accept
   const [latest] = matchingRecords(records, acceptance)
   const run = latest ? await readRun(target.dataDir, latest) : null
   return { run, ...(await manualView(target, acceptance, ref)) }
+}
+
+const missingShot = (): AcceptanceError =>
+  new AcceptanceError('not_found', '找不到这张截图，可能已经重新验收过')
+
+/** 请求里的值都不可信：只认当前最近一次执行里重新列出来的文件，不拼路径。 */
+async function listedShots(target: AcceptanceTarget, shot: { runId: string; caseId: string }) {
+  const { acceptance, dataDir, taskId, itemId } = target
+  if (!acceptance || !checkAcceptance(acceptance)) {
+    throw missingShot()
+  }
+  const [latest] = matchingRecords(await listRuns(dataDir, taskId, itemId), acceptance)
+  if (!latest || latest.runId !== shot.runId) {
+    throw missingShot()
+  }
+  const { byCase, paths } = await runShots(dataDir, latest)
+  const names = Object.hasOwn(byCase, shot.caseId) ? byCase[shot.caseId] : []
+  return { names, paths }
+}
+
+export async function openShot(
+  target: AcceptanceTarget,
+  shot: { runId: string; caseId: string; name: string },
+  open: OpenFile
+): Promise<void> {
+  const { names, paths } = await listedShots(target, shot)
+  const path = names.includes(shot.name) ? paths.get(shot.name) : undefined
+  if (!path) {
+    throw missingShot()
+  }
+  try {
+    await open(path)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new AcceptanceError('open_failed', `打不开截图：${reason}`)
+  }
+}
+
+export async function shotImages(
+  target: AcceptanceTarget,
+  shot: { runId: string; caseId: string },
+  imagesDir: () => Promise<string>
+): Promise<{ images: ShotImage[] }> {
+  const { names, paths } = await listedShots(target, shot)
+  const files = names.flatMap((name) => {
+    const path = paths.get(name)
+    return path ? [{ name, path }] : []
+  })
+  const images =
+    files.length > 0
+      ? await copyShots(await imagesDir(), { itemId: target.itemId, runId: shot.runId }, files)
+      : null
+  if (!images) {
+    throw missingShot()
+  }
+  return { images }
 }
 
 async function stopRuns({ dataDir, taskId, itemId }: AcceptanceTarget): Promise<void> {

@@ -1,17 +1,13 @@
-// 子任务详情的用例页：直接列出用例与最近一次结果；自己没登记时用父任务的登记。
-import { Box, Button, Callout, List, Row, Skeleton, Stack, Text, read } from 'orca'
+// 子任务详情的用例页：就地验收；自己没登记时用父任务的登记，两边都没有时可直接通过。
+import { Box, Button, Stack, Text, read, set } from 'orca'
+import { canPassDirectly } from './domain/subtask-rules'
 import type { SubTask, Task } from './domain/task-model'
-import { ManualSummary, PassHint, ResultView, currentResult } from './panel-acceptance'
-import { CaseRow, SettingsLink } from './panel-acceptance-cases'
-import {
-  caseListAtom,
-  caseSource,
-  openCases,
-  reloadCases,
-  type AcceptanceTarget
-} from './panel-acceptance-state'
-import { hideHome, shortProducts } from './panel-format'
+import { PassHint, ResultView, currentResult } from './panel-acceptance'
+import { AcceptanceBody } from './panel-acceptance-cases'
+import { caseListAtom, caseSource, type AcceptanceTarget } from './panel-acceptance-state'
+import { shortProducts } from './panel-format'
 import { registrationKey } from './panel-progress-state'
+import { confirmPass, passArmAtom } from './panel-pass-state'
 
 export function CasesTab({ task, sub }: { task: Task; sub: SubTask }) {
   const target = caseSource(task, sub)
@@ -19,32 +15,68 @@ export function CasesTab({ task, sub }: { task: Task; sub: SubTask }) {
   const ref = item.acceptance
   if (!target || !ref) {
     return (
-      <Text size="xs" muted>
-        Bot 还没登记验收用例
-      </Text>
+      <Stack gap="xs">
+        <Text size="xs" muted>
+          Bot 还没登记验收用例
+        </Text>
+        {canPassDirectly(task, sub) ? <DirectPass task={task} sub={sub} /> : null}
+      </Stack>
     )
   }
   return (
     <Stack gap="xs">
-      <Row justify="between" align="center" gap="xs">
-        <CasesTitle itemId={item.id} products={ref.products} registered={registrationKey(ref)} />
-        <Button size="xs" variant="outline" icon="play" onPress={() => openCases(target)}>
-          验收
-        </Button>
-      </Row>
+      <CasesTitle itemId={item.id} products={ref.products} registered={registrationKey(ref)} />
       {target.subId ? null : (
         <Text size="xs" muted>
           {`来自父任务 ${task.key} 的登记`}
         </Text>
       )}
-      <CasesBody task={task} item={item} target={target} />
+      <AcceptanceBody
+        target={target}
+        ownerId={item.id}
+        viewerId={sub.id}
+        registration={ref}
+        startLabel="验收"
+      >
+        <OtherResult task={task} item={item} target={target} />
+      </AcceptanceBody>
     </Stack>
   )
 }
 
-function currentList(itemId: string, registered: string) {
-  const list = read(caseListAtom)[itemId]
-  return list?.registered === registered ? list : undefined
+function DirectPass({ task, sub }: { task: Task; sub: SubTask }) {
+  const arm = read(passArmAtom)
+  if (arm?.subId !== sub.id) {
+    return (
+      <Box direction="row">
+        <Button
+          size="xs"
+          variant="outline"
+          onPress={() => set(passArmAtom, { subId: sub.id, busy: false })}
+        >
+          直接通过
+        </Button>
+      </Box>
+    )
+  }
+  return (
+    <Stack gap="xs">
+      <Text size="xs">没有验收用例，确认直接通过？子任务会改为已完成</Text>
+      <Box direction="row" gap="xs" wrap>
+        <Button size="xs" disabled={arm.busy} onPress={() => void confirmPass(task.id, sub.id)}>
+          确认通过
+        </Button>
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={arm.busy}
+          onPress={() => set(passArmAtom, null)}
+        >
+          取消
+        </Button>
+      </Box>
+    </Stack>
+  )
 }
 
 function CasesTitle({
@@ -56,9 +88,10 @@ function CasesTitle({
   products: string[]
   registered: string
 }) {
-  const cases = currentList(itemId, registered)?.cases
+  const list = read(caseListAtom)[itemId]
+  const cases = list?.registered === registered ? list.cases : null
   return (
-    <Box grow minWidth={0} direction="row" gap="xs" wrap>
+    <Box direction="row" gap="xs" wrap>
       <Text size="xs" weight="semibold">
         {cases ? `用例（${cases.length}）` : '用例'}
       </Text>
@@ -69,7 +102,8 @@ function CasesTitle({
   )
 }
 
-function CasesBody({
+/** 整体结论之外的结果（终端验收、自测），以及可改状态的提示。 */
+function OtherResult({
   task,
   item,
   target
@@ -82,57 +116,19 @@ function CasesBody({
   if (!ref) {
     return null
   }
-  const list = currentList(item.id, registrationKey(ref))
   const { entry, result } = currentResult(task.id, item.id, ref)
   const run = entry?.run
+  // 面板这次执行已经在整体结论里，只补它之后别处产生的。
+  const elsewhere =
+    result &&
+    (!run ||
+      (result.source !== 'panel' &&
+        Date.parse(result.finishedAt) > Date.parse(run.finishedAt ?? run.startedAt)))
   return (
-    <Stack gap="xs">
-      {run?.state === 'running' ? <Text size="xs">正在验收…</Text> : null}
-      {result ? <ResultView result={result} /> : null}
-      <ManualSummary entry={entry} />
+    <>
+      {elsewhere ? <ResultView result={result} /> : null}
       {/* 父任务的结果不能当成这个子任务可以完成。 */}
       {target.subId ? <PassHint item={item} /> : null}
-      {entry?.failed ? (
-        <Row gap="xs" align="center">
-          <Text size="xs" tone="warning">
-            暂时取不到执行状态
-          </Text>
-          <Button size="xs" variant="ghost" onPress={() => void reloadCases(target)}>
-            重试
-          </Button>
-        </Row>
-      ) : null}
-      {list?.error ? (
-        <Callout tone="danger" title="读不到用例清单">
-          <Stack gap="xs">
-            <Text size="xs">{hideHome(list.error)}</Text>
-            <SettingsLink code={list.code} target={target} />
-            <Button
-              size="xs"
-              variant="outline"
-              icon="refresh"
-              onPress={() => void reloadCases(target)}
-            >
-              重试
-            </Button>
-          </Stack>
-        </Callout>
-      ) : list?.cases && entry ? (
-        // 执行状态读到之前不列，免得跑过的用例先闪一下「待执行」。
-        <List label="验收用例">
-          {list.cases.map((testCase) => (
-            <CaseRow
-              key={testCase.id}
-              ownerId={item.id}
-              item={testCase}
-              run={run}
-              mark={entry.manual?.[testCase.id]}
-            />
-          ))}
-        </List>
-      ) : (
-        <Skeleton shape="block" lines={3} label="正在读取用例清单" />
-      )}
-    </Stack>
+    </>
   )
 }

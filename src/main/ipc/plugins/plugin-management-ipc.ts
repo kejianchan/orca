@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
-import { getUserPluginsDir } from '../../plugins/discovery/plugin-discovery'
+import { getPluginsDataDir, getUserPluginsDir } from '../../plugins/discovery/plugin-discovery'
 import {
   installPluginFromGit,
   installPluginFromLocalPath
@@ -72,14 +72,17 @@ export function registerPluginManagementHandlers(
     return readApprovedPluginNewFileTemplate(pluginService, parsed.pluginKey, parsed.newFileId)
   })
 
-  // Components panels' Image files: bytes from inside the plugin, never a URL the renderer loads.
+  // Components panels' Image files: bytes from the plugin or its data images folder, never a URL the renderer loads.
   ipc.handle('plugins:panelImage', async (event, args: unknown) => {
     await pluginService.whenReady()
     const owner = rendererPanelOwner(event.sender.id)
     return readPluginPanelImage(
       {
         resolveComponentsPanelRoot: (token) =>
-          pluginService.panels.componentsPanelRoot(owner, token)
+          pluginService.panels.componentsPanelRoot(owner, token),
+        resolveComponentsPanelPlugin: (token) =>
+          pluginService.panels.componentsPanelPlugin(owner, token),
+        pluginsDataDir: getPluginsDataDir(pluginService.options.userDataPath)
       },
       args
     )

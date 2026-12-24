@@ -1,3 +1,4 @@
+import { createMockImagesDir } from './testing-images-dir'
 import { hostError } from './testing-host-error'
 
 /** What the stand-in Orca holds for the plugin, and the worker handlers it fakes. */
@@ -22,6 +23,7 @@ const HANDLED = new Set([
   'storage.set',
   'storage.delete',
   'storage.keys',
+  'storage.imagesDir',
   'settings.get',
   'settings.set',
   'secrets.get',
@@ -62,6 +64,9 @@ export function createMockPluginData(options: MockPluginDataOptions) {
   // A worker mounted on the same host answers what `requests` does not stub, as Orca's would.
   let worker: ((name: string, input: unknown) => Promise<unknown>) | null = null
 
+  // The promise, so two calls at once still share one folder.
+  let imagesDir: Promise<string> | null = null
+
   async function request(params: unknown): Promise<{ output: unknown }> {
     const name = String(field(params, 'name'))
     const input = field(params, 'input')
@@ -88,6 +93,9 @@ export function createMockPluginData(options: MockPluginDataOptions) {
           return { value: areas.storage.get(key) ?? null }
         case 'storage.keys':
           return { keys: [...areas.storage.keys()] }
+        case 'storage.imagesDir':
+          imagesDir ??= createMockImagesDir()
+          return { path: await imagesDir }
         case 'settings.get':
           return { settings: Object.fromEntries(areas.settings) }
         case 'secrets.get':

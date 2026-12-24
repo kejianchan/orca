@@ -6,9 +6,11 @@ import { dirname, join } from 'node:path'
 import { afterEach, assert, beforeEach, mountWorker, test, type TestWorker } from 'orca/testing'
 import { addSubtask } from '../domain/subtask-rules'
 import { createTask, validateInput } from '../domain/task-rules'
-import type { SubTask } from '../domain/task-model'
+import type { SubTask, Task } from '../domain/task-model'
 import { RELATIONS_ENV } from '../integration/dispatch-reader'
+import { errorCode } from '../type-guards'
 import * as main from '../worker'
+import { registrationOf } from './task-cli-gate.fixture'
 import { DATA_DIR_ENV, createTaskFileStore, type TaskFileStore } from './task-file-store'
 
 const PLUGIN_DIR = dirname(dirname(import.meta.dirname))
@@ -314,6 +316,93 @@ test('删除子任务或父任务时删掉存档；被改过的 id 不会跑出 
   assert.equal((await cli(['plan', 'T-2.1', '--text', 'p'])).code, 1)
   await w().request('subtasks.delete', { taskId: 'u', subId: '../evil' })
   assert.equal(await readFile(join(dir, 'evil.md'), 'utf8'), 'keep')
+})
+
+const STARTED = '已开始的任务不能删除，请改为已取消'
+const CANCELLED = '已取消的任务保留记录，不能删除'
+
+test('删除限制：已开始或已取消的后台与命令都拒绝且数据、存档不变；全部待处理才删得掉', async () => {
+  await cli(['plan', 'T-1.1', '--text', 'p'])
+  const set = (status: Task['status'], sub: Task['status']): Promise<null> =>
+    store.transact((d) => {
+      const [task] = d.tasks
+      const subtasks = (task.subtasks ?? []).map((s, i) => (i === 0 ? { ...s, status: sub } : s))
+      return { data: { ...d, tasks: [{ ...task, status, subtasks }] }, result: null }
+    })
+  const refused = async (request: Promise<unknown>, message: string): Promise<void> => {
+    await assert.rejects(
+      request,
+      (e: unknown) => errorCode(e) === 'started' && e instanceof Error && e.message === message
+    )
+  }
+  const cases: [Task['status'], string][] = [
+    ['doing', STARTED],
+    ['review', STARTED],
+    ['release', STARTED],
+    ['done', STARTED],
+    ['cancelled', CANCELLED]
+  ]
+  for (const [status, message] of cases) {
+    // 任务与子任务都处于该状态。
+    await set(status, status)
+    const before = await raw()
+    await refused(w().request('tasks.delete', { id: 't' }), message)
+    await refused(w().request('subtasks.delete', { taskId: 't', subId: 's1' }), message)
+    for (const key of ['T-1', 'T-1.1']) {
+      const ran = await cli(['delete', key])
+      assert.deepEqual([ran.code, ran.stderr], [1, `失败：${message}\n`])
+    }
+    assert.equal(await raw(), before)
+  }
+
+  await set('todo', 'doing')
+  const before = await raw()
+  const nested = '有子任务已开始或已取消（T-1.1），不能删除'
+  await refused(w().request('tasks.delete', { id: 't' }), nested)
+  assert.equal((await cli(['delete', 'T-1'])).stderr, `失败：${nested}\n`)
+  assert.equal(await raw(), before)
+  assert.ok(await exists(join(dir, 'plans', 's1.md')))
+
+  await set('todo', 'todo')
+  const todo = await cli(['delete', 'T-1'])
+  assert.deepEqual([todo.code, todo.stderr], [1, '失败：命令不支持删除，请主人在面板删除\n'])
+  await w().request('subtasks.delete', { taskId: 't', subId: 's1' })
+  await w().request('tasks.delete', { id: 't' })
+  assert.deepEqual((await store.read()).tasks, [])
+})
+
+test('直接通过：只在子任务和父任务都没登记且子任务未关闭时；拒绝时数据不变', async () => {
+  const pass = (): Promise<unknown> => w().request('subtasks.pass', { taskId: 't', subId: 's1' })
+  const edit = (change: (task: Task) => Task): Promise<null> =>
+    store.transact((d) => ({ data: { ...d, tasks: [change(d.tasks[0])] }, result: null }))
+  const first = (task: Task, patch: Partial<SubTask>): Task => ({
+    ...task,
+    subtasks: (task.subtasks ?? []).map((s, i) => (i === 0 ? { ...s, ...patch } : s))
+  })
+  const refused = async (code: string): Promise<void> => {
+    const before = await raw()
+    await assert.rejects(pass(), (e: unknown) => errorCode(e) === code)
+    assert.equal(await raw(), before)
+  }
+  const acceptance = registrationOf()
+
+  await edit((task) => ({ ...task, acceptance }))
+  await refused('has_cases')
+  await edit((task) => first({ ...task, acceptance: null }, { acceptance }))
+  await refused('has_cases')
+  for (const status of ['done', 'cancelled'] as const) {
+    await edit((task) => first(task, { acceptance: null, status }))
+    await refused('closed')
+  }
+
+  await edit((task) => first(task, { status: 'todo' }))
+  await pass()
+  const [sub] = await subtasks()
+  const entry = sub.activity.at(-1)
+  assert.deepEqual(
+    [sub.status, entry?.by, entry?.note],
+    ['done', '主人', '没有验收用例，主人直接通过']
+  )
 })
 
 test('数据兼容：plan 字段经 0.3.0 旧脚本读写后仍在；类型不对按损坏处理', async () => {

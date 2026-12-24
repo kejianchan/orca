@@ -30,6 +30,7 @@ import {
 } from './PluginDeclarativeRichNode'
 import {
   PluginDeclarativeHostServicesContext,
+  type PluginDeclarativeImageLoader,
   type PluginDeclarativeHostServices
 } from './plugin-declarative-assets'
 import { PluginDeclarativeIconGlyph } from './plugin-declarative-icons'
@@ -70,7 +71,7 @@ export type PluginDeclarativeViewProps = {
   /** Opens a validated `http(s):`/`mailto:` href outside Orca, once `gestureId`'s control settled. */
   onOpenLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Object URL for a plugin-relative image file, or null when it cannot be shown. */
-  onLoadImage?: (path: string) => Promise<string | null>
+  onLoadImage?: PluginDeclarativeImageLoader
   /** Tracks where granting controls sit, so a press can be judged settled. */
   gestures?: PluginDeclarativeGestureGeometry
 }

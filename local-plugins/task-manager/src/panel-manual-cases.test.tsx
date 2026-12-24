@@ -281,7 +281,7 @@ test('标记失败就地显示后台给的原因', async () => {
   assert.ok(view.find({ text: '人工用例：通过 0 / 失败 0 / 未标 2' }))
 })
 
-test('子任务「用例」页借用父任务登记：只显示结果，没有标记按钮', async () => {
+test('子任务「用例」页借用父任务登记：可就地标记，但不提示子任务可完成', async () => {
   const { view } = await open({
     subtasks: [subtask('doing')],
     marks: { M01: passed },
@@ -293,7 +293,7 @@ test('子任务「用例」页借用父任务登记：只显示结果，没有�
   await view.select({ type: 'Tabs', label: '子任务内容' }, 'acceptance')
   await settle(view)
   assert.ok(view.find({ text: '人工用例：通过 1 / 失败 0 / 未标 1' }))
-  assert.equal(view.find({ type: 'Button', text: '通过' }), null)
+  assert.ok(view.find({ type: 'Button', text: '通过' }))
   assert.equal(view.find({ text: hint }), null)
 })
 

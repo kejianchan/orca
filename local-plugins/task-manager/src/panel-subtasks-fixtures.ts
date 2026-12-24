@@ -175,7 +175,9 @@ export const subtaskScenario = (plugin: Record<string, unknown>) => ({
   requests: {
     'tasks.list': () => ({ tasks: withSubtasks }),
     'tasks.bots': () => ({ bots }),
-    'tasks.progress': () => progress
+    'tasks.progress': () => progress,
+    // 步骤条在详情的任何标签页都读执行状态。
+    'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false })
   },
   persisted: { plugin }
 })
@@ -271,7 +273,8 @@ export const subtaskScenarios = {
       'tasks.bots': () => ({ bots }),
       'tasks.progress': () => {
         throw new Error('超时')
-      }
+      },
+      'acceptance.status': () => ({ run: null, manualIds: [], manual: {}, marksCorrupt: false })
     },
     persisted: { plugin: { detail: { taskId: 'id-T-3', subId: 'sub-2' } } }
   },

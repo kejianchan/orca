@@ -36,12 +36,12 @@ const INVISIBLE_RANGES = [
   [0xe0000, 0xe0fff]
 ]
 
-const isVisible = (char: string): boolean => {
+export const isVisible = (char: string): boolean => {
   const code = char.codePointAt(0) ?? 0
   return !INVISIBLE_RANGES.some(([low, high]) => code >= low && code <= high)
 }
 
-function subjectOf(key: string, raw: string): string {
+export function subjectOf(key: string, raw: string): string {
   const title = [...singleLine(raw)].filter(isVisible).join('')
   return `任务 ${key}：${title.length > 80 ? `${title.slice(0, 80)}…` : title}`
 }
@@ -57,7 +57,7 @@ function subtaskLine(sub: SubTask, task: Task, bot: string): string {
   return `- ${sub.key} [${STATUS_LABELS[sub.status]}] ${sub.title}　${owner}`
 }
 
-function commands(context: Context): { script: string; by: string } {
+export function commands(context: Context): { script: string; by: string } {
   return {
     script: `node ${shellQuote(context.scriptPath)}`,
     by: `--by ${shellQuote(context.bot)}`
@@ -66,15 +66,25 @@ function commands(context: Context): { script: string; by: string } {
 
 const DONE_RULE = '主人在面板跑过验收且全部通过后才能改，否则命令会拒绝'
 
-/** needsRelease：这个编号是需要发版的父任务，通过后进「待发布」。 */
-function statusCommands(id: string, context: Context, needsRelease = false): string[] {
+const parentRule = (label: string): string =>
+  `子任务全部完成后会自动${label}，一般不用手动改；没有子任务或本任务登记了用例时，${DONE_RULE}`
+
+/** parent：这个编号是父任务；needsRelease：它需要发版，通过后进「待发布」。 */
+function statusCommands(
+  id: string,
+  context: Context,
+  parent = false,
+  needsRelease = false
+): string[] {
   const { script, by } = commands(context)
   const finish = needsRelease
     ? [
-        `- 改为「待发布」（${DONE_RULE}）：${script} status ${id} release --note "验收通过" ${by}`,
+        `- 改为「待发布」（${parentRule('变成待发布')}）：${script} status ${id} release --note "验收通过" ${by}`,
         '- 「已完成」由主人发版后在面板点「发版」登记，不要对这个任务用 done。'
       ]
-    : [`- 改为「已完成」（${DONE_RULE}）：${script} status ${id} done --note "验收通过" ${by}`]
+    : [
+        `- 改为「已完成」（${parent ? parentRule('完成') : DONE_RULE}）：${script} status ${id} done --note "验收通过" ${by}`
+      ]
   return [
     `- 开工时：${script} status ${id} doing --note "开始处理" ${by}`,
     `- 交付时改为「待验收」：${script} status ${id} review --note "已交付：<一句话说明交付了什么>" ${by}`,
@@ -116,20 +126,23 @@ function conventions(
   ids: string[],
   rest: boolean,
   context: Context,
+  parent = false,
   needsRelease = false
 ): string[] {
+  const target = needsRelease ? '待发布' : '已完成'
   return [
     '--note 在 status 命令里可省略；命令成功会打印结果，失败会给出原因。',
     '派 worker 时，请把子任务编号和命令一并转交。',
     '',
     '—— 完成与验收约定 ——',
-    needsRelease
-      ? `交付时改到「待验收」。子任务改为「已完成」、父任务改为「待发布」：${DONE_RULE}。父任务的「已完成」由主人点「发版」登记。`
+    parent
+      ? `交付时改到「待验收」。子任务改为「已完成」：${DONE_RULE}。父任务何时改为「${target}」见上面的回写说明${needsRelease ? '，它的「已完成」由主人点「发版」登记' : ''}。`
       : `交付时改到「待验收」。改为「已完成」：${DONE_RULE}。`,
     '交付前先把代码提交到任务分支（不推送），再登记验收用例：',
     '每个子任务登记自己的验收用例（只放该子任务的场景，共用场景各放一份），不要只登记到父任务上。',
     ...ids.map((id) => `  ${acceptanceCommand(id, context)}`),
     ...(rest ? [REST_HINT] : []),
+    '操作类的自动用例要附截图：测试把截图写到 {REPORT_DIR}/screenshots/（测试代码里取环境变量 QA_REPORT_DIR），文件名以用例编号开头，编号后直接接扩展名或 -，如 T03.png、T03-1-打开菜单.png（只认 png / jpg / jpeg / webp，单张不超过 8 MB，每条最多 20 张）。',
     '需要主人目测的项写进清单 manifest.json 顶层的 manual（场景写在 acceptance.md 的场景表里），不要只写在文档里，例如：',
     '  "manual": [{ "id": "M01", "scenario": "S19", "title": "面板拖到最窄时没有横向滚动条" }]',
     '验收由主人在面板上运行，你不要代跑，也不要直接改数据文件。'
@@ -182,13 +195,13 @@ export function buildAssignMessage(
     '—— 状态回写方法 ——',
     COMMAND_HINT,
     `- 拆分：${script} add ${task.key} --title "<子任务标题>" --desc "<说明>" ${by}`,
-    ...statusCommands(task.key, context, task.needsRelease),
+    ...statusCommands(task.key, context, true, task.needsRelease),
     `子任务用子任务编号回写（下面以 ${example} 为例）：`,
     `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
     ...subtaskCommands(example, context),
     ...planCommands(registerIds, hasMore, context),
-    ...conventions(registerIds, hasMore, context, task.needsRelease),
-    '整套用例可以另外登记到父任务作整体验收：',
+    ...conventions(registerIds, hasMore, context, true, task.needsRelease),
+    '需要验几个子任务合在一起的效果时，才把整套用例登记到父任务；登记了就必须通过，父任务才会完成：',
     `  ${acceptanceCommand(task.key, context)}`
   ].join('\n')
   return { subject: subjectOf(task.key, task.title), body }

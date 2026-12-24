@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.8.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.12.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -80,6 +80,7 @@
 - 兼容：有「待发布」任务时，0.7.0 及更早版本会把整个任务文件判为损坏（不丢数据）；退回前先改掉该状态。没有「待发布」任务时旧版照常读写并保留 `needsRelease`。
 - 改状态、编辑都刷新 updatedAt；createdAt 不变。
 - 删除需二次确认（展开详情里的「删除」原地变为「确认删除」，3 秒内再按一次才删）。
+- 删除限制（0.9.0）：只有待处理的子任务、以及自身与全部子任务都待处理的任务能删。原因文案：进行中 / 待验收 / 待发布 / 已完成「已开始的任务不能删除，请改为已取消」；已取消「已取消的任务保留记录，不能删除」；任务待处理但有子任务不是待处理「有子任务已开始或已取消（T-3.1、T-3.2），不能删除」。后台在数据文件锁内判断，拒绝时 `started`，数据与方案存档不变。判定在 `src/domain/task-delete.ts`，`bin/task-gate.mjs` 有同样一份。回写命令不提供删除：`delete <编号>` 退出码 1，输出上述原因或「命令不支持删除，请主人在面板删除」，帮助里不列。面板「⋯」的「删除」置灰并写「删除（原因）」。
 - 筛选：状态（全部 / 未完成〔默认〕/ 各状态）、优先级（全部 / 高 / 中 / 低）；关键字搜索标题与来源。
 - 排序：截止日期升序（默认，无截止日期排最后）/ 优先级 / 最近更新。
 - 筛选与排序选项记住（面板 atom persist: plugin）。搜索关键字不记。
@@ -104,6 +105,8 @@
 - `BotInfo = { name, agent, specialty, paused }`（来自 `orca bot list`）。`tasks.bots` 读取失败抛 `code: 'orca_unavailable'`；本机 Orca 没有宿主方法 `bots.handoff`（旧版）时抛 `code: 'orca_outdated'`、message「当前 Orca 版本不支持指派，请更新 Orca」，供面板提示更新并禁用指派（其余任务功能照常）；`tasks.assign` 发送失败（任务未改动）按原因抛不同 code，message 均为简短中文：`orca_outdated`「当前 Orca 版本不支持指派，请更新 Orca」、`bot_not_found`「发送失败：找不到这个 Bot」、`bot_paused`「发送失败：Bot 已暂停」、`bots_disabled`「发送失败：Bot 功能已关闭」、`capability_denied`「发送失败：没有权限，请在 Orca 里给插件开启「给 Bot 发消息」」、`send_failed`「发送失败：Orca 没能完成发送」（其他原因）；原始原因只写插件日志（`orca.log`）。Bot 名为空 `invalid`，任务不存在 `not_found`，同一任务正在指派 `busy`，回写脚本准备失败 `cli_install_failed`。
 - `tasks.create` / `tasks.update` 可带 `needsRelease: boolean`（非布尔 `invalid`）。`tasks.release` 登记已发版：只看状态是否「待发布」（否则 `invalid`，任务不存在 `not_found`），改为已完成并记一条「主人、release → done、已登记发版」；不检查子任务和用例，不执行命令、不发消息。
 - 面板经 `tasks.setStatus` / `tasks.update` 改状态时，worker 记一条 `activity`，操作人为「主人」。
+
+- `tasks.delete` / `subtasks.delete` 另有错误代码 `started`（见第 3 节）。
 
 ## 5. 界面草图（右侧边栏面板；0.6.0 卡片版）
 
@@ -248,11 +251,11 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 - `status <编号> done` / `release` 先检查再改，检查与改状态在同一把数据文件锁内；改成其他状态、面板手动修改不检查；已是目标状态时提示无需更新，不检查。
 - 发版（最先检查，stderr 只加 `失败：`）：子任务改 `release` 拒绝；不需要发版的任务改 `release` 拒绝并提示用 `done`；需要发版的任务改 `done` 拒绝，未到「待发布」提示用 `release`，已在「待发布」提示等主人点「发版」。主人改成不需要发版后，`done` 按下面的检查处理。
-- 用哪份登记：自己登记了用自己的；子任务没登记时用父任务的登记和父任务的执行记录；都没有则拒绝。
+- 用哪份登记：自己登记了用自己的；子任务没登记时用父任务的登记和父任务的执行记录；都没有则拒绝（有子任务的父任务例外，见下）。
 - 通过：与当前登记（引用与产品提交）完全一致的面板执行里取最近开始的一次，须已正常结束且清单里每条用例通过。失败、没跑成、被停止、没结束、有用例没执行或被跳过、清单为空、记录读不出来都不算。退出码 0 与 3 都算通过，不看 `final_status`。终端手工执行的结果不算。
 - 本任务（子任务）同一登记（按该次 `request.json` 的 `taskId`、`itemId`、引用与产品提交认；旧版没写 `taskId`、`itemId` 的认不出归属，一律算在内）有比最近一条可读记录更新或同一秒的执行目录而 `run.json` 缺失、读不出来时，命令按没跑成拒绝，不退回用更早的结果（面板显示不变）；重新验收通过后放行。`run.json` 先写临时文件再改名；命令在锁内调用 `ps`、`git` 各限时 4 秒，超时即拒绝。
 - 登记改成不同内容后旧结果作废；内容相同的重复登记、换回原内容时原结果仍有效。
-- 父任务另要求未取消的子任务全部「已完成」，且父任务自己登记的用例通过。`release` 与 `done` 用同一套检查。
+- 父任务另要求未取消的子任务全部「已完成」，父任务自己登记了用例的还须通过。有子任务且没登记的父任务，没有未关闭子任务且至少一个「已完成」即通过；全部取消按没登记拒绝。没有子任务的任务与子任务规则不变。`release` 与 `done` 用同一套检查。
 - 人工用例：自动用例检查通过后再查清单 `manual` 里的用例，规则见「人工用例」。
 - 拒绝：退出码 1，状态、操作记录、派发关联不变；stderr 为 `失败：<编号> 不能改为「<已完成|待发布>」：<原因>`，借用父任务登记时原因前加「（用父任务 T-n 登记的用例）」。多种原因只报一个，顺序：发版 → 子任务没完成 → 用例。
 - 判定在 `bin/task-gate.mjs`，须与面板判定（`acceptance-runs.ts`、`acceptance-run.ts`）一致。
@@ -280,7 +283,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 请求
 
-`subtasks.create` / `update` / `delete` / `assign` / `link` / `plan`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `mark` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
+`subtasks.create` / `update` / `delete` / `pass` / `assign` / `link` / `plan`、`tasks.progress`、`acceptance.cases` / `start` / `status` / `stop` / `mark` / `openShot` / `projects` / `detect` / `saveProject` / `removeProject`，入参出参见 `src/protocol.ts`。
 
 ### 规则
 
@@ -316,20 +319,59 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 指派消息写明：需要主人目测的项写进清单的 `manual`，不要只写在文档里，并给一行格式示例。
 - 0.7.0 忽略 `manual`；只有人工用例的清单在 0.7.0 里提示格式不对。
 
+### 就地验收、截图、直接通过、步骤条（0.9.0）
+
+- 子任务「用例」页点「验收」立即开始跑、不跳页，就地显示进度与用时、停止、结论、逐条结果与人工标记，跑过后按钮叫「重新验收」；借用父任务登记时跑父任务的用例、结果记在父任务上。只有人工用例时没有按钮，写「只有人工用例，逐条标记即可」。停在该页执行中时每秒更新。任务卡片「验收」页的按钮仍打开用例页。
+- 用例页与子任务「用例」页分「自动用例（N）」「人工用例（N）」两组，没有的组不显示，人工计数在人工组标题下。
+- 截图约定：测试写到 `{REPORT_DIR}/screenshots/`（即 `<证据目录>/raw/<suite>/screenshots/`；测试代码里取环境变量 `QA_REPORT_DIR`），文件名为用例编号后直接接扩展名或 `-`，同时匹配多个编号的只归给最长的那个。只认 png / jpg / jpeg / webp、不超过 8 MB 的普通文件，软链接（文件与 `screenshots` 目录）不认，解析后须仍在本次执行目录内；每条最多 20 张，按文件名排序（数字按大小）。`AcceptanceRun.shots`（用例编号 → 文件名）只含当前登记最近一次执行，没有则缺省；列截图失败不影响执行状态。指派消息写明该约定。
+- `acceptance.openShot { taskId, subId, runId, caseId, name }`：后台重新列一遍，只打开列出来的文件（macOS `open`、Linux `xdg-open`、Windows `explorer.exe`，不经过 shell）。执行编号不是最近一次或文件不在列表里 `not_found`，系统打不开 `open_failed`。
+- `subtasks.pass { taskId, subId }`：子任务与父任务都没登记且子任务未关闭时，改为已完成，记「主人 · 没有验收用例，主人直接通过」。锁内检查；`not_found`、`closed`、`has_cases`（「已登记验收用例，请在用例页验收」）。面板点击后就地确认「没有验收用例，确认直接通过？子任务会改为已完成」。命令没有入口，完成检查不变。
+- 步骤条为五步：方案 → 开发 → 测试 → 审查 → 验收。「验收」不能由 `progress --stage` 设置。看子任务自己的登记，没登记看父任务的：子任务已完成，或当前登记的自动用例最近一次面板验收全部通过且人工用例全部通过（只有人工用例的看人工）为完成；正在跑、有失败、没跑成、被停止、人工用例标了一部分或有失败为进行中；没跑过也没标过、没有登记、状态未读到、已取消且未全部通过为未到。验收点亮时前四步算完成；没汇报过阶段但验收点亮或完成时也显示步骤条。
+
+### 截图缩略图与验收联动状态（0.10.0）
+
+- `acceptance.shotImages { taskId, subId, runId, caseId }` → `{ images: ({ name, src } | { name, error })[] }`。后台重新列一遍（规则同 `openShot`），复制到宿主方法 `storage.imagesDir` 给出的目录下 `shots/<登记所在 id>/<runId>/<内容指纹>.<扩展名>`，清掉同一 id 其他执行的副本。`not_found` 同 `openShot`（含该用例没有截图），宿主没有该方法 `unsupported`。
+- 联动规则见 README「验收联动状态」。实现：`src/integration/acceptance-verdict.ts` 在锁外读结论（通过的口径直接用 `bin/task-gate.mjs` 的 `checkGate`）；`acceptance-link.ts` 在数据锁内核对登记与标记未变后，由 `src/domain/acceptance-link.ts` 按最新数据改状态。没有变化不写文件、不推送；一次只跑一个，运行中的请求合并为结束后补一次。
+- `activity` 条目新增可缺字段 `link: { kind: 'passed' | 'failed' | 'recovered', registered }`（`registered` = 引用与排序后的产品提交），只有联动写；旧版与命令回写原样保留。
+- 结论时间须晚于最后一次状态变更，且不早于启用时间（早于启用时间一律不改）。人工标记按实际时间记；只有恰与该任务最后一次状态变更同一毫秒时记晚 1 毫秒以分出先后，启用时间不参与推后。
+- 父任务已取消时，子任务也不自动改。
+- 一轮联动里执行目录只扫一遍（`bin/task-gate.mjs` 的 `scanRuns`，经参数传给 `checkGate`，命令行不传、行为不变）。通过 / 失败结论在内存里跨轮保留，执行记录、退出记录、标记都没变就直接用。
+- 截图按不跟软链接的方式打开，按打开到的文件核对后限量读取。
+- 一次联动从头到尾只用开始时的数据目录；换目录或 worker 停用后，不再开始新的读写（含补跑的一轮）。
+
+### 没登记用例的父任务自动完成（0.12.0）
+
+- 判定在 `src/domain/acceptance-link.ts` 的 `linkTask`，不读执行记录：父任务有子任务、没有登记、状态未完成未取消，子任务没有未关闭的且至少一个已完成，且最后一次子任务完成时间晚于父任务最后一次状态变更、不早于启用时间。例外：父任务最后一次状态变更是非主人（操作人不是「主人」）改为「待验收」时，从后往前跳过非主人改成「待验收」的记录和联动写的完成记录（`link.kind` 为 `passed`），拿遇到的第一条状态变更的时间比较（没有则用创建时间）；主人改回、发版登记、连带退回因此仍挡得住。
+- 操作记录为「主人 · 子任务已全部完成，自动改为已完成（或待发布）」，`link: { kind: 'passed', registered: '' }`，因此联动完成的子任务失败退回时它一起退回（规则同有登记的父任务）。
+- 指派消息：父任务的回写说明写明子任务全部完成后会自动完成；整套用例只在需要验子任务合在一起的效果时登记到父任务。
+
+### 打回修复（0.11.0）
+
+- `acceptance.sendBack { taskId, subId, ref, products, runId, caseIds }` → `Task`。后四项是面板当时显示的登记、执行、待打回编号；后台按最新数据重算，不一致 `stale`。另有 `no_assignee`、`closed`（已完成 / 待发布 / 已取消）、`busy`、`not_found`、`invalid`、`cli_install_failed` 与指派的发送错误；发出后记录失败时 message 为「已发给 Bot「X」，但记录失败，请不要重复打回：…」。成功推送 `tasks.changed`。
+- 发出后记录失败时，后台在内存里记着这次：同一对象再来请求先补记录，补上且请求里有发过的用例就直接返回 `Task` 不重发，补不上继续报记录失败、不发。插件进程重启后记不住，再点会重发。
+- `subId` 传正在看的子任务；借用父任务用例时记到父任务上，子任务已完成 / 已取消则 `closed`。
+- `activity` 条目可缺字段 `sendBack: { registered, runId, caseIds, reasons? }`（`reasons`：编号 → 打回时的人工原因）：`action: 'assign'`、`by: '主人'`、`from` 为原 assignee、`to` 为收件 Bot、`note: '打回修复：…'`；同时追加 `assignHistory`（含 chatId）。记在登记所在的对象上，不改 `assignee`、`status`。旧版与命令读写保留该字段。
+- 规则在 `src/domain/send-back.ts`（面板与后台共用）：只认同一登记且同一 `runId` 的打回记录；没打回过的编号，或人工原因与最近一次打回它时不同，才算待打回；原因没改只是重标不算。
+- 消息（`src/domain/send-back-message.ts`）：引用内容去控制字符与不可见字符；每条写成「[序号] 编号「标题」（自动 / 人工用例）」一行，任务、子任务、用例标题都放在「」里（自带的「」换成『』），重新登记命令带上次登记的 `--workdir`（没有时注明要在项目目录里执行），原因与报错摘要逐行加「> 」；正文不超过 65536，超长时依次压缩截图列表、报错摘要、标题，最后才截原因，并注明。
+- 不影响联动：`lastChange` 不认这类指派条目。
+
 ### 文件
 
-`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
+`src/domain/send-back.ts`、`send-back-message.ts`；`src/integration/send-back.ts`；`src/domain/acceptance-link.ts`、`image-header.ts`；`src/integration/acceptance-link.ts`、`acceptance-verdict.ts`、`shot-images.ts`；`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-delete.ts`、`acceptance-shots.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`、`acceptance-shots.ts`、`open-file.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
 
 ### 界面
 
 ```
 
-卡片（仅有子任务时多一行进度条）：子任务 1/3 · 1 个待验收 / 子任务已全部完成，可确认任务
+卡片（仅有子任务时多一行进度条）：子任务 1/3 · 1 个待验收 / 子任务已全部完成，还差本任务验收（父任务登记了用例）/ 子任务已全部完成，可确认任务（没登记）
 展开区的「子任务」页：
 [＋ 添加]
 (已完成) T-3.1 标题 (阶段)(Bot) › Bot：单独指派的名字 / 跟随 X / 未指派
 未归类派发（n） 标题 [归到子任务 ▾]
-验收 orca@1a2b3c4 [验收] 没登记时只写「Bot 还没登记验收用例」
+验收 orca@1a2b3c4 [验收] → 结果与提示：本任务的用例还没在面板验收，请点「验收」 / 上次验收没有跑完，请重新验收 /
+还差 N 条人工用例 / 验收未通过：编号（红字）/ 还差子任务：T-3.1 / 验收用例已通过，可改为已完成（或待发布）
+没登记时：没有子任务或子任务全部取消写「Bot 还没登记验收用例」；有子任务没做完写「有子任务时可以不登记用例，子任务全部完成后自动完成」；
+都完成而任务未完成写「子任务已全部完成，可在上面改为已完成（或待发布）」；已完成 / 待发布 / 已取消且有子任务时不显示
 验收用例页（点「验收」进入，替换整个面板）：‹ 返回 → 代码与用例版本 → [开始验收 / 停止 / 重新验收]、进度与用时
 → 整体结果 → 逐条用例（失败的带原因首行，点开看场景与完整原因）
 顶部显示所属项目根目录；项目没设置时给「去设置」（按任务预填，保存后回到用例页），对不上时给「查看设置」
@@ -337,8 +379,8 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 保存（出错写在对应项下面）、删除（二次确认）；未保存的内容重开面板仍在
 子任务详情（替换整个面板；0.6.1）：‹ 返回 T-3 / 刷新 → 标题行（编号、标题、状态、推进、Bot、「⋯」；换行、待发让位、删除确认、
 旧版退回同任务卡片，删除后回到列表；Bot 下拉放宽到能写全「跟随 X」）→ 描述（没有时「没有描述」）→
-进展总览卡（浅灰底，切标签时常驻：上半是四段步骤，汇报过阶段就显示、不看状态，以最后一次汇报到的阶段为准：
-之前的为完成、之后的为未到，汇报到的那步在待处理 / 进行中时为进行中、已取消时为完成，待验收 / 已完成则四步全完成；
+进展总览卡（浅灰底，切标签时常驻：上半是五段步骤（第五步「验收」见上节），汇报过阶段就显示、不看状态，以最后一次汇报到的阶段为准：
+之前的为完成、之后的为未到，汇报到的那步在待处理 / 进行中时为进行中、已取消时为完成，待验收 / 已完成则前四步全完成；
 下半是最新进展原文和「操作人 · 多久前」；
 两样都有才有分隔线，都没有则不显示）→ 标签页
 [进度] [方案] [用例] [记录 N]
@@ -346,13 +388,13 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 [方案] 来源行「文件名 · 登记人 · 时间」与路径（用户目录写成 `~`；文字登记写「文字说明 · 登记人 · 时间」，不显示路径）→ 全文（Markdown）；
 超出 60000 字时末尾写「内容过长，只显示前 60000 字，完整内容见原文档」；没登记写「还没有登记方案」，读取中显示占位块，读不到给原因与「重试」。
 切到该页才读，停在该页时登记更新自动换新内容
-[用例] 用例（N）、代码版本与「验收」（打开用例页，不直接执行）→ 最近一次结果 → 逐条用例（行同用例页：标记为当前登记最近一次面板验收，
+[用例] 用例（N）、代码版本与「验收」（就地执行）→ 最近一次结果 → 逐条用例（行同用例页：标记为当前登记最近一次面板验收，
 没跑过为待执行，登记变了旧结果作废）；切到该页才读清单；读不到给原因与「重试」，项目没设置给「去设置」，没登记写「Bot 还没登记验收用例」。
-子任务自己没登记而父任务登记了时，显示父任务的用例与结果并写「来自父任务 T-3 的登记」，「验收」打开父任务的用例页。
-从用例页返回子任务时停在「用例」页。停在该页执行中时，标记最多晚 15 秒更新
+子任务自己没登记而父任务登记了时，显示父任务的用例与结果并写「来自父任务 T-3 的登记」，「验收」就地执行父任务的用例。
+停在该页执行中时每秒更新
 [记录 N] 合并、默认 3 条、展开收起同任务卡片；「添加子任务」「更新进展」「阶段 A → B」（原先没有阶段写「阶段 B」）；
 添加、指派、进展与阶段记录不合并并隔断合并；不列指派历史
-步骤条需要 `ui.has('Steps')`，没有时退回文字「方案 ✓ ─ 开发 ● ─ 测试 ○ ─ 审查 ○」。
+步骤条需要 `ui.has('Steps')`，没有时退回文字「方案 ✓ ─ 开发 ● ─ 测试 ○ ─ 审查 ○ ─ 验收 ○」。
 添加 / 编辑子任务：同一表单，只有标题与描述；草稿未保存时重开面板仍在。
 
 ```
@@ -360,7 +402,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 面板可见时每 15 秒刷新任务列表，派发进度只读展开的卡片或打开的详情；隐藏时不发请求，重新可见后立即补一次；同一任务的进度读取不重叠。
 - 进度读取失败保留上次结果并提示「暂时取不到最新进度（上次 HH:mm）」；后台返回 `error` 时提示「部分进度暂时取不到」。
 - 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
-- 点「验收」只列清单；点「开始验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），卡片与子任务「用例」页随列表节奏读；重新登记后旧状态不显示。
+- 用例页点「开始验收」、子任务「用例」页点「验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），子任务「用例」页执行中同样每秒读，卡片随列表节奏读；重新登记后旧状态不显示。
 - 面板不提供修改阶段、取消手动归类、给已归类派发追加子任务的入口。
 - 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
 ```

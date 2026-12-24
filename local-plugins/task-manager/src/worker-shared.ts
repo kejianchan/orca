@@ -4,6 +4,7 @@ import type { Task } from './domain/task-model'
 import { installCli } from './integration/cli-installer'
 import type { RunOrca } from './integration/orca-cli'
 import { HandoffError, sendHandoff } from './integration/orca-host-handoff'
+import type { OpenFile } from './integration/open-file'
 import type { TaskFileStore } from './storage/task-file-store'
 
 /** worker 对外部世界的依赖；测试注入替身，绝不真的执行 orca。 */
@@ -12,6 +13,8 @@ export type WorkerDeps = {
   runOrca: RunOrca
   /** 插件安装目录（含 bin/task.mjs）。 */
   pluginDir: string
+  /** 用系统程序打开文件（看截图）。 */
+  openFile: OpenFile
 }
 
 export type WorkerContext = {
@@ -19,6 +22,8 @@ export type WorkerContext = {
   /** 每次请求取一次：数据目录随环境变量走。 */
   store: () => TaskFileStore
   changed: (count: number) => void
+  /** 后台按验收结论联动一次状态。 */
+  link: () => void
   deps: (options?: { timeoutMs?: number }) => WorkerDeps
 }
 

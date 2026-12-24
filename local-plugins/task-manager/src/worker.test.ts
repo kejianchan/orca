@@ -17,6 +17,7 @@ import * as main from './worker'
 import { errorCode } from './type-guards'
 import type { Task } from './domain/task-model'
 import { DATA_DIR_ENV } from './storage/task-file-store'
+import { registrationOf, writeFakeRun } from './storage/task-cli-gate.fixture'
 
 // 真实插件目录（含 bin/task.mjs）；回写脚本会被复制到临时数据目录下。
 const PLUGIN_DIR = dirname(import.meta.dirname)
@@ -190,6 +191,7 @@ test('改状态与删除', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: the thrown worker error carries a string code, and the invalid-input cases deliberately bypass the types.
     (e: unknown) => errorCode(e) === 'invalid'
   )
+  await w().request('tasks.setStatus', { id: t.id, status: 'todo' })
   assert.deepEqual(await w().request('tasks.delete', { id: t.id }), { ok: true })
   assert.deepEqual((await w().request('tasks.list')).tasks, [])
   await assert.rejects(
@@ -589,4 +591,92 @@ test('acceptance.mark：面板拿的是旧登记时 code 为 stale，没有写�
   }
   assert.equal(code, 'stale')
   assert.equal(await readdir(join(dir, 'acceptance-manual')).catch(() => null), null)
+})
+
+test('验收联动：标完最后一条即完成并推送；改回后不覆盖；截图在旧版 Orca 上 unsupported', async () => {
+  const task = await w().request('tasks.create', { title: '人工验收', status: 'review' })
+  const file = join(dir, 'tasks.json')
+  const data = JSON.parse(await readFile(file, 'utf8'))
+  const acceptance = registrationOf()
+  data.tasks[0].acceptance = acceptance
+  await writeFile(file, JSON.stringify(data))
+  await mkdir(join(dir, 'acceptance-manual'), { recursive: true })
+  const { ref, products } = acceptance
+  await writeFile(
+    join(dir, 'acceptance-manual', `${task.id}.json`),
+    JSON.stringify({
+      registrations: [{ ref, products, manual: ['M1'], manualOnly: true, marks: {} }]
+    })
+  )
+  const listed = async (): Promise<Task> => {
+    await w().request('tasks.list')
+    await main.linkSettled()
+    return (await w().request('tasks.list')).tasks[0]
+  }
+  assert.equal((await listed()).status, 'review')
+  await main.linkSettled()
+  const posts = w().posts.length
+
+  await writeFile(
+    join(dir, 'acceptance-manual', `${task.id}.json`),
+    JSON.stringify({
+      registrations: [
+        {
+          ref,
+          products,
+          manual: ['M1'],
+          manualOnly: true,
+          marks: {
+            M1: {
+              status: 'passed',
+              reason: '',
+              by: '主人',
+              at: new Date(Date.now() + 1).toISOString()
+            }
+          }
+        }
+      ]
+    })
+  )
+  await new Promise((r) => setTimeout(r, 5))
+  const done = await listed()
+  assert.equal(done.status, 'done')
+  assert.equal(done.activity.at(-1)?.link?.kind, 'passed')
+  assert.equal(w().posts.length, posts + 1)
+
+  await new Promise((r) => setTimeout(r, 5))
+  await w().request('tasks.setStatus', { id: task.id, status: 'review' })
+  assert.equal((await listed()).status, 'review')
+
+  // 截图：宿主没有 storage.imagesDir 时 unsupported；有时给出可直接用的 src。
+  await writeFakeRun(dir, { taskId: task.id, itemId: task.id })
+  const shots = join(dir, 'acceptance-runs/acc-1/evidence/demo/r1/raw/s/screenshots')
+  await mkdir(shots, { recursive: true })
+  await writeFile(join(shots, 'T1.png'), 'not an image')
+  const input = { taskId: task.id, subId: null, runId: 'acc-1', caseId: 'T1' }
+  const images = join(dir, 'images')
+  const withImagesDir = async (has: boolean): Promise<TestWorker> => {
+    await worker?.deactivate()
+    worker = await mountWorker({
+      ...main,
+      default: (orca: Parameters<typeof main.default>[0]) =>
+        main.default({
+          ...orca,
+          host: {
+            ...orca.host,
+            has: (name: string) => (name === 'storage.imagesDir' ? has : orca.host.has(name)),
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in for a host method newer than the generated types.
+            call: (async () => ({ path: images })) as unknown as typeof orca.host.call
+          }
+        })
+    })
+    return worker
+  }
+  await assert.rejects(
+    (await withImagesDir(false)).request('acceptance.shotImages', input),
+    (e: unknown) => errorCode(e) === 'unsupported'
+  )
+  assert.deepEqual(await (await withImagesDir(true)).request('acceptance.shotImages', input), {
+    images: [{ name: 'T1.png', error: '不是静态的 png / jpg / webp 图片' }]
+  })
 })

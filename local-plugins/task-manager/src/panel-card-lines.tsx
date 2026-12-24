@@ -2,6 +2,8 @@
 import { Badge, Box, Progress, Text } from 'orca'
 import { isClosed, type Task, type TaskPriority, type TaskStatus } from './domain/task-model'
 import { dueState, overdueDays } from './domain/task-rules'
+import { allPassed } from './panel-acceptance'
+import { registrationKey } from './panel-progress-state'
 import { subtaskCounts } from './panel-format'
 import { RICH } from './panel-ui'
 
@@ -77,7 +79,13 @@ export function SubtaskLine({ task }: { task: Task }) {
   let text = `${done}/${total}`
   // 待发布时任务已经确认过，卡片另有发版提示。
   if (done === total && !isClosed(task.status) && task.status !== 'release') {
-    text += ' · 子任务已全部完成，可确认任务'
+    const ref = task.acceptance
+    if (!ref) {
+      text += ' · 子任务已全部完成，可确认任务'
+    } else if (!allPassed(task.id, registrationKey(ref))) {
+      // 只看已读到的执行状态，收起的卡片不为此发请求。
+      text += ' · 子任务已全部完成，还差本任务验收'
+    }
   } else if (review > 0) {
     text += ` · ${review} 个待验收`
   }

@@ -22,7 +22,7 @@ const documentText = lazyZodSchema(() => z.string().max(LIMITS.maxDocumentLength
 // The formats Orca checks from their header before any decoder runs (plugin-image-format.ts).
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|webp)$/i
 
-/** A file inside the plugin: relative, `/`-separated, no `.`/`..` segments, never a URL. */
+/** An image file path inside the plugin or its data images folder: relative, `/`-separated, no `.`/`..` segments, never a URL. */
 export function isPluginDeclarativeImagePath(path: string): boolean {
   return (
     IMAGE_EXTENSION.test(path) &&
@@ -60,7 +60,11 @@ const imageProps = lazyZodSchema(() =>
       alt: label,
       size: z.enum(['xs', 'sm', 'md', 'lg', 'full']).optional(),
       fit: z.enum(['contain', 'cover']).optional(),
-      rounded: flag
+      rounded: flag,
+      /** Catalog 6: `data` reads from the folder `storage.imagesDir` names; default `plugin`. */
+      source: z.enum(['plugin', 'data']).optional(),
+      /** Catalog 6: the image enlarges inside Orca on a click or key press. */
+      zoom: flag
     })
     .strict()
 )

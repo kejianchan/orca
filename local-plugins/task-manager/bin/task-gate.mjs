@@ -54,19 +54,37 @@ const isRunRecord = (v) =>
 const productKey = (products) => [...products].sort().join(' ')
 
 /**
- * 与当前登记完全一致的执行里最近开始的一次，没有则 record 为 undefined。
- * lost = 本任务同一登记有更新的一次（或同一秒分不出先后）而 run.json 缺失、读不出来：不能退回用更早的结果。
+ * 读一遍执行目录：run.json 合格的给 record；缺失、读不出来的给启动前写下的 request.json。
+ * 插件后台一轮要判很多份登记，自己记住这里的结果再传给 checkGate，目录只读一遍。
  */
-async function latestRun(root, taskId, itemId, acceptance) {
+export async function scanRuns(root) {
   let names
   try {
     names = await readdir(root)
   } catch (error) {
     if (error.code === 'ENOENT') {
-      return { record: undefined, lost: false }
+      return []
     }
     throw error
   }
+  return Promise.all(
+    names.map(async (name) => {
+      const record = await readJson(join(root, name, 'run.json'))
+      if (isRunRecord(record)) {
+        return { record }
+      }
+      const stamp = RUN_DIR.exec(name)?.[1]
+      return { stamp, request: stamp ? await readJson(join(root, name, 'request.json')) : null }
+    })
+  )
+}
+
+/**
+ * 与当前登记完全一致的执行里最近开始的一次，没有则 record 为 undefined。
+ * lost = 本任务同一登记有更新的一次（或同一秒分不出先后）而 run.json 缺失、读不出来：不能退回用更早的结果。
+ */
+export async function latestRun(root, taskId, itemId, acceptance, scan = scanRuns) {
+  const entries = await scan(root)
   const products = productKey(acceptance.products)
   const isCurrent = (v) => v.ref === acceptance.ref && productKey(v.products) === products
   const records = []
@@ -76,28 +94,21 @@ async function latestRun(root, taskId, itemId, acceptance) {
     typeof v.taskId === 'string' &&
     typeof v.itemId === 'string' &&
     (v.taskId !== taskId || v.itemId !== itemId)
-  await Promise.all(
-    names.map(async (name) => {
-      const record = await readJson(join(root, name, 'run.json'))
-      if (isRunRecord(record)) {
-        if (record.taskId === taskId && record.itemId === itemId && isCurrent(record)) {
-          records.push(record)
-        }
-        return
+  for (const { record, stamp, request } of entries) {
+    if (record) {
+      if (record.taskId === taskId && record.itemId === itemId && isCurrent(record)) {
+        records.push(record)
       }
-      // 靠启动前写下的 request.json 认任务和登记；它也读不出来的无法认领。
-      const stamp = RUN_DIR.exec(name)?.[1]
-      const request = stamp ? await readJson(join(root, name, 'request.json')) : null
-      if (
-        isRecord(request) &&
-        isStrings(request.products) &&
-        isCurrent(request) &&
-        !isOthers(request)
-      ) {
-        lostAt.push(stamp)
-      }
-    })
-  )
+    } else if (
+      // 靠 request.json 认任务和登记；它也读不出来的无法认领。
+      isRecord(request) &&
+      isStrings(request.products) &&
+      isCurrent(request) &&
+      !isOthers(request)
+    ) {
+      lostAt.push(stamp)
+    }
+  }
   const record = records.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
   const seen = record ? record.startedAt.replace(/\D/g, '').slice(0, 14) : ''
   return { record, lost: lostAt.some((stamp) => stamp >= seen) }
@@ -302,9 +313,9 @@ async function manualReason(dataDir, itemId, acceptance, dir, record) {
 }
 
 /** 这份登记没通过的原因（先自动用例，再人工用例）；通过返回 null。 */
-async function runReason(dataDir, taskId, itemId, acceptance) {
+async function runReason(dataDir, taskId, itemId, acceptance, scan) {
   const root = join(dataDir, 'acceptance-runs')
-  const { record, lost } = await latestRun(root, taskId, itemId, acceptance)
+  const { record, lost } = await latestRun(root, taskId, itemId, acceptance, scan)
   if (lost) {
     return BLOCKED
   }
@@ -337,6 +348,19 @@ async function runReason(dataDir, taskId, itemId, acceptance) {
     : notAllPassed(passed, total)
 }
 
+/** 删除相关的拒绝原因（能删返回 null）；与 src/domain/task-delete.ts 一致（改这里时必须同步改那边）。 */
+export function deleteRefusal(task, item) {
+  if (item.status !== 'todo') {
+    return item.status === 'cancelled'
+      ? '已取消的任务保留记录，不能删除'
+      : '已开始的任务不能删除，请改为已取消'
+  }
+  const started = item === task ? (task.subtasks ?? []).filter((s) => s.status !== 'todo') : []
+  return started.length === 0
+    ? null
+    : `有子任务已开始或已取消（${started.map((s) => s.key).join('、')}），不能删除`
+}
+
 /** 发版相关的拒绝（先于子任务与用例检查）；status 为 done 或 release，不拦返回 null。 */
 export function releaseRefusal(task, item, status) {
   if (status === 'release') {
@@ -357,9 +381,9 @@ export function releaseRefusal(task, item, status) {
 
 /**
  * item（task 本身或它的子任务）能否改为已完成 / 待发布：能返回 null，否则返回原因。
- * 父任务先看子任务；子任务没登记时用父任务的登记和父任务的执行记录。
+ * 父任务先看子任务；没登记的父任务有子任务都完成即可。子任务没登记时用父任务的登记和父任务的执行记录。
  */
-export async function checkGate(dataDir, task, item) {
+export async function checkGate(dataDir, task, item, scan) {
   if (item === task) {
     const open = (task.subtasks ?? []).filter(
       (s) => s.status !== 'done' && s.status !== 'cancelled'
@@ -367,13 +391,17 @@ export async function checkGate(dataDir, task, item) {
     if (open.length > 0) {
       return `还有子任务没完成：${open.map((s) => s.key).join('、')}`
     }
+    // 全部取消不算完成。
+    if (!task.acceptance && task.subtasks?.some((s) => s.status === 'done')) {
+      return null
+    }
   }
   const source = item.acceptance ? item : task.acceptance ? task : null
   if (!source) {
     return NO_REGISTRATION
   }
   // 读记录或查进程出错一律按没跑成，不放行。
-  const reason = await runReason(dataDir, task.id, source.id, source.acceptance).catch(
+  const reason = await runReason(dataDir, task.id, source.id, source.acceptance, scan).catch(
     () => BLOCKED
   )
   return reason === null || source === item

@@ -1,13 +1,15 @@
 // 后台验收的进程不变量：只有一份在跑；停止只结束本次进程组；启动失败不留残余；历史执行按需读。
 import { execFile, spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { assert, test } from 'orca/testing'
 import { saveProject } from './acceptance-projects'
+import { registrationOf, writeFakeRun } from '../storage/task-cli-gate.fixture'
 import {
   acceptanceStatus,
+  openShot,
   readAcceptanceResult,
   startAcceptance,
   stopAcceptance
@@ -203,6 +205,68 @@ test('状态与最近结果只读需要的那次执行', async () => {
     }
     assert.equal((await acceptanceStatus(target)).run?.runId, 'new')
     assert.equal((await readAcceptanceResult(target))?.runId, 'new')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('截图：只认本次执行目录里的普通图片；请求里的越权值打不开任何文件', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'acc-shot-'))
+  try {
+    const data = join(root, 'data')
+    const run = { taskId: 't', itemId: 't', ids: ['T03', 'T03-2', 'T04', 'T05'] }
+    await writeFakeRun(data, { ...run, runId: 'old', startedAt: '2026-01-01T00:00:00Z' })
+    await writeFakeRun(data, { ...run, runId: 'new', startedAt: '2026-01-02T00:00:00Z' })
+    const raw = join(data, 'acceptance-runs', 'new', 'evidence', 'demo', 'r1', 'raw')
+    const shots = join(raw, 'suite-1-command', 'screenshots')
+    await mkdir(shots, { recursive: true })
+    for (const name of ['T03-10-b.png', 'T03-2-a.png', 'T03.png', 'T030.png', 'T03.gif']) {
+      await writeFile(join(shots, name), 'x')
+    }
+    await writeFile(join(shots, 'T03-big.png'), 'x'.repeat(8 * 1024 * 1024 + 1))
+    const outside = join(root, 'outside')
+    await mkdir(outside)
+    await writeFile(join(outside, 'T04.png'), 'secret')
+    await symlink(join(outside, 'T04.png'), join(shots, 'T03-link.png'))
+    // screenshots 目录本身是软链接；上层 suite 目录是软链接。
+    await mkdir(join(raw, 'suite-2-command'))
+    await symlink(outside, join(raw, 'suite-2-command', 'screenshots'))
+    await mkdir(join(root, 'away', 'screenshots'), { recursive: true })
+    await writeFile(join(root, 'away', 'screenshots', 'T05.png'), 'secret')
+    await symlink(join(root, 'away'), join(raw, 'suite-3-command'))
+
+    const target = { dataDir: data, taskId: 't', itemId: 't', acceptance: registrationOf() }
+    const status = await acceptanceStatus(target)
+    // T03-2-a.png 同时匹配两个编号，只归给更长的 T03-2。
+    assert.deepEqual(status.run?.shots, {
+      T03: ['T03-10-b.png', 'T03.png'],
+      'T03-2': ['T03-2-a.png']
+    })
+
+    const opened: string[] = []
+    const open = async (path: string): Promise<void> => {
+      opened.push(path)
+    }
+    const shot = { runId: 'new', caseId: 'T03', name: 'T03.png' }
+    for (const bad of [
+      { ...shot, name: '../x.png' },
+      { ...shot, name: '../screenshots/T03.png' },
+      { ...shot, name: 'T030.png' },
+      { ...shot, name: 'T03-2-a.png' },
+      { ...shot, name: 'T03-link.png' },
+      { ...shot, caseId: 'T04', name: 'T04.png' },
+      { ...shot, caseId: '__proto__' },
+      { ...shot, runId: 'old' },
+      { ...shot, runId: '../new' }
+    ]) {
+      assert.equal(await codeOf(openShot(target, bad, open)), 'not_found')
+    }
+    assert.deepEqual(opened, [])
+    await openShot(target, shot, open)
+    assert.equal(opened.length, 1)
+    assert.match(opened[0], /suite-1-command\/screenshots\/T03\.png$/)
+    const failing = () => Promise.reject(new Error('no viewer'))
+    assert.equal(await codeOf(openShot(target, shot, failing)), 'open_failed')
   } finally {
     await rm(root, { recursive: true, force: true })
   }

@@ -13,6 +13,7 @@ import {
   read,
   set
 } from 'orca'
+import { subtaskDeleteRefusal } from './domain/task-delete'
 import type { SubTask, Task } from './domain/task-model'
 import { reloadDetailCases } from './panel-acceptance-state'
 import { AssignControl, AssignError, ReassignHint, isPicking } from './panel-assign'
@@ -42,6 +43,7 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
   const menu: MenuTarget = {
     id: sub.id,
     key: sub.key,
+    deleteRefusal: subtaskDeleteRefusal(sub),
     edit: () => openSubEdit(task.id, sub),
     confirmDelete: () => pressDeleteSub(task.id, sub.id)
   }
@@ -93,7 +95,7 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
           没有描述
         </Text>
       )}
-      <SubtaskOverview sub={sub} />
+      <SubtaskOverview task={task} sub={sub} />
       <Tabs
         label="子任务内容"
         value={read(detailTabAtom)}

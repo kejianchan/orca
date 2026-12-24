@@ -209,10 +209,12 @@ export type PluginsApi = {
     key: string
     value: PluginJsonValue
   }) => Promise<{ ok: true } | { ok: false; error: string }>
-  /** An image file inside a components panel's plugin, or null; see plugin-panel-image.ts. */
+  /** An image file of a components panel's plugin, or null; see plugin-panel-image.ts. */
   panelImage?: (args: {
     sessionToken: string
     path: string
+    /** `data`: relative to the plugin's data images folder; omitted: the plugin folder. */
+    source?: 'plugin' | 'data'
   }) => Promise<{ contentType: string; bytes: Uint8Array } | null>
   /** Pins a Git install input to an exact commit without downloading it. */
   resolveGitSource: (args: { url: string; ref: string }) => Promise<PluginGitSourceResolution>

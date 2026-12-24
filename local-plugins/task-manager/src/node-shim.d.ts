@@ -1,9 +1,10 @@
 // 插件不引入 npm 依赖（没有 @types/node）：这里只声明插件用到的 Node 接口。
 declare module 'node:fs/promises' {
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
+  export function readFile(path: string): Promise<Uint8Array>
   export function writeFile(
     path: string,
-    data: string,
+    data: string | Uint8Array,
     options?: 'utf8' | { encoding?: 'utf8'; flag?: string }
   ): Promise<void>
   export function copyFile(from: string, to: string): Promise<void>
@@ -22,11 +23,27 @@ declare module 'node:fs/promises' {
   export function stat(
     path: string
   ): Promise<{ mtimeMs: number; mtime: Date; isFile(): boolean; isDirectory(): boolean }>
+  export function lstat(
+    path: string
+  ): Promise<{ size: number; isFile(): boolean; isDirectory(): boolean }>
   export function realpath(path: string): Promise<string>
   export function symlink(target: string, path: string): Promise<void>
-  export function open(path: string, flags: string): Promise<{ close(): Promise<void> }>
+  export function open(
+    path: string,
+    flags: string | number
+  ): Promise<{
+    stat(): Promise<{ size: number; isFile(): boolean }>
+    read(
+      buffer: Uint8Array,
+      offset: number,
+      length: number,
+      position: number
+    ): Promise<{ bytesRead: number }>
+    close(): Promise<void>
+  }>
 }
 declare module 'node:fs' {
+  export const constants: { O_RDONLY: number; O_NOFOLLOW: number; O_NONBLOCK: number }
   export type FSWatcher = {
     close(): void
     on(event: 'error', listener: (error: Error) => void): FSWatcher
@@ -54,6 +71,9 @@ declare module 'node:path' {
 }
 declare module 'node:crypto' {
   export function randomBytes(size: number): { toString(encoding: 'hex'): string }
+  export function createHash(algorithm: 'sha256'): {
+    update(data: Uint8Array): { digest(encoding: 'hex'): string }
+  }
 }
 declare module 'node:timers/promises' {
   export function setTimeout(ms: number): Promise<void>
@@ -77,6 +97,7 @@ declare module 'node:child_process' {
     pid?: number
     once(event: 'spawn', listener: () => void): ChildProcess
     once(event: 'error', listener: (error: Error) => void): ChildProcess
+    once(event: 'exit', listener: (code: number | null) => void): ChildProcess
     unref(): void
     kill(signal?: string): boolean
   }
@@ -87,6 +108,7 @@ declare module 'node:child_process' {
       detached?: boolean
       stdio?: 'ignore' | ('ignore' | number)[]
       env?: Record<string, string | undefined>
+      windowsVerbatimArguments?: boolean
     }
   ): ChildProcess
   export function execFile(

@@ -4,3 +4,5 @@ import { ui } from 'orca'
 export const RICH = ui.catalog >= 5
 // Steps 晚于目录版本 5 的首版加入，须单独判断。
 export const HAS_STEPS = RICH && ui.has('Steps')
+// 旧版收到 Image 的 source / zoom 会整棵树报错。
+export const SHOT_IMAGES = ui.catalog >= 6

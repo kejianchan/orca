@@ -2,7 +2,7 @@
 // src/storage/task-cli.test.ts 有互通测试）。随 task.mjs 一起复制到固定位置。
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const SCHEMA_VERSION = 2
 export const DATA_FILE = 'tasks.json'
@@ -415,4 +415,38 @@ export async function transact(dataDir, fn) {
   } finally {
     await release()
   }
+}
+
+// ---------- 方案文档 ----------
+
+const PLAN_MAX_BYTES = 1024 * 1024
+
+/** 读方案文档；任何不合格都按用法有误处理，此时数据还没动。 */
+export async function readPlanFile(file) {
+  const path = resolve(file)
+  let info
+  let bytes
+  try {
+    info = await stat(path)
+    // 先看类型与大小再读：管道会卡住，超大文件不必读进来。
+    bytes = info.isFile() && info.size <= PLAN_MAX_BYTES ? await readFile(path) : null
+  } catch (error) {
+    throw new CliError(`读不到方案文档：${path}（${error.code ?? error.message}）`, 2)
+  }
+  if (!info.isFile()) {
+    throw new CliError(`--file 须是普通文件：${path}`, 2)
+  }
+  if (!bytes || bytes.length > PLAN_MAX_BYTES) {
+    throw new CliError('方案文档不能超过 1 MB', 2)
+  }
+  let content
+  try {
+    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw new CliError('方案文档须是 UTF-8 文本', 2)
+  }
+  if (content.trim() === '') {
+    throw new CliError('方案文档内容为空', 2)
+  }
+  return { path, content }
 }

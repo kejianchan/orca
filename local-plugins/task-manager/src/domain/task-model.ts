@@ -14,6 +14,18 @@ export type SubStage = 'plan' | 'dev' | 'test' | 'review'
 /** 子任务操作记录单独一套动作；父任务仍只有 assign / status（旧版会把别的判为损坏）。 */
 export type SubActivityAction = 'create' | 'assign' | 'status' | 'progress'
 
+/** 联动改状态时写：据此区分手动改动，并认出是哪份登记（引用 + 排序后的产品提交）。 */
+export type ActivityLink = { kind: 'passed' | 'failed' | 'recovered'; registered: string }
+
+/** 打回修复写在指派条目上：哪份登记、哪次执行、哪些用例。 */
+export type SendBackRecord = {
+  registered: string
+  runId: string | null
+  caseIds: string[]
+  /** 打回时各人工用例的原因：改过原因才能再打回。 */
+  reasons?: Record<string, string>
+}
+
 export type SubActivity = {
   at: string
   by: string
@@ -21,6 +33,8 @@ export type SubActivity = {
   from: string | null
   to: string
   note: string
+  link?: ActivityLink
+  sendBack?: SendBackRecord
 }
 
 export type SubAssignRecord = { bot: string; at: string; chatId: string }
@@ -147,6 +161,8 @@ export type AcceptanceRun = {
   startedAt: string
   finishedAt: string | null
   evidenceDir: string
+  /** 用例编号 → 截图文件名；没有截图的编号不出现。 */
+  shots?: Record<string, string[]>
 }
 
 export type DispatchState =
@@ -199,6 +215,8 @@ export type ActivityEntry = {
   from: string | null
   to: string
   note: string
+  link?: ActivityLink
+  sendBack?: SendBackRecord
 }
 
 export type Task = {

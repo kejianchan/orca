@@ -10,6 +10,7 @@ export type AcceptanceFailureCode =
   | 'cases_unavailable'
   | 'busy'
   | 'start_failed'
+  | 'open_failed'
 
 export class AcceptanceError extends Error {
   constructor(

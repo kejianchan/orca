@@ -7,7 +7,10 @@ import { buildAssignMessage } from './domain/assign-message'
 import { LIMITS, isTaskStatus, type Task } from './domain/task-model'
 import { applyAssign, applyPatch, createTask, validateInput } from './domain/task-rules'
 import { applyRelease } from './domain/task-release'
+import { taskDeleteRefusal } from './domain/task-delete'
 import { createRunOrca, listBots } from './integration/orca-cli'
+import { createLinker, ensureLinkSince, type Linker } from './integration/acceptance-link'
+import { openWithSystem } from './integration/open-file'
 import { HandoffError, ORCA_UPDATE_MESSAGE, hostCanHandoff } from './integration/orca-host-handoff'
 import { createTaskFileWatcher, type TaskFileWatcher } from './storage/task-file-watcher'
 import {
@@ -45,16 +48,25 @@ function resolveDeps(options?: { timeoutMs?: number }): WorkerDeps {
   return {
     // worker 运行在 <插件目录>/src/worker.ts，插件目录是上一级。
     pluginDir: injected?.pluginDir ?? dirname(import.meta.dirname),
-    runOrca: injected?.runOrca ?? createRunOrca(options)
+    runOrca: injected?.runOrca ?? createRunOrca(options),
+    openFile: injected?.openFile ?? openWithSystem
   }
 }
 
 let watcher: TaskFileWatcher | null = null
 
-/** 关闭数据文件监听。 */
-export function deactivate(): void {
+let linker: Linker | null = null
+
+/** 仅测试用：等后台联动跑完。 */
+export const linkSettled = async (): Promise<void> => linker?.settled()
+
+/** 关闭数据文件监听，等在跑的联动结束。 */
+export function deactivate(): Promise<void> | undefined {
   watcher?.close()
   watcher = null
+  const closing = linker?.close()
+  linker = null
+  return closing
 }
 
 async function listTasks(store: TaskFileStore): Promise<{ tasks: Task[]; error?: string }> {
@@ -69,17 +81,23 @@ async function listTasks(store: TaskFileStore): Promise<{ tasks: Task[]; error?:
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
-  const changed = (count: number): void => {
+  const post = (count: number): void => {
     watcher?.ensure()
     orca.panels.post('tasks.changed', { count })
   }
+  // 面板请求或命令改了数据、标记：刷新面板，再看结论是否要联动状态。
+  const changed = (count: number): void => {
+    post(count)
+    link.request()
+  }
 
-  // 懒读取：激活时不碰数据文件；数据目录（环境变量）变了就换 store 和监听。
+  // 懒读取：激活时不碰数据文件；数据目录（环境变量）变了就换 store、联动和监听。
   let current: TaskFileStore | null = null
   const store = (): TaskFileStore => {
     const dataDir = resolveDataDir()
     if (current?.dataDir !== dataDir) {
       current = createTaskFileStore({ dataDir })
+      link.use(current)
       // 外部进程（bin/task.mjs）改了文件时推送刷新；自己的写入按内容比对跳过。
       watcher?.close()
       watcher = createTaskFileWatcher({ store: current, onChange: changed })
@@ -87,8 +105,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     return current
   }
+  const link = createLinker({ log: (message) => orca.log(message), onChanged: post })
+  linker = link
   store()
-  const context: WorkerContext = { orca, store, changed, deps: resolveDeps }
+  const context: WorkerContext = { orca, store, changed, link: link.request, deps: resolveDeps }
   registerSubtaskHandlers(context)
   registerProgressHandlers(context)
   registerAcceptanceHandlers(context)
@@ -99,9 +119,18 @@ export default function activate(orca: OrcaWorkerApi): void {
   let firstSync: Promise<void> | null = null
 
   orca.panels.handle('tasks.list', async () => {
+    const listed = store()
     firstSync ??= syncCli(context)
     await firstSync
-    return listTasks(store())
+    // 启用时间在第一次读列表时记下；停用后 linker 为空，不再写。
+    if (linker === link) {
+      await ensureLinkSince(listed.dataDir).catch((error: unknown) =>
+        orca.log(`记录验收联动启用时间失败：${reason(error)}`)
+      )
+    }
+    // 面板关着时跑完的，打开后在这里补改。
+    link.request()
+    return listTasks(listed)
   })
 
   orca.panels.handle('tasks.create', async (input) => {
@@ -256,6 +285,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       const current = data.tasks.find((t) => t.id === id)
       if (!current) {
         throw notFound()
+      }
+      const refusal = taskDeleteRefusal(current)
+      if (refusal) {
+        throw fail('started', refusal)
       }
       const tasks = data.tasks.filter((t) => t.id !== id)
       const subIds = (current.subtasks ?? []).map((sub) => sub.id)
