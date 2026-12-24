@@ -30,6 +30,7 @@ export type {
   ActivityLink,
   DispatchState,
   DispatchView,
+  SendBackRecord,
   SubActivity,
   SubPlan,
   SubPlanContent,
@@ -167,6 +168,24 @@ declare module 'orca' {
     'acceptance.shotImages': {
       input: { taskId: string; subId: string | null; runId: string; caseId: string }
       output: { images: ShotImage[] }
+    }
+    /**
+     * 打回修复：把这一轮还没打回的失败用例合成一条消息发给负责人。ref / products / runId / caseIds
+     * 是面板当时显示的登记、执行与 sendBackState().pending；subId 用 sendBackTarget().subId。
+     * 成功返回更新后的 Task（不改 status、assignee）并推送 tasks.changed。失败 code：
+     * 'stale'（情况已变，含已打回）、'no_assignee'、'closed'、'busy'、'not_found'、'invalid'、
+     * 'cli_install_failed' 与 tasks.assign 的发送错误；已发出但没记录成功时 message 以「已发给 Bot」开头。
+     */
+    'acceptance.sendBack': {
+      input: {
+        taskId: string
+        subId: string | null
+        ref: string
+        products: string[]
+        runId: string | null
+        caseIds: string[]
+      }
+      output: Task
     }
     /** 没有在跑的不报错。 */
     'acceptance.stop': {

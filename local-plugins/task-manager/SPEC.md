@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.9.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.11.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -339,9 +339,17 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 截图按不跟软链接的方式打开，按打开到的文件核对后限量读取。
 - 一次联动从头到尾只用开始时的数据目录；换目录或 worker 停用后，不再开始新的读写（含补跑的一轮）。
 
+### 打回修复（0.11.0）
+
+- `acceptance.sendBack { taskId, subId, ref, products, runId, caseIds }` → `Task`。后四项是面板当时显示的登记、执行、待打回编号；后台按最新数据重算，不一致 `stale`。另有 `no_assignee`、`closed`（已完成 / 待发布 / 已取消）、`busy`、`not_found`、`invalid`、`cli_install_failed` 与指派的发送错误；发出后记录失败时 message 为「已发给 Bot「X」，但记录失败，请不要重复打回：…」。成功推送 `tasks.changed`。
+- `activity` 条目可缺字段 `sendBack: { registered, runId, caseIds, reasons? }`（`reasons`：编号 → 打回时的人工原因）：`action: 'assign'`、`by: '主人'`、`from` 为原 assignee、`to` 为收件 Bot、`note: '打回修复：…'`；同时追加 `assignHistory`（含 chatId）。记在登记所在的对象上，不改 `assignee`、`status`。旧版与命令读写保留该字段。
+- 规则在 `src/domain/send-back.ts`（面板与后台共用）：只认同一登记且同一 `runId` 的打回记录；没打回过的编号，或人工原因与最近一次打回它时不同，才算待打回；原因没改只是重标不算。
+- 消息（`src/domain/send-back-message.ts`）：引用内容去控制字符与不可见字符；每条写成「[序号] 编号「标题」（自动 / 人工用例）」一行，原因与报错摘要逐行加「> 」；正文不超过 65536，超长时依次压缩截图列表、报错摘要、标题，最后才截原因，并注明。
+- 不影响联动：`lastChange` 不认这类指派条目。
+
 ### 文件
 
-`src/domain/acceptance-link.ts`、`image-header.ts`；`src/integration/acceptance-link.ts`、`acceptance-verdict.ts`、`shot-images.ts`；`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-delete.ts`、`acceptance-shots.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`、`acceptance-shots.ts`、`open-file.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
+`src/domain/send-back.ts`、`send-back-message.ts`；`src/integration/send-back.ts`；`src/domain/acceptance-link.ts`、`image-header.ts`；`src/integration/acceptance-link.ts`、`acceptance-verdict.ts`、`shot-images.ts`；`src/domain/acceptance-manual.ts`、`src/integration/acceptance-case-loader.ts`、`acceptance-marks.ts`、`acceptance-manual-store.ts`、`src/domain/subtask-rules.ts`、`task-delete.ts`、`acceptance-shots.ts`、`task-release.ts`、`task-date.ts`、`dispatch-view.ts`、`acceptance.ts`、`acceptance-cases.ts`、`acceptance-report.ts`、`acceptance-run.ts`；`acceptance-project.ts`；`src/storage/acceptance-project-store.ts`；`src/integration/dispatch-reader.ts`、`acceptance-runner.ts`、`acceptance-projects.ts`、`acceptance-suggest.ts`、`acceptance-paths.ts`、`acceptance-error.ts`、`acceptance-launch.ts`、`acceptance-runs.ts`、`acceptance-process.ts`、`acceptance-shots.ts`、`open-file.ts`；`bin/acceptance-launcher.mjs`；`src/storage/task-file-schema.ts`、`plan-store.ts`；`src/worker-subtasks.ts`、`worker-progress.ts`、`worker-acceptance.ts`、`worker-shared.ts`；`bin/task.mjs`（命令）、`bin/task-data.mjs`（数据层）与 `bin/task-gate.mjs`（完成检查）。
 
 ### 界面
 

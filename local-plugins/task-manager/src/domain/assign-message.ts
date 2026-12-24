@@ -36,12 +36,12 @@ const INVISIBLE_RANGES = [
   [0xe0000, 0xe0fff]
 ]
 
-const isVisible = (char: string): boolean => {
+export const isVisible = (char: string): boolean => {
   const code = char.codePointAt(0) ?? 0
   return !INVISIBLE_RANGES.some(([low, high]) => code >= low && code <= high)
 }
 
-function subjectOf(key: string, raw: string): string {
+export function subjectOf(key: string, raw: string): string {
   const title = [...singleLine(raw)].filter(isVisible).join('')
   return `任务 ${key}：${title.length > 80 ? `${title.slice(0, 80)}…` : title}`
 }
@@ -57,7 +57,7 @@ function subtaskLine(sub: SubTask, task: Task, bot: string): string {
   return `- ${sub.key} [${STATUS_LABELS[sub.status]}] ${sub.title}　${owner}`
 }
 
-function commands(context: Context): { script: string; by: string } {
+export function commands(context: Context): { script: string; by: string } {
   return {
     script: `node ${shellQuote(context.scriptPath)}`,
     by: `--by ${shellQuote(context.bot)}`

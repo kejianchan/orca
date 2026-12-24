@@ -63,7 +63,7 @@ function toRelation(raw: unknown): Relation | null {
 }
 
 /** 文件不存在 = 还没有任何派发；读不了或格式不对抛错。 */
-async function readRelations(): Promise<Relation[]> {
+export async function readRelations(): Promise<Relation[]> {
   let raw: string
   try {
     raw = await readFile(relationsPath(), 'utf8')

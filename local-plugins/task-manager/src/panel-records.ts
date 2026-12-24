@@ -57,6 +57,9 @@ function changeText(entry: Entry): string {
   if (entry.action === 'status') {
     return `状态 ${statusName(entry.from)} → ${statusName(entry.to)}`
   }
+  if (entry.sendBack) {
+    return `打回修复：${entry.sendBack.caseIds.join('、')}（发给 ${entry.to}）`
+  }
   return entry.from === null ? `指派 ${entry.to}` : `指派 ${entry.from} → ${entry.to}`
 }
 
@@ -89,7 +92,8 @@ export function recordLines(activity: readonly Entry[]): RecordLine[] {
     const change =
       count > 1
         ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
-        : `${changeText(last)}${last.note ? `（${last.note}）` : ''}`
+        : // 打回条目的 note 与正文重复。
+          `${changeText(last)}${last.note && !last.sendBack ? `（${last.note}）` : ''}`
     return {
       key: String(index),
       time: timeRange(from, to),

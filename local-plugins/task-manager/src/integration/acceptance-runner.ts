@@ -67,6 +67,16 @@ const stopping = new Map<string, Promise<void>>()
 const targetKey = ({ dataDir, taskId, itemId }: AcceptanceTarget): string =>
   `${dataDir}\n${taskId}\n${itemId}`
 
+/** 每个对象点过几次「验收」。 */
+const startCounts = new Map<string, number>()
+
+/** 返回的函数：此刻有启动在进行，或从现在起又点过「验收」（执行记录可能还没写出）时为 true。 */
+export function watchStarts(target: AcceptanceTarget): () => boolean {
+  const key = targetKey(target)
+  const before = startCounts.get(key)
+  return () => starting.has(key) || startCounts.get(key) !== before
+}
+
 export async function startAcceptance(
   target: AcceptanceTarget,
   options: {
@@ -88,6 +98,7 @@ export async function startAcceptance(
     throw busy()
   }
   starting.add(key)
+  startCounts.set(key, (startCounts.get(key) ?? 0) + 1)
   try {
     const { acceptance, ref } = registration(target)
     for (const record of await listRuns(dataDir, taskId, itemId)) {

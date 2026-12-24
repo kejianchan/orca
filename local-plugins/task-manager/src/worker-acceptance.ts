@@ -20,6 +20,7 @@ import {
   detectFromRoot,
   listProjects
 } from './integration/acceptance-suggest'
+import { sendBack } from './integration/send-back'
 import { isRecord } from './type-guards'
 import { fail, findTask, reason, syncCli, type WorkerContext } from './worker-shared'
 
@@ -116,6 +117,8 @@ export function registerAcceptanceHandlers(context: WorkerContext): void {
     context.changed((await context.store().read()).tasks.length)
     return result
   })
+
+  panels.handle('acceptance.sendBack', (input) => sendBack(context, input))
 
   const dataDir = (): string => context.store().dataDir
   panels.handle('acceptance.projects', () => listProjects(dataDir()))

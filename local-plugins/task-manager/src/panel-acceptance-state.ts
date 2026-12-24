@@ -24,6 +24,7 @@ import {
 import { resetMarkErrors, resetMarks } from './panel-manual-state'
 import { passArmAtom } from './panel-pass-state'
 import { POLL_MS, loadProgress } from './panel-progress-state'
+import { resetSendBackErrors } from './panel-send-back-state'
 import { resetShots } from './panel-shots-state'
 import {
   detailAtom,
@@ -89,6 +90,7 @@ export async function reloadDetailCases(): Promise<void> {
 
 /** 上次的报错不带过来；还没返回的开始 / 停止继续占着按钮。 */
 function resetActionErrors(): void {
+  resetSendBackErrors()
   update(actionsAtom, (map) =>
     Object.fromEntries(Object.entries(map).filter(([, state]) => state.busy))
   )

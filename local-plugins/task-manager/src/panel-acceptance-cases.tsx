@@ -18,6 +18,7 @@ import {
 import { CaseGroups, Lines } from './panel-case-rows'
 import { formatDuration, hideHome, shortProducts, shortRefSha, tildePath } from './panel-format'
 import { registrationKey } from './panel-progress-state'
+import { SendBack } from './panel-send-back'
 import { setupProject, viewSettings } from './panel-settings-state'
 import { detailAtom, formatDateTime } from './panel-state'
 
@@ -163,6 +164,7 @@ export function AcceptanceBody({
         </Row>
       ) : null}
       {run ? <Outcome run={run} /> : null}
+      <SendBack target={target} ownerId={ownerId} registration={registration} />
       {children}
       {marking?.stale ? (
         <Text size="xs" tone="danger">
