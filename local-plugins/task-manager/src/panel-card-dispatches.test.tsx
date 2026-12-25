@@ -1,4 +1,4 @@
-// 卡片「派发」页：计数去重、分组与未归类归类、打开会话。
+// 卡片「派发」页：去重排序、子任务编号与归类、打开会话。
 import { afterEach, assert, mockHost, mount, test, type TestPanel } from 'orca/testing'
 import type { SubTask, Task } from './domain/task-model'
 import type { DispatchView, TaskProgress } from './protocol'
@@ -39,7 +39,7 @@ const task = (subtasks: SubTask[]): Task => ({
   createdAt: at,
   updatedAt: at
 })
-const dispatch = (dispatchId: string, title: string): DispatchView => ({
+const dispatch = (dispatchId: string, title: string, minute = 0): DispatchView => ({
   dispatchId,
   title,
   state: 'running',
@@ -47,12 +47,12 @@ const dispatch = (dispatchId: string, title: string): DispatchView => ({
   workspace: '',
   lastActivity: '',
   reportPath: '',
-  startedAt: at,
+  startedAt: `2026-12-01T00:0${minute}:00.000Z`,
   endedAt: null,
   linked: false
 })
-const both = dispatch('ctx_1', '两边都有')
-const loose = dispatch('ctx_3', '没归类甲')
+const both = dispatch('ctx_1', '两边都有', 1)
+const loose = dispatch('ctx_3', '没归类甲', 2)
 const progressOf = (
   subtasks: TaskProgress['subtasks'],
   unclassified: DispatchView[]
@@ -98,34 +98,34 @@ async function open(subtasks: SubTask[], readProgress: () => TaskProgress) {
   return { view: panel, calls }
 }
 
-test('派发按子任务分组，重复关联只计一次，归类后移到对应分组', async () => {
+test('每条派发只列一次并按时间倒序，归类后原位换成编号', async () => {
   const { view, calls } = await open([subtask('s1', 1), subtask('s2', 2), subtask('s3', 3)], () =>
-    progressOf({ s1: [both, dispatch('ctx_2', '只在一')], s3: [both] }, [
-      loose,
-      dispatch('ctx_4', '没归类乙')
-    ])
+    progressOf({ s1: [dispatch('ctx_2', '只在一', 3), both], s3: [both] }, [loose])
   )
-  assert.equal(view.find({ text: /未归类派发/ }), null)
-  assert.ok(view.find({ text: '派发 4' }))
+  assert.ok(view.find({ text: '派发 3' }))
   await view.select({ type: 'Tabs', label: 'T-1 详情' }, 'dispatches')
-  assert.ok(view.find({ text: 'T-1.1 子任务1' }))
-  assert.ok(view.find({ text: 'T-1.3 子任务3' }))
-  assert.equal(view.find({ text: 'T-1.2 子任务2' }), null)
-  assert.ok(view.find({ text: '未归类派发（2）' }))
+  const order = () => view.findAll({ type: 'List' }).map((list) => list.props.label)
+  const expected = ['派发 只在一', '派发 没归类甲', '派发 两边都有']
+  assert.deepEqual(order(), expected)
+  assert.equal(view.findAll({ text: 'T-1.1' }).length, 2)
+  assert.equal(view.findAll({ text: 'T-1.3' }).length, 1)
+  assert.equal(view.find({ text: 'T-1.2' }), null)
+  assert.equal(view.find({ label: '把「两边都有」归到子任务' }), null)
   await view.select({ label: '把「没归类甲」归到子任务' }, 's2')
   await view.settled()
   assert.deepEqual(calls, [
     { name: 'subtasks.link', input: { taskId: 't1', dispatchId: 'ctx_3', subId: 's2' } }
   ])
-  assert.ok(view.find({ text: 'T-1.2 子任务2' }))
-  assert.ok(view.find({ text: '未归类派发（1）' }))
-  assert.ok(view.find({ text: '派发 4' }))
+  assert.deepEqual(order(), expected)
+  assert.ok(view.find({ text: 'T-1.2' }))
+  assert.equal(view.find({ label: '把「没归类甲」归到子任务' }), null)
+  assert.ok(view.find({ text: '派发 3' }))
 })
 
 test('没有子任务时平铺可点，打不开时写原因', async () => {
   const { view, calls } = await open([], () => progressOf({}, [loose]))
   await view.select({ type: 'Tabs', label: 'T-1 详情' }, 'dispatches')
-  assert.equal(view.find({ text: /未归类派发/ }), null)
+  assert.equal(view.find({ text: /^T-1\./ }), null)
   assert.equal(view.find({ label: '把「没归类甲」归到子任务' }), null)
   await view.press({ type: 'ListItem', text: /没归类甲/ })
   await view.settled()

@@ -1,7 +1,8 @@
-// 卡片「派发」页：按子任务分组的派发，加未归类派发。
+// 卡片「派发」页：该任务下的全部派发，平铺一个列表。
 import { Box, List, ListItem, Row, Select, Stack, Text, read } from 'orca'
 import type { SubTask, Task } from './domain/task-model'
 import type { DispatchView, TaskProgress } from './protocol'
+import { Pill } from './panel-card-lines'
 import { DISPATCH_LABELS } from './panel-format'
 import { ProgressNotice } from './panel-progress-notice'
 import {
@@ -12,33 +13,39 @@ import {
   progressAtom
 } from './panel-progress-state'
 
-type Group = { sub: SubTask; dispatches: DispatchView[] }
+type Item = { dispatch: DispatchView; subKeys: string[] }
 
-/** 分组按子任务列表的顺序，没有派发的子任务不成组。 */
-const groupsOf = (task: Task, progress: TaskProgress): Group[] =>
-  (task.subtasks ?? [])
-    .map((sub) => ({ sub, dispatches: progress.subtasks[sub.id] ?? [] }))
-    .filter((group) => group.dispatches.length > 0)
+/** 每条派发一项，新的在前；编号按子任务列表顺序，未归类的没有编号。 */
+function itemsOf(task: Task, progress: TaskProgress): Item[] {
+  const items = new Map<string, Item>()
+  const add = (dispatch: DispatchView, subKeys: string[]): void => {
+    const known = items.get(dispatch.dispatchId)?.subKeys ?? []
+    items.set(dispatch.dispatchId, { dispatch, subKeys: [...known, ...subKeys] })
+  }
+  for (const sub of task.subtasks ?? []) {
+    for (const dispatch of progress.subtasks[sub.id] ?? []) {
+      add(dispatch, [sub.key])
+    }
+  }
+  for (const dispatch of progress.unclassified) {
+    add(dispatch, [])
+  }
+  return [...items.values()].sort((a, b) =>
+    b.dispatch.startedAt.localeCompare(a.dispatch.startedAt)
+  )
+}
 
-/** 一条派发归到多个子任务时只算一次。 */
 export function dispatchTabLabel(task: Task): string {
   const progress = read(progressAtom)[task.id]?.data
-  if (!progress) {
-    return '派发'
-  }
-  const shown = [
-    ...groupsOf(task, progress).flatMap((group) => group.dispatches),
-    ...progress.unclassified
-  ]
-  return `派发 ${new Set(shown.map((dispatch) => dispatch.dispatchId)).size}`
+  return progress ? `派发 ${itemsOf(task, progress).length}` : '派发'
 }
 
 /** 给了 linkTo（子任务列表）的行右侧带归类下拉；下拉在可点区域之外。 */
 function DispatchRow({
   dispatch,
+  subKeys,
   linkTo
-}: {
-  dispatch: DispatchView
+}: Item & {
   linkTo?: { taskId: string; subtasks: SubTask[] }
 }) {
   const openError = read(openErrorAtom)[dispatch.dispatchId]
@@ -50,9 +57,17 @@ function DispatchRow({
         <Box grow minWidth={0}>
           <List label={`派发 ${dispatch.title || dispatch.dispatchId}`}>
             <ListItem onPress={() => void openDispatch(dispatch.dispatchId, dispatch.title)}>
-              <Text size="xs" truncate>
-                {`${DISPATCH_LABELS[dispatch.state].dot} ${title}`}
-              </Text>
+              {/* 长标题换行，编号标签随后，不被截掉。 */}
+              <Box direction="row" gap="xs" wrap>
+                <Box minWidth={0}>
+                  <Text size="xs">{`${DISPATCH_LABELS[dispatch.state].dot} ${title}`}</Text>
+                </Box>
+                {subKeys.map((key) => (
+                  <Box key={key} shrink={false}>
+                    <Pill>{key}</Pill>
+                  </Box>
+                ))}
+              </Box>
             </ListItem>
           </List>
         </Box>
@@ -86,20 +101,11 @@ function DispatchRow({
   )
 }
 
-function GroupTitle({ children }: { children: string }) {
-  return (
-    <Text size="xs" muted weight="semibold" truncate>
-      {children}
-    </Text>
-  )
-}
-
 export function CardDispatches({ task }: { task: Task }) {
   const entry = read(progressAtom)[task.id]
   const progress = entry?.data
   const subtasks = task.subtasks ?? []
-  const groups = progress ? groupsOf(task, progress) : []
-  const unclassified = progress?.unclassified ?? []
+  const items = progress ? itemsOf(task, progress) : []
   const linkTo = subtasks.length > 0 ? { taskId: task.id, subtasks } : undefined
   return (
     <Stack gap="sm">
@@ -108,30 +114,22 @@ export function CardDispatches({ task }: { task: Task }) {
         <Text size="xs" muted>
           正在读取派发进度…
         </Text>
-      ) : progress && groups.length === 0 && unclassified.length === 0 ? (
+      ) : progress && items.length === 0 ? (
         <Text size="xs" muted>
           还没有派发
         </Text>
       ) : null}
-      {groups.map(({ sub, dispatches }) => (
-        <Stack key={sub.id} gap="none">
-          <GroupTitle>{`${sub.key} ${sub.title}`}</GroupTitle>
-          {dispatches.map((dispatch) => (
-            <DispatchRow key={dispatch.dispatchId} dispatch={dispatch} />
-          ))}
-        </Stack>
-      ))}
-      {unclassified.length > 0 ? (
-        <Stack key="unclassified" gap="none">
-          {linkTo ? <GroupTitle>{`未归类派发（${unclassified.length}）`}</GroupTitle> : null}
-          {/* 行间留缝，相邻的归类下拉不贴边。 */}
-          <Stack gap="xs">
-            {unclassified.map((dispatch) => (
-              <DispatchRow key={dispatch.dispatchId} dispatch={dispatch} linkTo={linkTo} />
-            ))}
-          </Stack>
-        </Stack>
-      ) : null}
+      {/* 行间留缝，相邻的归类下拉不贴边。 */}
+      <Stack gap="xs">
+        {items.map(({ dispatch, subKeys }) => (
+          <DispatchRow
+            key={dispatch.dispatchId}
+            dispatch={dispatch}
+            subKeys={subKeys}
+            linkTo={subKeys.length === 0 ? linkTo : undefined}
+          />
+        ))}
+      </Stack>
     </Stack>
   )
 }
