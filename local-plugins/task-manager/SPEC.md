@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.19.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.20.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -374,12 +374,10 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 展开区的「子任务」页：
 [＋ 添加]
 (已完成) T-3.1 标题 (阶段)(Bot) › Bot：单独指派的名字 / 跟随 X / 未指派
-展开区的「派发 N」页（0.19.0；N = 该任务下的派发数，关联多个子任务的只算一次；进度还没读到时只写「派发」）：
-一个平铺列表，每条派发只出现一次，按派发时间从新到旧；每条「状态圆点 标题 [子任务标题] [子任务标题]」，标签为所属子任务的标题
-（超过 12 个字截断加「…」，悬停显示全称；按子任务列表顺序，含已取消的）；点标题或标签都打开这条派发的会话（行为同子任务详情），
-打不开时红字在该行下方；长标题换行，标签放不下换到下一行
-未归类的就是没有标签的一行
-没有子任务：无标签；没读到写「正在读取派发进度…」，没有派发写「还没有派发」（标签「派发 0」）
+展开区的「派发 N」页（0.20.0；N = 该任务下的派发数，关联多个子任务的只算一次；进度还没读到时只写「派发」）：
+一个平铺列表（含未归类的），每条派发只出现一次，按派发时间从新到旧；条目与子任务详情「进度」页是同一组件（见下文，含分隔线、
+整行可点打开会话、打不开时该行下方红字），不写所属子任务；页内没有「派发（N）与更新时间」表头
+没有子任务的显示相同；没读到写「正在读取派发进度…」，没有派发写「还没有派发」（标签「派发 0」）
 进度取不到的提示显示在本页
 验收 orca@1a2b3c4 [验收] → 结果与提示：本任务的用例还没在面板验收，请点「验收」 / 上次验收没有跑完，请重新验收 /
 还差 N 条人工用例 / 验收未通过：编号（红字）/ 还差子任务：T-3.1 / 验收用例已通过，可改为已完成（或待发布）
