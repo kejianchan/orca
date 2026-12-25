@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.20.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）与 `orchestration:accept`（记录 / 撤销验收，见「验收同步」）。版本 `0.21.0`；engines.orca `>=1.4.322`（`orchestration:accept` 与宿主方法 `orchestration.accept` 随宿主 API 1.14 引入，该版本的发布下限是 1.4.322，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -388,6 +388,9 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 顶部显示所属项目根目录；项目没设置时给「去设置」（按任务预填，保存后回到用例页），对不上时给「查看设置」
 验收设置页（列表顶部的齿轮进入）：项目列表、旧配置「核对并保存」（只预填）→ 编辑页：八项设置、识别（只填空着的）、
 保存（出错写在对应项下面）、删除（二次确认）；未保存的内容重开面板仍在
+验收设置页项目列表下方「验收同步」：「待补记（N）」每条一框（子任务编号和标题、派发标题或编号、结束时间与完成方式、「补记」），底部「全部补记」；
+「已补记（N）」同样逐条「撤销」与「全部撤销」；都不二次确认。没有待补记写「没有需要补记的验收」。操作中所有按钮不可点；部分失败写「成功 N 条」「失败 M 条」，
+原因写在那一条下面。取不到时保留上次内容并给「重试」；旧版 Orca 或没权限只写一句原因。有待补记时任务列表顶部一行提示与「查看」
 子任务详情（替换整个面板；0.6.1）：‹ 返回 T-3 / 刷新 → 标题行（编号、标题、状态、推进、Bot、「⋯」；换行、待发让位、删除确认、
 旧版退回同任务卡片，删除后回到列表；Bot 下拉放宽到能写全「跟随 X」）→ 描述（没有时「没有描述」）→
 进展总览卡（浅灰底，切标签时常驻：上半是五段步骤（第五步「验收」见上节），汇报过阶段就显示、不看状态，以最后一次汇报到的阶段为准：
@@ -415,7 +418,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
 - 用例页点「开始验收」、子任务「用例」页点「验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），子任务「用例」页执行中同样每秒读，卡片随列表节奏读；重新登记后旧状态不显示。
 - 面板不提供修改阶段、归类派发、取消手动归类的入口。
-- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-card-dispatches.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
+- 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-card-dispatches.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-sync.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`、`panel-sync-state.ts`。
 ```
 
 ## 任务截图（0.16.0）
@@ -424,3 +427,12 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 请求：`tasks.create` / `subtasks.create` 可带 `shots: ShotInput[]`；两个 `update` 的 `patch.shots` 是保存后的完整清单，不带表示不动；`shots.images`、`shots.open`、`shots.discard` 见 `src/protocol.ts`。
 - 保存顺序：先写图，再写任务数据，最后删被移除的图和用过的上传；写数据失败撤掉本次写的图。上传只认图片目录 `uploads/` 下的单个普通文件。
 - 文件：`src/worker-shots.ts`；`src/storage/shot-store.ts`、`shot-files.ts`、`shot-display.ts`；`src/domain/shot-names.ts`。
+
+## 验收同步（0.21.0）
+
+- 补记规则（`src/domain/acceptance-sync.ts`）：对每个已完成子任务直接关联的派发（续派继承的不算）按执行会话分组，取最后一条「成功完成、等待验收、结束时间不晚于该子任务最近一次变为已完成」的；它没有正式验收记录且直接关联它的子任务都已完成或取消才记。结束时间取 `finalState.endedAt`，取不到用 `task-list` 的 `completed_at`，都没有就跳过。子任务没有「变为已完成」的操作记录时不处理。
+- 记录文件 `dispatch-accept.json`：`enabledAt` 与每条派发的依据子任务、各自完成时间、方式（auto / backfill）、状态（writing / recorded / removed / undone）。发请求前先写 `writing`。
+- 启用后完成的自动记；之前完成的只进待补记。撤销依据见「子任务都不再是已完成」；别处撤掉的自动记录记为 `removed`，重新完成后才再记；面板撤销与别处撤掉的补记记为 `undone`（回到待补记，不自动写）。
+- 宿主方法：`orchestration.accept { dispatchId, accepted, note? }`（记录人由 Orca 填 `plugin:local.task-manager`）。
+- 面板请求：`sync.status` → `{ state: 'ok' | 'outdated' | 'denied', pending, backfilled, error? }`；`sync.backfill` / `sync.undo { dispatchIds }` → `{ succeeded, failed: [{ dispatchId, reason }] }`；推送 `sync.changed`。`denied` 只在某次调用被拒绝后出现。
+- 后台常驻：声明 `contributes.statusBarItems`（id `sync`，启动后 `statusBar.update { visible: false }` 隐藏），使后台随 Orca 启动且不因空闲回收，面板不打开也能补记；后台启动起每 5 分钟联动状态并对账，启动时不写数据目录。

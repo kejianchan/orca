@@ -12,6 +12,10 @@ export type Relation = {
   followUpDispatchId: string
   /** 有正式验收记录，或看板上手动标记完成。 */
   accepted: boolean
+  /** 执行方会话，取不到为空串。 */
+  childSession?: string
+  /** 正式验收记录的记录人；没有记录时缺省。 */
+  acceptedBy?: string
   finalState: {
     status: 'completed' | 'failed' | 'circuit_broken'
     failureReason: string

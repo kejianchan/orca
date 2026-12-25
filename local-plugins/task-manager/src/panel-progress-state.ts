@@ -11,6 +11,7 @@ import {
   toggleExpanded,
   visibleTasks
 } from './panel-state'
+import { resumeSync } from './panel-sync-state'
 
 export const POLL_MS = 15_000
 /** 只读可见性与时间的轻量节拍；重新可见后最多晚这么久恢复。 */
@@ -109,6 +110,7 @@ export async function pollTick(now = Date.now()): Promise<void> {
     stale = true
     return
   }
+  resumeSync()
   if (!stale && now - lastPoll < POLL_MS) {
     return
   }

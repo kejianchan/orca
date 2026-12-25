@@ -2,15 +2,20 @@
   "manifestVersion": 2,
   "id": "task-manager",
   "name": "任务管理",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "在右侧边栏登记需求、追踪状态与排期；数据存在独立的 tasks.json，卸载插件不丢。",
   "engines": {
-    "orca": ">=1.4.319"
+    "orca": ">=1.4.322"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "statusBarItems": [
+      {
+        "id": "sync"
+      }
+    ],
     "panels": [
       {
         "id": "tasks",
@@ -30,6 +35,9 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "orchestration:accept"
     }
   ]
 }

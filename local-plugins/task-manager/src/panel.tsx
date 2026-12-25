@@ -62,6 +62,8 @@ import {
 import { SaveNotices } from './panel-task-shots'
 import { resetTaskShots } from './panel-task-shots-state'
 import { SubtaskDetail } from './panel-subtask-detail'
+import { SyncNotice } from './panel-sync'
+import { startSync } from './panel-sync-state'
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'open', label: '未完成' },
@@ -84,6 +86,7 @@ export function setup(ctx: PanelContext): void {
   startAcceptance(ctx)
   startPlan(ctx)
   startSettings()
+  startSync(ctx)
   resetTaskShots()
   expireDeleteArm()
   void loadBots()
@@ -251,6 +254,7 @@ function ListView() {
         </Row>
       ) : null}
       <SaveNotices />
+      <SyncNotice />
       {actionError ? (
         <Callout tone="danger" title="操作失败">
           <Text size="xs">{actionError}</Text>

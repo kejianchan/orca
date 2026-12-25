@@ -50,6 +50,8 @@ function toRelation(raw: unknown): Relation | null {
     childWorkspaceId: text(raw.childWorkspaceId),
     followUpDispatchId: text(raw.followUpDispatchId),
     accepted: isRecord(raw.acceptance) || isRecord(raw.manualState),
+    childSession: isRecord(raw.child) ? text(raw.child.sessionId) : '',
+    ...(isRecord(raw.acceptance) ? { acceptedBy: text(raw.acceptance.by) } : {}),
     finalState:
       final && (status === 'completed' || status === 'failed' || status === 'circuit_broken')
         ? {
@@ -88,7 +90,7 @@ type Cached = Pick<
 >
 
 /** 缓存可随时删；损坏当作空。 */
-async function readCache(path: string): Promise<Record<string, Cached>> {
+export async function readCache(path: string): Promise<Record<string, Cached>> {
   try {
     const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
     const entries = isRecord(parsed) && isRecord(parsed.dispatches) ? parsed.dispatches : {}
@@ -160,7 +162,7 @@ function taskFacts(row: unknown): DispatchFacts {
   }
 }
 
-function createQuery(run: RunOrca): (relation: Relation) => Promise<DispatchFacts> {
+export function createQuery(run: RunOrca): (relation: Relation) => Promise<DispatchFacts> {
   const runs = new Map<string, Promise<unknown[]>>()
   const tasksOf = (runId: string): Promise<unknown[]> => {
     let pending = runs.get(runId)
