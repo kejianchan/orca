@@ -1,4 +1,4 @@
-// 子任务详情的进度页：每条派发一行。
+// 子任务详情的进度页；派发条目列表与卡片「派发」页共用。
 import { Box, List, ListItem, Separator, Stack, Text, read } from 'orca'
 import type { SubTask, Task } from './domain/task-model'
 import type { DispatchView } from './protocol'
@@ -62,6 +62,19 @@ function DispatchItem({ dispatch }: { dispatch: DispatchView }) {
   )
 }
 
+export function DispatchList({ dispatches }: { dispatches: DispatchView[] }) {
+  return (
+    <>
+      {dispatches.map((dispatch, index) => (
+        <Stack key={dispatch.dispatchId} gap="xs">
+          {index > 0 ? <Separator /> : null}
+          <DispatchItem dispatch={dispatch} />
+        </Stack>
+      ))}
+    </>
+  )
+}
+
 export function DispatchTab({ task, sub }: { task: Task; sub: SubTask }) {
   const entry = read(progressAtom)[task.id]
   const dispatches = entry?.data?.subtasks[sub.id] ?? []
@@ -87,12 +100,7 @@ export function DispatchTab({ task, sub }: { task: Task; sub: SubTask }) {
           还没有派发
         </Text>
       ) : null}
-      {dispatches.map((dispatch, index) => (
-        <Stack key={dispatch.dispatchId} gap="xs">
-          {index > 0 ? <Separator /> : null}
-          <DispatchItem dispatch={dispatch} />
-        </Stack>
-      ))}
+      <DispatchList dispatches={dispatches} />
     </Stack>
   )
 }

@@ -23,7 +23,6 @@ const OPEN_TIMEOUT_MS = 120_000
 export type ProgressEntry = { data: TaskProgress | null; failed: boolean }
 export const progressAtom = atom<Record<string, ProgressEntry>>('progress', {})
 
-export const linkErrorAtom = atom<Record<string, string>>('linkError', {})
 export const openErrorAtom = atom<Record<string, string>>('openDispatchError', {})
 /** 正在打开的派发：回来之前再点不重复。 */
 const opening = new Set<string>()
@@ -147,22 +146,6 @@ export function toggleCard(taskId: string): void {
   if (read(expandedAtom)[taskId]) {
     void loadProgress(taskId)
   }
-}
-
-export async function linkDispatch(
-  taskId: string,
-  dispatchId: string,
-  subId: string
-): Promise<void> {
-  update(linkErrorAtom, (map) => ({ ...map, [dispatchId]: '' }))
-  try {
-    await plugin.request('subtasks.link', { taskId, dispatchId, subId })
-  } catch (error) {
-    update(linkErrorAtom, (map) => ({ ...map, [dispatchId]: errorText(error) }))
-    return
-  }
-  await refresh()
-  await loadProgress(taskId)
 }
 
 export async function openDispatch(dispatchId: string, title: string): Promise<void> {

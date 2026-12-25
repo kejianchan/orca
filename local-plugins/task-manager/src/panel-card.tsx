@@ -8,7 +8,6 @@ import {
   Tab,
   Tabs,
   Text,
-  atom,
   read,
   update,
   type OrcaNode
@@ -18,20 +17,24 @@ import { PRIORITY_LABELS, type Task } from './domain/task-model'
 import { Acceptance } from './panel-acceptance'
 import { readExpandedCard } from './panel-acceptance-state'
 import { AssignControl, AssignError, ReassignHint, isPicking } from './panel-assign'
+import { CardDispatches, dispatchTabLabel } from './panel-card-dispatches'
 import { DueBadge, MetaLine, PriorityPill, SubtaskLine } from './panel-card-lines'
 import { MenuButton, MenuRows, type MenuTarget } from './panel-card-menu'
 import { CardRecords } from './panel-card-records'
 import { formatDateTime, subtaskCounts } from './panel-format'
-import { ProgressNotice } from './panel-progress-notice'
 import { toggleCard } from './panel-progress-state'
-import { changeStatus, expandedAtom, openEdit, pressDelete, releaseTask } from './panel-state'
+import {
+  cardTabAtom,
+  changeStatus,
+  expandedAtom,
+  openEdit,
+  pressDelete,
+  releaseTask
+} from './panel-state'
 import { StatusControl } from './panel-status'
 import { SubtaskSection } from './panel-subtasks'
 import { TaskShots } from './panel-task-shots'
 import { TitleRow } from './panel-title-row'
-
-/** 每张卡片各记各的标签页；不持久化，重开面板回到子任务。 */
-const tabAtom = atom<Record<string, string>>('cardTab', {})
 
 function CardTitle({ task }: { task: Task }) {
   const expanded = read(expandedAtom)[task.id] === true
@@ -149,12 +152,14 @@ function Details({ task, day }: { task: Task; day: string }) {
       <SubtaskLine task={task} />
       <Tabs
         label={`${task.key} 详情`}
-        value={read(tabAtom)[task.id] ?? 'subtasks'}
-        onChange={(value) => update(tabAtom, (map) => ({ ...map, [task.id]: value }))}
+        value={read(cardTabAtom)[task.id] ?? 'subtasks'}
+        onChange={(value) => update(cardTabAtom, (map) => ({ ...map, [task.id]: value }))}
       >
         <Tab value="subtasks" label={`子任务 ${counts.done}/${counts.total}`}>
           <SubtaskSection task={task} />
-          <ProgressNotice taskId={task.id} />
+        </Tab>
+        <Tab value="dispatches" label={dispatchTabLabel(task)}>
+          <CardDispatches task={task} />
         </Tab>
         <Tab value="acceptance" label="验收">
           <Acceptance task={task} />

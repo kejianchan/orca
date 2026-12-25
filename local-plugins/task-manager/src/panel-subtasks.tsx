@@ -1,12 +1,10 @@
-// 卡片「子任务」页：清单、添加入口与未归类派发。
-import { Box, Button, List, ListItem, Row, Select, Stack, Text, read } from 'orca'
+// 卡片「子任务」页：清单与添加入口。
+import { Box, Button, List, ListItem, Stack, Text } from 'orca'
 import { subtaskAddRefusal } from './domain/subtask-rules'
 import { STAGE_LABELS, STATUS_LABELS, type SubTask, type Task } from './domain/task-model'
 import { isReleased } from './domain/task-release'
-import type { DispatchView } from './protocol'
 import { Pill, STATUS_TONE } from './panel-card-lines'
-import { DISPATCH_LABELS, STATUS_DOT, subtaskCounts } from './panel-format'
-import { linkDispatch, linkErrorAtom, progressAtom } from './panel-progress-state'
+import { STATUS_DOT, subtaskCounts } from './panel-format'
 import { openDetail, openSubCreate } from './panel-state'
 import { RICH } from './panel-ui'
 
@@ -53,40 +51,6 @@ function SubtaskRow({ task, sub }: { task: Task; sub: SubTask }) {
   )
 }
 
-function Unclassified({ task, dispatch }: { task: Task; dispatch: DispatchView }) {
-  const error = read(linkErrorAtom)[dispatch.dispatchId]
-  const subtasks = task.subtasks ?? []
-  const title = dispatch.title || '（取不到标题）'
-  return (
-    <Stack gap="xs">
-      <Row gap="xs" align="center" justify="between">
-        <Box grow minWidth={0}>
-          <Text size="xs" truncate>
-            {`${DISPATCH_LABELS[dispatch.state].dot} ${title}`}
-          </Text>
-        </Box>
-        {subtasks.length > 0 ? (
-          <Box width={128} shrink={false}>
-            <Select
-              label={`把「${title}」归到子任务`}
-              labelHidden
-              value=""
-              placeholder="归到子任务"
-              options={subtasks.map((sub) => ({ value: sub.id, label: `${sub.key} ${sub.title}` }))}
-              onChange={(subId) => void linkDispatch(task.id, dispatch.dispatchId, subId)}
-            />
-          </Box>
-        ) : null}
-      </Row>
-      {error ? (
-        <Text size="xs" tone="danger">
-          {`归类失败：${error}`}
-        </Text>
-      ) : null}
-    </Stack>
-  )
-}
-
 export function SubtaskSection({ task }: { task: Task }) {
   const subtasks = task.subtasks ?? []
   const counts = subtaskCounts(task)
@@ -94,7 +58,6 @@ export function SubtaskSection({ task }: { task: Task }) {
   // 灰掉的按钮不显示悬停提示，原因要直接写在卡片上。
   const refusal = released ? null : subtaskAddRefusal(task)
   const reopens = task.status === 'done' || task.status === 'release'
-  const unclassified = read(progressAtom)[task.id]?.data?.unclassified ?? []
   return (
     <Stack gap="xs">
       <Box direction="row" gap="xs" justify="end">
@@ -127,16 +90,6 @@ export function SubtaskSection({ task }: { task: Task }) {
         <Stack gap="none">
           {subtasks.map((sub) => (
             <SubtaskRow key={sub.id} task={task} sub={sub} />
-          ))}
-        </Stack>
-      ) : null}
-      {unclassified.length > 0 ? (
-        <Stack gap="xs">
-          <Text size="xs" weight="semibold">
-            {`未归类派发（${unclassified.length}）`}
-          </Text>
-          {unclassified.map((dispatch) => (
-            <Unclassified key={dispatch.dispatchId} task={task} dispatch={dispatch} />
           ))}
         </Stack>
       ) : null}
