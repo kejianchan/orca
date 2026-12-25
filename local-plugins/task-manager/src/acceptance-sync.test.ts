@@ -311,3 +311,12 @@ test('G5 找回时只把原本的依据算上：改回后照样撤销', async ()
     assert.equal(await w.accepted('ctx_new'), undefined)
   })
 })
+
+test('G8 停用后不再新建记录文件', async () => {
+  await world(async (w) => {
+    const enabling = w.sync.ensureEnabled(w.dataDir)
+    await w.sync.close()
+    await enabling
+    await assert.rejects(w.entries())
+  })
+})

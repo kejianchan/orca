@@ -222,7 +222,8 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
       reader.clear()
     },
     ensureEnabled: async (dataDir) => {
-      if (!(await foreignOrca())) {
+      // 等目录判断期间可能已经停用。
+      if (!(await foreignOrca()) && !closed) {
         await ensureSyncState(dataDir)
       }
     },
