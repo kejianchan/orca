@@ -72,6 +72,8 @@ export const detailAtom = atom<{ taskId: string; subId: string } | null>('detail
   persist: 'plugin'
 })
 export const detailTabAtom = atom('detailTab', 'progress')
+/** 每张卡片各记各的标签页；不持久化，重开面板回到子任务。 */
+export const cardTabAtom = atom<Record<string, string>>('cardTab', {})
 
 export function blankDraft(): Draft {
   return {

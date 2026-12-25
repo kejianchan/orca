@@ -2,6 +2,7 @@
 // 不会读写真实的 tasks.json。日期相对「今天」生成，逾期 / 今天到期始终成立。
 import { defineCheck } from 'orca/testing'
 import type { Task } from './domain/task-model'
+import { dispatchScenarios } from './panel-card-dispatches-fixtures'
 import { formatLocalDate } from './domain/task-rules'
 import { manualScenarios } from './panel-manual-fixtures'
 import { settingsScenarios } from './panel-settings-fixtures'
@@ -164,6 +165,7 @@ const releasing: Task[] = [
 
 export default defineCheck({
   ...subtaskScenarios,
+  ...dispatchScenarios,
   ...subtaskTabScenarios,
   ...settingsScenarios,
   ...manualScenarios,

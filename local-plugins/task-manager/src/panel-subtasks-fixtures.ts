@@ -101,7 +101,7 @@ export const withSubtasks: Task[] = [
   task({ key: 'T-5', title: '没有子任务的旧任务' })
 ]
 
-const view = (over: {
+export const view = (over: {
   dispatchId: string
   title: string
   state: 'running' | 'handed_on' | 'failed' | 'review'
