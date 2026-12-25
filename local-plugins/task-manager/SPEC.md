@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.18.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.19.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -292,7 +292,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 子任务一层，最多 50 个，编号 `T-3.1` 起只增不减；状态可任意改；变为进行中时待处理的父任务开工（说明记「T-3.1 开工」）。
 - 指派成功才记录负责人、历史（含会话编号）与操作记录；父任务负责人不变；同一子任务指派中返回 `busy`，关闭的返回 `closed`。
 - 派发归类：一条派发可归到多个子任务，显示在每一个下面。取手动关联的全部子任务、指派会话对应的子任务、上一条派发（`followUpDispatchId`）归到的全部子任务三者的并集；都没有而发起会话是父任务指派会话则为未归类；否则不显示。
-- 关联：`link`（命令与面板 `subtasks.link`）只把派发加到目标子任务，重复关联不改数据；`link --remove` 只取消目标子任务；`subtasks.link` 的 `subId` 为 null 时从所有子任务移除。面板只对未归类派发提供入口（卡片「派发」页）。
+- 关联：`link`（命令与面板 `subtasks.link`）只把派发加到目标子任务，重复关联不改数据；`link --remove` 只取消目标子任务；`subtasks.link` 的 `subId` 为 null 时从所有子任务移除。面板不提供归类入口（0.19.0 起），手动归类用命令 `link`。
 - 自动关联：命令对子任务执行 `status` / `progress` 成功时，关联 `child.sessionId` 等于 `CLAUDE_CODE_SESSION_ID` 的派发（多条取 `recordedAt` 最新），新关联时打印「已自动关联派发 ctx_…」。状态相同时状态与操作记录不变，仍补关联。认不出或记录文件不存在、损坏时不关联、不报错。记录文件取 `ORCA_TASK_MANAGER_RELATIONS_FILE`，否则默认数据目录上一级的 `session-relations.json`；设了 `ORCA_TASK_MANAGER_DATA_DIR` 而没设前者时不关联。派发记录只读。
 - 方案（0.14.0 起支持多文件）：子任务可缺字段 `plan: { path, by, at, files?: [{ id, kind: 'text' | 'image', path, by, at }] }`，缺少或 null 为未登记，`schemaVersion` 不变（2）。`files` 缺省 = 旧的单份登记（按一项显示，id 为 `legacy`）；类型不对、`kind` 取值错、编号重复或不是 `[A-Za-z0-9_-]{1,100}`、超过 50 项按文件损坏处理，命令与面板口径一致。`path` 为空串 = 文字说明；外层 `path` 取第一个文本项（没有取第一项），`by / at` 取最近一次改动。旧版读写时保留 `files`；旧版重新登记或取消会整体覆盖 `plan`，新版按其结果显示。
   - 命令 `plan <子任务>`：`--file <路径…>`（可重复、可一次多个、目录递归展开并跳过隐藏项 / `node_modules` / 软链接）追加登记，同一路径更新且位置不变；`--text` 登记或更新唯一的文字说明，内容每个非空行都是本机路径时拒绝（带空白的行只有整行确实是磁盘上存在的路径才算）；`--remove` 取消全部，配 `--file` 按路径或目录移除（`文字说明` 移除文字说明）。`--file` / `--remove` 不能与 `--text` 同用。支持 UTF-8 非空文本（≤1 MB）与 png / jpg / webp / gif（≤8 MB，按文件头识别）；目录里跳过的文件最多逐个说明 50 条，其余写「另有 N 个文件也跳过了」；单独指定的不合格文件或超过 50 项时退出码 2、全部不登记。登记不改状态、阶段和操作记录。
@@ -374,11 +374,12 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 展开区的「子任务」页：
 [＋ 添加]
 (已完成) T-3.1 标题 (阶段)(Bot) › Bot：单独指派的名字 / 跟随 X / 未指派
-展开区的「派发 N」页（0.18.0；N = 该任务下的派发数，关联多个子任务的只算一次；进度还没读到时只写「派发」）：
-一个平铺列表，每条派发只出现一次，按派发时间从新到旧；每条「状态圆点 标题 [T-3.1] [T-3.2]」，标签为所属子任务编号（按子任务列表顺序，含已取消的），
-整行可点打开会话（行为同子任务详情），打不开时红字在该行下方；长标题换行
-未归类的没有标签，右侧 [归到子任务 ▾]，归类后留在原位、显示标签、下拉消失，归类失败的红字在该行下方；已归类的没有下拉
-没有子任务：无标签、无下拉；没读到写「正在读取派发进度…」，没有派发写「还没有派发」（标签「派发 0」）
+展开区的「派发 N」页（0.19.0；N = 该任务下的派发数，关联多个子任务的只算一次；进度还没读到时只写「派发」）：
+一个平铺列表，每条派发只出现一次，按派发时间从新到旧；每条「状态圆点 标题 [子任务标题] [子任务标题]」，标签为所属子任务的标题
+（超过 12 个字截断加「…」，悬停显示全称；按子任务列表顺序，含已取消的）；点标题或标签都打开这条派发的会话（行为同子任务详情），
+打不开时红字在该行下方；长标题换行，标签放不下换到下一行
+未归类的就是没有标签的一行
+没有子任务：无标签；没读到写「正在读取派发进度…」，没有派发写「还没有派发」（标签「派发 0」）
 进度取不到的提示显示在本页
 验收 orca@1a2b3c4 [验收] → 结果与提示：本任务的用例还没在面板验收，请点「验收」 / 上次验收没有跑完，请重新验收 /
 还差 N 条人工用例 / 验收未通过：编号（红字）/ 还差子任务：T-3.1 / 验收用例已通过，可改为已完成（或待发布）
@@ -415,7 +416,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 进度读取失败保留上次结果并提示「暂时取不到最新进度（上次 HH:mm）」；后台返回 `error` 时提示「部分进度暂时取不到」。
 - 改派时若已有 Bot 在做，下方提示「原 Bot 的会话不会自动停止」；失败就地显示原因并保留选择。
 - 用例页点「开始验收」、子任务「用例」页点「验收」后台执行，用例页可见且执行中时每秒读一次状态（不重叠，隐藏时停止），子任务「用例」页执行中同样每秒读，卡片随列表节奏读；重新登记后旧状态不显示。
-- 面板不提供修改阶段、取消手动归类、给已归类派发追加子任务的入口。
+- 面板不提供修改阶段、归类派发、取消手动归类的入口。
 - 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-card-dispatches.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
 ```
 
