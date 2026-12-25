@@ -1,5 +1,8 @@
 import { useEffect, useMemo } from 'react'
-import type { PluginDeclarativeImageLoader } from '@/components/plugins/declarative/plugin-declarative-assets'
+import type {
+  PluginDeclarativeImageAdder,
+  PluginDeclarativeImageLoader
+} from '@/components/plugins/declarative/plugin-declarative-assets'
 import { createPluginDeclarativeImageCache } from './plugin-declarative-image-cache'
 
 /**
@@ -21,4 +24,14 @@ export function usePluginDeclarativeImages(
   )
   useEffect(() => cache.clear, [cache])
   return cache.load
+}
+
+/** Saves pictures a panel's `ImageInput` takes; undefined without a session or host support. */
+export function usePluginDeclarativeImageAdder(
+  sessionToken: string | null
+): PluginDeclarativeImageAdder | undefined {
+  return useMemo(() => {
+    const add = window.api?.plugins?.addPanelImage
+    return sessionToken && add ? (args) => add({ sessionToken, ...args }) : undefined
+  }, [sessionToken])
 }

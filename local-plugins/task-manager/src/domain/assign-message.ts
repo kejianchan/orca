@@ -1,11 +1,13 @@
 // 指派给 Bot 的 handoff 消息：纯函数，不依赖 Node / Orca。
+import { safeShots } from './shot-names'
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
   isClosed,
   singleLine,
   type SubTask,
-  type Task
+  type Task,
+  type TaskShot
 } from './task-model'
 
 /** POSIX shell 单引号转义，路径里有空格（Application Support）也安全。 */
@@ -13,7 +15,12 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
-type Context = { bot: string; scriptPath: string }
+type Context = {
+  bot: string
+  scriptPath: string
+  /** 截图的绝对路径；不带 file 是文件夹。 */
+  shotPath?: (key: string, file?: string) => string
+}
 
 // 宿主还拒绝零宽、双向控制等不可见字符（区间同 Orca 的 isPluginPlainLine），主题里直接去掉。
 const INVISIBLE_RANGES = [
@@ -44,6 +51,53 @@ export const isVisible = (char: string): boolean => {
 export function subjectOf(key: string, raw: string): string {
   const title = [...singleLine(raw)].filter(isVisible).join('')
   return `任务 ${key}：${title.length > 80 ? `${title.slice(0, 80)}…` : title}`
+}
+
+/** 整条消息最多列的截图张数，超过的只写所在文件夹。 */
+const MAX_LISTED_SHOTS = 100
+/** 宿主 bots.handoff 的正文上限。 */
+const BODY_MAX = 65_536
+
+type ShotSection = (
+  item: { key: string; shots?: TaskShot[] },
+  heading: string,
+  indent?: string
+) => string[]
+
+/** 一条消息里各段截图共用张数上限；没有可列的返回空，消息不变。 */
+function shotSections({ shotPath }: Context, limit: number): ShotSection {
+  let left = limit
+  return (item, heading, indent = '') => {
+    const shots = safeShots(item.key, item.shots)
+    if (!shotPath || shots.length === 0) {
+      return []
+    }
+    const listed = shots.slice(0, left)
+    left -= listed.length
+    const lines = listed.map((shot) => {
+      // oxlint-disable-next-line no-control-regex -- 正是要去掉控制字符
+      const name = [...shot.name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '')]
+        .filter(isVisible)
+        .join('')
+      return `- ${shotPath(item.key, shot.file)}（${name}）`
+    })
+    const rest = shots.length - listed.length
+    if (rest > 0) {
+      lines.push(`- 另有 ${rest} 张，见文件夹 ${shotPath(item.key)}`)
+    }
+    return [heading, ...lines].map((line) => `${indent}${line}`)
+  }
+}
+
+/** 超过宿主上限时少列几张截图；一张都不列还超，就整段不写。 */
+function fitShots(context: Context, build: (shots: ShotSection) => string): string {
+  for (let limit = MAX_LISTED_SHOTS; limit >= 0; limit -= 1) {
+    const body = build(shotSections(context, limit))
+    if (body.length <= BODY_MAX) {
+      return body
+    }
+  }
+  return build(() => [])
 }
 
 function subtaskLine(sub: SubTask, task: Task, bot: string): string {
@@ -172,40 +226,47 @@ export function buildAssignMessage(
         ? [ANY_ID]
         : own.slice(0, REGISTER_EXAMPLES).map((sub) => sub.key)
   const hasMore = own.length > REGISTER_EXAMPLES
-  const body = [
-    INTRO,
-    '',
-    `任务编号：${task.key}`,
-    `标题：${task.title}`,
-    `来源：${task.source || '（未填写）'}`,
-    `优先级：${PRIORITY_LABELS[task.priority]}`,
-    `计划日期：${task.planDate ?? '（未设置）'}`,
-    `截止日期：${task.dueDate ?? '（未设置）'}`,
-    `是否需要发版：${task.needsRelease ? '需要' : '不需要'}`,
-    '描述：',
-    task.description || '（无）',
-    '',
-    '—— 子任务与范围 ——',
-    ...(subtasks.length === 0
-      ? ['还没有子任务。请先提出拆分，随方案给主人确认，确认后再用 add 登记并开工。']
-      : [
-          ...subtasks.map((sub) => subtaskLine(sub, task, context.bot)),
-          '已单独指派给别人的子任务不要做。'
-        ]),
-    '',
-    '—— 状态回写方法 ——',
-    COMMAND_HINT,
-    `- 拆分：${script} add ${task.key} --title "<子任务标题>" --desc "<说明>" ${by}`,
-    ...statusCommands(task.key, context, true, task.needsRelease),
-    `子任务用子任务编号回写（下面以 ${example} 为例）：`,
-    `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
-    ...subtaskCommands(example, context),
-    ...planCommands(registerIds, hasMore, context),
-    ...conventions(registerIds, hasMore, context, true, task.needsRelease),
-    '需要验几个子任务合在一起的效果时，才把整套用例登记到父任务；登记了就必须通过，父任务才会完成：',
-    `  ${acceptanceCommand(task.key, context)}`
-  ].join('\n')
-  return { subject: subjectOf(task.key, task.title), body }
+  const build = (shots: ShotSection): string => {
+    const taskShots = shots(task, `任务 ${task.key} 的截图：`)
+    return [
+      INTRO,
+      '',
+      `任务编号：${task.key}`,
+      `标题：${task.title}`,
+      `来源：${task.source || '（未填写）'}`,
+      `优先级：${PRIORITY_LABELS[task.priority]}`,
+      `计划日期：${task.planDate ?? '（未设置）'}`,
+      `截止日期：${task.dueDate ?? '（未设置）'}`,
+      `是否需要发版：${task.needsRelease ? '需要' : '不需要'}`,
+      '描述：',
+      task.description || '（无）',
+      ...taskShots,
+      '',
+      '—— 子任务与范围 ——',
+      ...(subtasks.length === 0
+        ? ['还没有子任务。请先提出拆分，随方案给主人确认，确认后再用 add 登记并开工。']
+        : [
+            ...subtasks.flatMap((sub) => [
+              subtaskLine(sub, task, context.bot),
+              ...(own.includes(sub) ? shots(sub, `子任务 ${sub.key} 的截图：`, '  ') : [])
+            ]),
+            '已单独指派给别人的子任务不要做。'
+          ]),
+      '',
+      '—— 状态回写方法 ——',
+      COMMAND_HINT,
+      `- 拆分：${script} add ${task.key} --title "<子任务标题>" --desc "<说明>" ${by}`,
+      ...statusCommands(task.key, context, true, task.needsRelease),
+      `子任务用子任务编号回写（下面以 ${example} 为例）：`,
+      `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
+      ...subtaskCommands(example, context),
+      ...planCommands(registerIds, hasMore, context),
+      ...conventions(registerIds, hasMore, context, true, task.needsRelease),
+      '需要验几个子任务合在一起的效果时，才把整套用例登记到父任务；登记了就必须通过，父任务才会完成：',
+      `  ${acceptanceCommand(task.key, context)}`
+    ].join('\n')
+  }
+  return { subject: subjectOf(task.key, task.title), body: fitShots(context, build) }
 }
 
 export function buildSubtaskMessage(
@@ -214,37 +275,44 @@ export function buildSubtaskMessage(
   context: Context
 ): { subject: string; body: string } {
   const others = (task.subtasks ?? []).filter((item) => item.id !== sub.id)
-  const body = [
-    INTRO,
-    '',
-    `父任务编号：${task.key}`,
-    `父任务标题：${task.title}`,
-    `父任务是否需要发版：${task.needsRelease ? '需要（子任务没有「待发布」，通过后仍改为「已完成」）' : '不需要'}`,
-    '父任务描述：',
-    task.description || '（无）',
-    '',
-    `子任务编号：${sub.key}`,
-    `子任务标题：${sub.title}`,
-    '子任务描述：',
-    sub.description || '（无）',
-    '',
-    '—— 范围 ——',
-    `只做子任务 ${sub.key}。其他子任务由各自负责人处理，需要配合时先查看：`,
-    `node ${shellQuote(context.scriptPath)} show ${task.key}`,
-    '其他子任务：',
-    ...(others.length === 0
-      ? ['（无）']
-      : others.map(
-          (item) =>
-            `- ${item.key} [${STATUS_LABELS[item.status]}] ${item.title}　负责人：${item.assignee ?? task.assignee ?? '未指派'}${isClosed(item.status) ? '' : '（不要做）'}`
-        )),
-    '',
-    '—— 状态回写方法 ——',
-    COMMAND_HINT,
-    ...statusCommands(sub.key, context),
-    ...subtaskCommands(sub.key, context),
-    ...planCommands([sub.key], false, context),
-    ...conventions([sub.key], false, context)
-  ].join('\n')
-  return { subject: subjectOf(sub.key, sub.title), body }
+  const build = (shots: ShotSection): string => {
+    // 这次要做的子任务先占名额。
+    const ownShots = shots(sub, `子任务 ${sub.key} 的截图：`)
+    const parentShots = shots(task, `父任务 ${task.key} 的截图：`)
+    return [
+      INTRO,
+      '',
+      `父任务编号：${task.key}`,
+      `父任务标题：${task.title}`,
+      `父任务是否需要发版：${task.needsRelease ? '需要（子任务没有「待发布」，通过后仍改为「已完成」）' : '不需要'}`,
+      '父任务描述：',
+      task.description || '（无）',
+      ...parentShots,
+      '',
+      `子任务编号：${sub.key}`,
+      `子任务标题：${sub.title}`,
+      '子任务描述：',
+      sub.description || '（无）',
+      ...ownShots,
+      '',
+      '—— 范围 ——',
+      `只做子任务 ${sub.key}。其他子任务由各自负责人处理，需要配合时先查看：`,
+      `node ${shellQuote(context.scriptPath)} show ${task.key}`,
+      '其他子任务：',
+      ...(others.length === 0
+        ? ['（无）']
+        : others.map(
+            (item) =>
+              `- ${item.key} [${STATUS_LABELS[item.status]}] ${item.title}　负责人：${item.assignee ?? task.assignee ?? '未指派'}${isClosed(item.status) ? '' : '（不要做）'}`
+          )),
+      '',
+      '—— 状态回写方法 ——',
+      COMMAND_HINT,
+      ...statusCommands(sub.key, context),
+      ...subtaskCommands(sub.key, context),
+      ...planCommands([sub.key], false, context),
+      ...conventions([sub.key], false, context)
+    ].join('\n')
+  }
+  return { subject: subjectOf(sub.key, sub.title), body: fitShots(context, build) }
 }

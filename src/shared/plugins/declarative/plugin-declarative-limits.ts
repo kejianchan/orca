@@ -13,6 +13,7 @@ export const PLUGIN_DECLARATIVE_LIMITS = {
   maxRadioOptions: 50,
   maxMenuItems: 50,
   maxSteps: 12,
+  maxImageInputFiles: 50,
   maxTableColumns: 32,
   maxTableRows: 5000,
   /** Items across every level of one Tree, and how deep it nests. */

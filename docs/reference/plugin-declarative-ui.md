@@ -212,8 +212,8 @@ test('adds a task', async () => {
   `testId` (the element's `key`); `text` and `label` match exactly or by RegExp.
 - Act with `press`, `type(el, text, { replace?, submit? })` (Input, Textarea), `submit`, `toggle`
   (Switch, Checkbox, Collapsible), `select(el, value)` (Select, RadioGroup, Tabs), `choose(el, key)`
-  (Menu; its items are in `props.items`, so `find` does not match them) and `slide(el, n)`
-  (Slider), on an element or a query. Tables take `sort(el, column)`, `selectRows(el, keys)`,
+  (Menu; its items are in `props.items`, so `find` does not match them), `slide(el, n)` (Slider) and
+  `addImages(el, [{ name, bytes }])` (ImageInput), on an element or a query. Tables take `sort(el, column)`, `selectRows(el, keys)`,
   `activateRow(el, key)` and `loadMore(el)`; Trees take `expand`/`collapse(el, key)`,
   `selectItem(el, key)` and `activateItem(el, key)`. Each act resolves once the panel has settled: its
   renders, its host calls and its persisted writes. `valueOf(el)` is what Orca shows in a value control,
@@ -588,6 +588,35 @@ or the close button leaves. It cannot enlarge until it has loaded, and no event 
 
 ```tsx
 <Image source="data" src="shots/login-3f2a.png" alt="Login screen" size="md" zoom />
+```
+
+### Added in `ui.catalog` 7
+
+Check `ui.has('ImageInput')` (or `ui.catalog >= 7`); on an older Orca say that adding pictures needs an
+update.
+
+| Component    | Props                                                                                                             | Children |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- | -------- |
+| `ImageInput` | `label` (required), `labelHidden`, `disabled`, `maxFiles` (1–50, default 50), `onAdd`, `onReject`, `onBusyChange` | none     |
+
+A focusable area that takes pictures: click or Enter to pick (several at once), drop, or paste anywhere
+in the panel. It takes png, jpg, webp and gif, judged from the file header, at most 10 MB each, and
+needs `storage:own`. Orca saves each one under `uploads/` in the data images folder, then calls
+`onAdd({ src, preview, name, size })`; `src` and `preview` are relative to that folder. `preview` suits
+`<Image source="data">`: it is `src` itself for a still png, jpg or webp within the image limits, and
+otherwise a still png Orca renders (a gif's first frame). A refused picture calls
+`onReject({ name, reason })` with `reason` one of `type`, `size`, `count` or `failed`. Around each
+batch, `onBusyChange(true)` fires before the first picture and `onBusyChange(false)` after the last,
+also when saving fails; hold off saving your form while busy. The uploads are
+the plugin's to move or delete.
+
+```tsx
+<ImageInput
+  label="Screenshots"
+  maxFiles={20}
+  onAdd={(file) => add(file)}
+  onReject={(r) => warn(r)}
+/>
 ```
 
 ## Inputs

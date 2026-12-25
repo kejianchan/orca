@@ -406,7 +406,7 @@ var PLUGIN_DECLARATIVE_MESSAGES = {
   /** host → guest, `{ document }`: put the atoms back to the last `ui.snapshot`. */
   restore: "ui.restore"
 };
-var PLUGIN_DECLARATIVE_CATALOG_VERSION = 6;
+var PLUGIN_DECLARATIVE_CATALOG_VERSION = 7;
 var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   Stack: ["gap", "align"],
   Row: ["gap", "align", "justify", "wrap"],
@@ -556,7 +556,9 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   ],
   // Catalog 5.
   Menu: ["label", "icon", "size", "disabled", "items", "onAction"],
-  Steps: ["label", "steps"]
+  Steps: ["label", "steps"],
+  // Catalog 7.
+  ImageInput: ["label", "labelHidden", "disabled", "maxFiles", "onAdd", "onReject", "onBusyChange"]
 };
 var PLUGIN_DECLARATIVE_VALUE_CONTROLS = {
   Input: { value: "value", change: "onChange" },
@@ -1585,6 +1587,7 @@ var RelativeTime = "RelativeTime";
 var Box = "Box";
 var Menu = "Menu";
 var Steps = "Steps";
+var ImageInput = "ImageInput";
 export {
   Badge,
   Box,
@@ -1602,6 +1605,7 @@ export {
   Heading,
   IconButton,
   Image,
+  ImageInput,
   Input,
   KeyValue,
   Link,

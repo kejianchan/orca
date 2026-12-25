@@ -21913,6 +21913,11 @@
             "done": "Completado",
             "current": "Actual",
             "pending": "Sin empezar"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "Añadiendo imágenes…",
+            "hint": "Haz clic para elegir, arrastra o pulsa {{shortcut}} para pegar imágenes",
+            "formats": "png / jpg / webp / gif, hasta 10 MB cada una"
           }
         },
         "PluginCommandReplacementRow": {

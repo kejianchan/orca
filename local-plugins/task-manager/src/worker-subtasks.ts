@@ -5,6 +5,7 @@ import {
   assignSubtask,
   checkAssignable,
   deleteSubtask,
+  findSubtask,
   isDispatchId,
   linkDispatch,
   passSubtask,
@@ -23,9 +24,11 @@ import {
   mutateTask,
   newId,
   reason,
+  shotPathIn,
   syncCli,
   type WorkerContext
 } from './worker-shared'
+import { removeShotsOf, savingShots, withSubShots } from './worker-shots'
 
 function unwrap(result: RuleResult): Task {
   if (!result.ok) {
@@ -39,33 +42,41 @@ export function registerSubtaskHandlers(context: WorkerContext): void {
   const inflight = new Set<string>()
   const now = (): string => new Date().toISOString()
 
-  orca.panels.handle('subtasks.create', async ({ taskId, title, description }) => {
-    const task = await mutateTask(context, taskId, (current) =>
-      unwrap(
-        addSubtask(
-          current,
-          { title, description },
-          { id: newId('s', Date.now()), now: now(), by: OWNER_NAME }
+  orca.panels.handle('subtasks.create', async ({ taskId, title, description, shots }) => {
+    const task = await savingShots(context, (saving) =>
+      mutateTask(context, taskId, (current) => {
+        const id = newId('s', Date.now())
+        const at = now()
+        const added = unwrap(
+          addSubtask(current, { title, description }, { id, now: at, by: OWNER_NAME })
         )
-      )
+        return withSubShots(saving, added, id, shots, at)
+      })
     )
     await syncCli(context)
     return task
   })
 
   orca.panels.handle('subtasks.update', async ({ taskId, subId, patch }) => {
-    const task = await mutateTask(context, taskId, (current) =>
-      unwrap(updateSubtask(current, subId, patch ?? {}, now(), OWNER_NAME))
+    const task = await savingShots(context, (saving) =>
+      mutateTask(context, taskId, (current) => {
+        const at = now()
+        const updated = unwrap(updateSubtask(current, subId, patch ?? {}, at, OWNER_NAME))
+        return withSubShots(saving, updated, subId, patch?.shots, at)
+      })
     )
     await syncCli(context)
     return task
   })
 
   orca.panels.handle('subtasks.delete', async ({ taskId, subId }) => {
-    const task = await mutateTask(context, taskId, (current) =>
-      unwrap(deleteSubtask(current, subId, now()))
-    )
+    let removedKey = ''
+    const task = await mutateTask(context, taskId, (current) => {
+      removedKey = findSubtask(current, subId)?.key ?? ''
+      return unwrap(deleteSubtask(current, subId, now()))
+    })
     await removePlans(context.store().dataDir, [subId], (message) => orca.log(message))
+    await removeShotsOf(context, [{ id: subId, key: removedKey }])
     return task
   })
 
@@ -112,7 +123,11 @@ export function registerSubtaskHandlers(context: WorkerContext): void {
           `准备状态回写命令失败，未发送，任务未改动：${reason(error)}`
         )
       }
-      const message = buildSubtaskMessage(current, sub, { bot: name, scriptPath })
+      const message = buildSubtaskMessage(current, sub, {
+        bot: name,
+        scriptPath,
+        shotPath: shotPathIn(context.store().dataDir)
+      })
       const { chatId } = await handoff(orca, sub.key, {
         bot: name,
         title: message.subject,

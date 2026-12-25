@@ -22643,6 +22643,11 @@
             "done": "已完成",
             "current": "進行中",
             "pending": "未開始"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "正在新增圖片…",
+            "hint": "點擊選擇、拖入，或按 {{shortcut}} 貼上圖片",
+            "formats": "png / jpg / webp / gif，單張 ≤10 MB"
           }
         },
         "PluginCommandReplacementRow": {

@@ -22569,6 +22569,11 @@
             "done": "Terminé",
             "current": "En cours",
             "pending": "Pas commencé"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "Ajout des images…",
+            "hint": "Cliquez pour choisir, déposez ou appuyez sur {{shortcut}} pour coller des images",
+            "formats": "png / jpg / webp / gif, 10 Mo maximum par image"
           }
         },
         "PluginCommandReplacementRow": {

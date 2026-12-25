@@ -334,4 +334,5 @@ declare module 'orca' {
     | 'Box'
     | 'Menu'
     | 'Steps'
+    | 'ImageInput'
 }

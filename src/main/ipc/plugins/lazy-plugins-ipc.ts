@@ -34,6 +34,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:setSetting',
   'plugins:readNewFileTemplate',
   'plugins:panelImage',
+  'plugins:addPanelImage',
   'plugins:resolveGitSource',
   'plugins:install',
   'plugins:remove',

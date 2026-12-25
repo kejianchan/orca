@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.15.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.16.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -413,3 +413,10 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 面板不提供修改阶段、取消手动归类、给已归类派发追加子任务的入口。
 - 界面文件：`panel-card.tsx`、`panel-card-lines.tsx`、`panel-card-menu.tsx`、`panel-card-records.tsx`、`panel-records.ts`、`panel-ui.ts`、`panel-subtasks.tsx`、`panel-subtask-detail.tsx`、`panel-subtask-overview.tsx`、`panel-subtask-dispatches.tsx`、`panel-subtask-plan.tsx`、`panel-subtask-cases.tsx`、`panel-manual-controls.tsx`、`panel-title-row.tsx`、`panel-acceptance.tsx`、`panel-acceptance-cases.tsx`、`panel-acceptance-settings.tsx`、`panel-status.tsx`、`panel-progress-notice.tsx`、`panel-format.ts`；状态在 `panel-state.ts`、`panel-assign-state.ts`、`panel-progress-state.ts`、`panel-acceptance-state.ts`、`panel-acceptance-reads.ts`、`panel-manual-state.ts`、`panel-plan-state.ts`、`panel-settings-state.ts`。
 ```
+
+## 任务截图（0.16.0）
+
+- 数据：任务与子任务可缺字段 `shots: [{ id, name, file, at }]`，缺少为没有截图，`schemaVersion` 不变（2）；形状不对按文件损坏处理，旧版读写时保留。编号与文件名能否拼进路径在读、开、删时另查（`src/domain/shot-names.ts`）。
+- 请求：`tasks.create` / `subtasks.create` 可带 `shots: ShotInput[]`；两个 `update` 的 `patch.shots` 是保存后的完整清单，不带表示不动；`shots.images`、`shots.open`、`shots.discard` 见 `src/protocol.ts`。
+- 保存顺序：先写图，再写任务数据，最后删被移除的图和用过的上传；写数据失败撤掉本次写的图。上传只认图片目录 `uploads/` 下的单个普通文件。
+- 文件：`src/worker-shots.ts`；`src/storage/shot-store.ts`、`shot-files.ts`、`shot-display.ts`；`src/domain/shot-names.ts`。

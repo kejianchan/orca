@@ -4,20 +4,19 @@ import {
   isClosed,
   type SubTask,
   type Task,
-  type TaskInput,
   type TaskPriority,
   type TaskStatus
 } from './domain/task-model'
 import {
   formatLocalDate,
   type AssigneeFilter,
-  validateInput,
   filterTasks,
   sortTasks,
   type PriorityFilter,
   type SortKey,
   type StatusFilter
 } from './domain/task-rules'
+import { discardUploads, formIdOf, newFormId, savingAtom, type DraftShot } from './panel-draft'
 import { formatDateTime } from './panel-format'
 
 /** 表单草稿；id 为 null 表示新建。error 是就地显示的校验 / 保存错误。 */
@@ -32,6 +31,10 @@ export type Draft = {
   description: string
   /** 升级前保存的草稿没有这一项；缺少时保存不带它，任务保持原值。 */
   needsRelease?: boolean
+  /** 改过截图才有值（保存后的完整清单）；没有则保存时不动已有截图。 */
+  shots?: DraftShot[]
+  /** 每次打开表单换一个，迟到的上传不会进别的表单。 */
+  formId?: string
   error: string
   /** 有值表示这是子任务表单（只用标题和描述）；subId 为 null 表示添加。 */
   sub?: { taskId: string; subId: string | null }
@@ -119,7 +122,7 @@ export function refresh(): Promise<void> {
 
 export function openCreate(): void {
   set(actionErrorAtom, '')
-  set(draftAtom, blankDraft())
+  set(draftAtom, { ...blankDraft(), formId: newFormId() })
 }
 
 export function openEdit(task: Task): void {
@@ -134,19 +137,21 @@ export function openEdit(task: Task): void {
     dueDate: task.dueDate ?? '',
     description: task.description,
     needsRelease: task.needsRelease === true,
+    formId: newFormId(),
     error: ''
   })
 }
 
 export function openSubCreate(taskId: string): void {
   set(actionErrorAtom, '')
-  set(draftAtom, { ...blankDraft(), sub: { taskId, subId: null } })
+  set(draftAtom, { ...blankDraft(), formId: newFormId(), sub: { taskId, subId: null } })
 }
 
 export function openSubEdit(taskId: string, item: SubTask): void {
   set(actionErrorAtom, '')
   set(draftAtom, {
     ...blankDraft(),
+    formId: newFormId(),
     title: item.title,
     description: item.description,
     sub: { taskId, subId: item.id }
@@ -165,64 +170,16 @@ export function closeDetail(): void {
 }
 
 export function cancelForm(): void {
+  // 保存途中取消不删：后台可能正在用这些文件。
+  const draft = read(draftAtom)
+  if (draft && read(savingAtom) !== formIdOf(draft)) {
+    discardUploads(draft.shots ?? [])
+  }
   set(draftAtom, null)
 }
 
 export function patchDraft(patch: Partial<Draft>): void {
   update(draftAtom, (draft) => (draft ? { ...draft, ...patch, error: '' } : draft))
-}
-
-function toInput(draft: Draft): TaskInput {
-  return {
-    title: draft.title,
-    source: draft.source,
-    description: draft.description,
-    priority: draft.priority,
-    status: draft.status,
-    planDate: draft.planDate,
-    dueDate: draft.dueDate,
-    ...(draft.needsRelease === undefined ? {} : { needsRelease: draft.needsRelease })
-  }
-}
-
-/** 保存中的重复点击会重复添加子任务。 */
-let saving = false
-
-function sendDraft(draft: Draft, input: TaskInput): Promise<unknown> {
-  if (!draft.sub) {
-    return draft.id === null
-      ? plugin.request('tasks.create', input)
-      : plugin.request('tasks.update', { id: draft.id, patch: input })
-  }
-  const { taskId, subId } = draft.sub
-  const { title, description } = draft
-  return subId === null
-    ? plugin.request('subtasks.create', { taskId, title, description })
-    : plugin.request('subtasks.update', { taskId, subId, patch: { title, description } })
-}
-
-export async function saveDraft(): Promise<void> {
-  const draft = read(draftAtom)
-  if (!draft || saving) {
-    return
-  }
-  const input = toInput(draft)
-  const checked = validateInput(input)
-  if (!checked.ok) {
-    set(draftAtom, { ...draft, error: checked.message })
-    return
-  }
-  saving = true
-  try {
-    await sendDraft(draft, input)
-  } catch (error) {
-    set(draftAtom, { ...draft, error: errorText(error) })
-    return
-  } finally {
-    saving = false
-  }
-  set(draftAtom, null)
-  await refresh()
 }
 
 export async function changeStatus(id: string, status: TaskStatus): Promise<void> {

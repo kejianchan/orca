@@ -200,6 +200,9 @@ declare module 'orca/testing' {
     /** A Menu item, by key; throws on a disabled Menu or item. */
     choose(target: Target, key: string): Promise<void>
     slide(target: Target, value: number): Promise<void>
+    /** Pictures into an ImageInput, checked as Orca checks them: each fires `onAdd` or `onReject`,
+     *  between `onBusyChange(true)` and `onBusyChange(false)`. */
+    addImages(target: Target, files: readonly { name?: string; bytes: Uint8Array }[]): Promise<void>
     /** Table: a header click (ascending first, then flipping). */
     sort(target: Target, column: string): Promise<void>
     /** Table: replaces the selection with exactly these rows. */

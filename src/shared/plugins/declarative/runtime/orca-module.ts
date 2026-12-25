@@ -133,3 +133,5 @@ export const Box = 'Box'
 // Catalog 5.
 export const Menu = 'Menu'
 export const Steps = 'Steps'
+// Catalog 7.
+export const ImageInput = 'ImageInput'

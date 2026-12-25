@@ -67,6 +67,8 @@ export function createMockPluginData(options: MockPluginDataOptions) {
   // The promise, so two calls at once still share one folder.
   let imagesDir: Promise<string> | null = null
 
+  const imagesFolder = (): Promise<string> => (imagesDir ??= createMockImagesDir())
+
   async function request(params: unknown): Promise<{ output: unknown }> {
     const name = String(field(params, 'name'))
     const input = field(params, 'input')
@@ -83,6 +85,7 @@ export function createMockPluginData(options: MockPluginDataOptions) {
 
   return {
     handles: (method: string): boolean => HANDLED.has(method),
+    imagesDir: imagesFolder,
     async answer(method: string, params: unknown): Promise<unknown> {
       const key = String(field(params, 'key'))
       const value = field(params, 'value')
@@ -94,8 +97,7 @@ export function createMockPluginData(options: MockPluginDataOptions) {
         case 'storage.keys':
           return { keys: [...areas.storage.keys()] }
         case 'storage.imagesDir':
-          imagesDir ??= createMockImagesDir()
-          return { path: await imagesDir }
+          return { path: await imagesFolder() }
         case 'settings.get':
           return { settings: Object.fromEntries(areas.settings) }
         case 'secrets.get':

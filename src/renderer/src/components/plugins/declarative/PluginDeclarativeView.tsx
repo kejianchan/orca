@@ -30,6 +30,7 @@ import {
 } from './PluginDeclarativeRichNode'
 import {
   PluginDeclarativeHostServicesContext,
+  type PluginDeclarativeImageAdder,
   type PluginDeclarativeImageLoader,
   type PluginDeclarativeHostServices
 } from './plugin-declarative-assets'
@@ -72,6 +73,8 @@ export type PluginDeclarativeViewProps = {
   onOpenLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Object URL for a plugin-relative image file, or null when it cannot be shown. */
   onLoadImage?: PluginDeclarativeImageLoader
+  /** Saves a picture an `ImageInput` took. */
+  onAddImage?: PluginDeclarativeImageAdder
   /** Tracks where granting controls sit, so a press can be judged settled. */
   gestures?: PluginDeclarativeGestureGeometry
 }
@@ -341,11 +344,12 @@ export function PluginDeclarativeView({
   onEvent,
   onOpenLink,
   onLoadImage,
+  onAddImage,
   gestures
 }: PluginDeclarativeViewProps): React.JSX.Element {
   const services = useMemo<PluginDeclarativeHostServices>(
-    () => ({ openLink: onOpenLink, loadImage: onLoadImage }),
-    [onLoadImage, onOpenLink]
+    () => ({ openLink: onOpenLink, loadImage: onLoadImage, addImage: onAddImage }),
+    [onAddImage, onLoadImage, onOpenLink]
   )
   const containerRef = useRef<HTMLDivElement | null>(null)
   // Every commit can move controls (a sibling grew, an ancestor reflowed), so re-measure.
@@ -358,6 +362,7 @@ export function PluginDeclarativeView({
       <PluginDeclarativeHostServicesContext.Provider value={services}>
         <div
           ref={containerRef}
+          data-plugin-declarative-view
           className="scrollbar-sleek flex h-full min-h-0 flex-col overflow-y-auto p-3 text-sm text-foreground [scrollbar-gutter:stable]"
         >
           {tree ? (

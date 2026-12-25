@@ -216,6 +216,17 @@ export type PluginsApi = {
     /** `data`: relative to the plugin's data images folder; omitted: the plugin folder. */
     source?: 'plugin' | 'data'
   }) => Promise<{ contentType: string; bytes: Uint8Array } | null>
+  /** Saves a picture a components panel's `ImageInput` took; see plugin-panel-image-upload.ts. */
+  addPanelImage?: (args: {
+    sessionToken: string
+    name: string
+    bytes: Uint8Array
+    /** Required when the original cannot be drawn as it is: a still png, longest side <= 2048. */
+    preview?: Uint8Array
+  }) => Promise<
+    | { ok: true; src: string; preview: string; name: string; size: number }
+    | { ok: false; reason: 'type' | 'size' | 'failed' }
+  >
   /** Pins a Git install input to an exact commit without downloading it. */
   resolveGitSource: (args: { url: string; ref: string }) => Promise<PluginGitSourceResolution>
   install: (source: PluginHostInstallSource) => Promise<PluginHostInstallResult>

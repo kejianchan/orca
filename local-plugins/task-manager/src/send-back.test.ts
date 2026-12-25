@@ -233,7 +233,10 @@ test('开始验收、执行记录还没写出时不发；发送中开始验收�
         host: {
           ...orca.host,
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in that holds the handoff open.
-          call: (async () => {
+          call: (async (method: string, params: object) => {
+            if (method !== 'bots.handoff') {
+              return Reflect.apply(orca.host.call, orca.host, [method, params])
+            }
             sending.open()
             await answer.opened
             return { sent: true, chatId: 'c1' }
@@ -260,7 +263,10 @@ test('发出后记录失败：再请求只补记录不重发，之后的新失�
         host: {
           ...orca.host,
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in that makes the data dir read-only.
-          call: (async () => {
+          call: (async (method: string, params: object) => {
+            if (method !== 'bots.handoff') {
+              return Reflect.apply(orca.host.call, orca.host, [method, params])
+            }
             sentTimes += 1
             if (sentTimes === 1) {
               await exec('chmod', ['500', dir])

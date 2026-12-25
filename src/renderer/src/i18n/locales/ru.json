@@ -23428,6 +23428,11 @@
             "done": "Готово",
             "current": "Текущий",
             "pending": "Не начато"
+          },
+          "PluginDeclarativeImageInput": {
+            "adding": "Добавление изображений…",
+            "hint": "Нажмите, чтобы выбрать, перетащите или нажмите {{shortcut}}, чтобы вставить изображения",
+            "formats": "png / jpg / webp / gif, до 10 МБ каждое"
           }
         },
         "PluginCommandReplacementRow": {

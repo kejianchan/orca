@@ -264,7 +264,8 @@ export const PLUGIN_DECLARATIVE_INTERACTIVE_COMPONENTS: ReadonlySet<string> =
     'Table',
     'Tree',
     'Markdown',
-    'Menu'
+    'Menu',
+    'ImageInput'
   ])
 /** Components that hold only one child type, and that child's only parent. */
 export const PLUGIN_DECLARATIVE_SLOT_CHILDREN = { items: 'ListItem', tabs: 'Tab' } as const

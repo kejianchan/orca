@@ -6,6 +6,7 @@ import {
   pluginRelativeTimeAt
 } from './plugin-declarative-relative-time'
 import {
+  callback,
   component,
   flag,
   icon,
@@ -68,6 +69,21 @@ const imageProps = lazyZodSchema(() =>
     })
     .strict()
 )
+/** Catalog 7: the person picks, drops or pastes pictures; Orca saves them in the data images folder. */
+const imageInputProps = lazyZodSchema(() =>
+  z
+    .object({
+      label: requiredLabel,
+      labelHidden: flag,
+      disabled: flag,
+      /** How many more it takes; 50 when omitted. */
+      maxFiles: z.number().int().min(1).max(LIMITS.maxImageInputFiles).optional(),
+      onAdd: callback,
+      onReject: callback,
+      onBusyChange: callback
+    })
+    .strict()
+)
 const keyValueProps = lazyZodSchema(() =>
   z
     .object({
@@ -115,6 +131,7 @@ export const PLUGIN_DECLARATIVE_CONTENT_CATALOG = {
   Markdown: component(markdownProps, 'none'),
   CodeView: component(codeViewProps, 'none'),
   Image: component(imageProps, 'none'),
+  ImageInput: component(imageInputProps, 'none'),
   KeyValue: component(keyValueProps, 'none'),
   Callout: component(calloutProps, 'any'),
   Skeleton: component(skeletonProps, 'none'),

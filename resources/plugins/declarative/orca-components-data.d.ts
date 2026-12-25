@@ -125,6 +125,30 @@ declare module 'orca' {
     steps: readonly { key: string; label: string; status: 'done' | 'current' | 'pending' }[]
   }
 
+  /** A picture Orca saved in the images folder; `src` and `preview` are relative to it. */
+  export type ImageInputFile = { src: string; preview: string; name: string; size: number }
+  export type ImageInputRejection = {
+    name: string
+    reason: 'type' | 'size' | 'count' | 'failed'
+  }
+  /**
+   * Catalog 7: check `ui.has('ImageInput')`. A focusable area that takes png, jpg, webp and gif
+   * pictures of at most 10 MB each by picking, dropping or pasting. Needs `storage:own`.
+   */
+  export type ImageInputProps = Leaf & {
+    label: string
+    labelHidden?: boolean
+    disabled?: boolean
+    /** How many more it takes, 1–50; 50 when omitted. */
+    maxFiles?: number
+    /** Once per saved picture; `preview` suits `<Image source="data">`. */
+    onAdd?: (file: ImageInputFile) => void
+    /** Once per refused picture. */
+    onReject?: (rejection: ImageInputRejection) => void
+    /** `true` when a batch starts, `false` once every picture in it has been added or refused. */
+    onBusyChange?: (busy: boolean) => void
+  }
+
   export const RelativeTime: OrcaComponent<RelativeTimeProps>
   export const Table: OrcaComponent<TableProps>
   export const Tree: OrcaComponent<TreeProps>
@@ -133,4 +157,5 @@ declare module 'orca' {
   export const Image: OrcaComponent<ImageProps>
   export const KeyValue: OrcaComponent<KeyValueProps>
   export const Steps: OrcaComponent<StepsProps>
+  export const ImageInput: OrcaComponent<ImageInputProps>
 }

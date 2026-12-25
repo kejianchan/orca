@@ -25,6 +25,7 @@ let stopActiveKillListWatch: (() => void) | null = null
 const PLUGIN_MANAGEMENT_IPC_CHANNELS = [
   'plugins:readNewFileTemplate',
   'plugins:panelImage',
+  'plugins:addPanelImage',
   'plugins:resolveGitSource',
   'plugins:install',
   'plugins:remove'

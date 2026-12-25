@@ -36,6 +36,7 @@ import { CasesTab } from './panel-subtask-cases'
 import { DispatchTab } from './panel-subtask-dispatches'
 import { SubtaskOverview } from './panel-subtask-overview'
 import { PlanTab } from './panel-subtask-plan'
+import { SaveNotices, TaskShots } from './panel-task-shots'
 import { TitleRow } from './panel-title-row'
 
 export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
@@ -83,6 +84,7 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
       <MenuRows target={menu} />
       <ReassignHint task={task} sub={sub} />
       <AssignError id={sub.id} />
+      <SaveNotices />
       {actionError ? (
         <Callout tone="danger" title="操作失败">
           <Text size="xs">{actionError}</Text>
@@ -95,6 +97,7 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
           没有描述
         </Text>
       )}
+      <TaskShots owner={{ taskId: task.id, subId: sub.id }} shots={sub.shots} />
       <SubtaskOverview task={task} sub={sub} />
       <Tabs
         label="子任务内容"

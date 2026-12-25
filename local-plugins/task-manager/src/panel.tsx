@@ -59,6 +59,8 @@ import {
   today,
   visibleTasks
 } from './panel-state'
+import { SaveNotices } from './panel-task-shots'
+import { resetTaskShots } from './panel-task-shots-state'
 import { SubtaskDetail } from './panel-subtask-detail'
 
 const STATUS_FILTER_OPTIONS = [
@@ -82,6 +84,7 @@ export function setup(ctx: PanelContext): void {
   startAcceptance(ctx)
   startPlan(ctx)
   startSettings()
+  resetTaskShots()
   expireDeleteArm()
   void loadBots()
 }
@@ -247,6 +250,7 @@ function ListView() {
           ) : null}
         </Row>
       ) : null}
+      <SaveNotices />
       {actionError ? (
         <Callout tone="danger" title="操作失败">
           <Text size="xs">{actionError}</Text>

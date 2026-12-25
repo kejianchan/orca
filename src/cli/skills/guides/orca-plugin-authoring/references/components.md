@@ -52,6 +52,7 @@ Everything a components panel (`"ui": "components"`) imports comes from `orca`. 
 - `Markdown` (children: none): `content: string`
 - `CodeView` (children: none): `code: string; language?: string; label?: string; lineNumbers?: boolean; wrap?: boolean; maxHeight?: MaxHeight`
 - `Image` (children: none): `src: string; alt: string; size?: 'xs' | 'sm' | 'md' | 'lg' | 'full'; fit?: 'contain' | 'cover'; rounded?: boolean; source?: 'plugin' | 'data'; zoom?: boolean`
+- `ImageInput` (children: none): `label: string; labelHidden?: boolean; disabled?: boolean; maxFiles?: number; onAdd?: (file: ImageInputFile) => void; onReject?: (rejection: ImageInputRejection) => void; onBusyChange?: (busy: boolean) => void`
 - `KeyValue` (children: none): `label?: string; items: readonly KeyValueItem[]`
 - `Callout` (children: any): `tone?: Tone; title?: string; icon?: IconName`
 - `Skeleton` (children: none): `shape?: 'text' | 'block' | 'circle'; lines?: number; label?: string`

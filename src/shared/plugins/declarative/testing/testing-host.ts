@@ -104,6 +104,8 @@ export type MockHost = {
   idle(): Promise<void>
   /** The plugin's storage, settings and secrets as they are now. */
   data(): MockPluginDataSnapshot
+  /** The folder `storage.imagesDir` names, where `addImages` writes uploads. */
+  imagesDir(): Promise<string>
   /** Hears each storage or settings write, as Orca tells the plugin's open panels. */
   onDataChange(listener: (area: 'storage' | 'settings', key: string) => void): () => void
   /** A mounted worker answers the panel's `plugin.request` (what `requests` does not stub). */
@@ -241,6 +243,7 @@ export function createMockHost(
       gestures = 1
     },
     data: () => data.snapshot(),
+    imagesDir: () => data.imagesDir(),
     onDataChange: (listener) => data.onChange(listener),
     routeRequests: (handler) => data.routeRequests(handler),
     async idle() {

@@ -20,7 +20,10 @@ import {
   type TaskPriority,
   type TaskStatus
 } from './domain/task-model'
-import { cancelForm, patchDraft, saveDraft, tasksAtom, type Draft } from './panel-state'
+import { formIdOf, shotBusyAtom } from './panel-draft'
+import { FormShots } from './panel-task-shots'
+import { saveDraft } from './panel-save'
+import { cancelForm, patchDraft, tasksAtom, type Draft } from './panel-state'
 
 const STATUS_OPTIONS = TASK_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))
 const PRIORITY_OPTIONS = TASK_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))
@@ -30,6 +33,7 @@ const RELEASE_OPTIONS = [
 ]
 
 function FormActions({ draft }: { draft: Draft }) {
+  const adding = read(shotBusyAtom) === formIdOf(draft)
   return (
     <>
       {draft.error ? (
@@ -37,11 +41,18 @@ function FormActions({ draft }: { draft: Draft }) {
           <Text size="xs">{draft.error}</Text>
         </Callout>
       ) : null}
-      <Row gap="xs">
-        <Button onPress={() => void saveDraft()}>保存</Button>
+      <Row gap="xs" align="center" wrap>
+        <Button disabled={adding} onPress={() => void saveDraft()}>
+          保存
+        </Button>
         <Button variant="outline" onPress={cancelForm}>
           取消
         </Button>
+        {adding ? (
+          <Text size="xs" muted>
+            正在添加图片…
+          </Text>
+        ) : null}
       </Row>
     </>
   )
@@ -105,6 +116,7 @@ export function FormView({ draft }: { draft: Draft }) {
         <Heading level={2}>{draft.sub.subId === null ? '添加子任务' : '编辑子任务'}</Heading>
         <TitleInput draft={draft} />
         <DescriptionInput draft={draft} />
+        <FormShots draft={draft} />
         <FormActions draft={draft} />
       </Stack>
     )
@@ -147,6 +159,7 @@ export function FormView({ draft }: { draft: Draft }) {
         onChange={(value) => patchDraft({ dueDate: value })}
       />
       <DescriptionInput draft={draft} />
+      <FormShots draft={draft} />
       <FormActions draft={draft} />
     </Stack>
   )

@@ -107,6 +107,14 @@ export type SubPlanFileContent =
 
 export const PLAN_MAX_FILES = 50
 
+/** 一张截图：原图在 <数据目录>/screenshots/<任务或子任务编号>/<file>。 */
+export type TaskShot = { id: string; name: string; file: string; at: string }
+
+/** 保存时给的一项：保留已有的，或一张刚上传的（ImageInput 的 onAdd 给的）。 */
+export type ShotInput = { id: string } | { src: string; preview: string; name: string }
+
+export const MAX_SHOTS = 20
+
 export type SubTask = {
   id: string
   /** T-3.1，删除后不回收。 */
@@ -124,6 +132,8 @@ export type SubTask = {
   acceptance: AcceptanceRef | null
   /** 缺少或 null 为未登记。 */
   plan?: SubPlan | null
+  /** 缺少 = 没有截图。 */
+  shots?: TaskShot[]
   activity: SubActivity[]
   createdAt: string
   updatedAt: string
@@ -271,6 +281,8 @@ export type Task = {
   acceptance?: AcceptanceRef | null
   /** 是否需要发版；缺少按不需要。 */
   needsRelease?: boolean
+  /** 缺少 = 没有截图。 */
+  shots?: TaskShot[]
   createdAt: string
   updatedAt: string
 }
@@ -285,6 +297,8 @@ export type TaskInput = {
   planDate?: string | null
   dueDate?: string | null
   needsRelease?: boolean
+  /** 保存后的完整清单，按此顺序；不带表示不动。 */
+  shots?: ShotInput[]
 }
 
 export type TaskFile = {
