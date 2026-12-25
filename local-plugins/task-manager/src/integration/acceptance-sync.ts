@@ -1,17 +1,27 @@
 // 验收同步的执行：对账一轮、手动补记与撤销、给面板的列表。写操作排队执行，同一时间只有一个。
 import type { OrcaWorkerApi } from 'orca/worker'
-import { allSubtasks, lastDone, type Pick } from '../domain/acceptance-sync'
-import type { SubTask } from '../domain/task-model'
 import type { SyncActionResult, SyncStatus } from '../protocol'
-import { readSyncState, writeSyncState, type SyncState } from '../storage/dispatch-accept-store'
+import { ensureSyncState, putSyncEntry, settleSyncWrites } from '../storage/dispatch-accept-store'
 import type { TaskFileStore } from '../storage/task-file-store'
-import { createSyncReader, itemOf, type Snapshot } from './acceptance-sync-reader'
-import { createSyncStateLoader } from './acceptance-sync-state'
+import {
+  FOREIGN_MESSAGE,
+  autoDue,
+  foreignOrca,
+  itemsOf,
+  readLists,
+  type Lists
+} from './acceptance-sync-lists'
+import { createSyncReader } from './acceptance-sync-reader'
+import { doneOf, mine, rebase, reconcile } from './acceptance-sync-reconcile'
 import { createSyncWriter } from './acceptance-sync-writer'
 import { OUTDATED_MESSAGE, hostCanAccept } from './orca-host-accept'
 import type { RunOrca } from './orca-cli'
+import { allSubtasks } from '../domain/acceptance-sync'
 
-export const PLUGIN_ACTOR = 'plugin:local.task-manager'
+export { PLUGIN_ACTOR } from './acceptance-sync-reconcile'
+
+/** 读列表最多等命令行这么久，之后先给已有的，查完再推送。 */
+const STATUS_WAIT_MS = 2_000
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
@@ -33,8 +43,8 @@ export type AcceptanceSync = {
   status: () => Promise<SyncStatus>
   backfill: (dispatchIds: string[]) => Promise<SyncActionResult>
   undo: (dispatchIds: string[]) => Promise<SyncActionResult>
-  /** 此后不再开始任何读写。不等在途请求：它回来后什么也不写。 */
-  close: () => void
+  /** 此后不再开始任何读写，等在途的文件写完。不等在途请求：它回来后什么也不写。 */
+  close: () => Promise<void>
 }
 
 export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): AcceptanceSync {
@@ -42,9 +52,11 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
   let closed = false
   let queued = false
   let tail: Promise<unknown> = Promise.resolve()
+  /** 在排队或执行中的手动操作数；有的话对账不再等命令行。 */
+  let manual = 0
+  let wakeRound = (): void => {}
   const reader = createSyncReader(runOrca, (message) => orca.log(message))
   const writer = createSyncWriter(orca)
-  const loadState = createSyncStateLoader()
 
   const exclusive = <T>(run: () => Promise<T>): Promise<T> => {
     const next = tail.then(run)
@@ -52,93 +64,28 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
     return next
   }
 
-  const mine = (snap: Snapshot, id: string): boolean =>
-    snap.relations.get(id)?.acceptedBy === PLUGIN_ACTOR
-
-  const autoDue = (pick: Pick, state: SyncState): boolean =>
-    pick.basis.some(({ done }) => done.at >= Date.parse(state.enabledAt))
-
-  const isPending = (pick: Pick, state: SyncState): boolean => {
-    const id = pick.relation.dispatchId
-    const entry = state.entries[id]
-    return (
-      pick.closed &&
-      pick.relation.acceptedBy === undefined &&
-      entry?.state !== 'removed' &&
-      (entry?.state === 'undone' || !autoDue(pick, state))
-    )
-  }
-
   async function round(store: TaskFileStore): Promise<void> {
     const stopped = (): boolean => closed || bound !== store
-    if (stopped()) {
+    if (stopped() || foreignOrca()) {
       return
     }
     const { dataDir } = store
-    const state = await loadState(dataDir)
+    const state = await ensureSyncState(dataDir)
     if (!hostCanAccept(orca) || stopped()) {
       return
     }
-    const snap = await reader.snapshot(store)
-    const subs = allSubtasks(snap.tasks)
-    let written = false
-    let dirty = false
-
-    // 先核对记过的：依据离开已完成就撤销，被别处撤掉的不再补。
-    for (const [id, entry] of Object.entries(state.entries)) {
-      if (stopped()) {
-        return
+    const until = new Promise<void>((resolve) => {
+      if (manual > 0) {
+        resolve()
+      } else {
+        wakeRound = resolve
       }
-      const relation = snap.relations.get(id)
-      const done = entry.subtasks
-        .map((subId) => subs.get(subId))
-        .filter((sub): sub is SubTask => sub?.status === 'done')
-      if (done.length === 0) {
-        if (!relation) {
-          continue
-        }
-        if (mine(snap, id)) {
-          const { keep } = await writer.revoke(id)
-          if (stopped()) {
-            return
-          }
-          if (keep) {
-            continue
-          }
-          written = true
-        }
-        delete state.entries[id]
-        dirty = true
-        continue
-      }
-      const redone = done.some((sub) => {
-        const at = lastDone(sub)?.at
-        return entry.doneAt[sub.id] !== undefined && at !== entry.doneAt[sub.id]
-      })
-      if ((entry.state === 'removed' || entry.state === 'undone') && redone) {
-        delete state.entries[id]
-        dirty = true
-      } else if (entry.state === 'writing' && mine(snap, id)) {
-        entry.state = 'recorded'
-        dirty = true
-      } else if (entry.state === 'recorded' && relation && !mine(snap, id)) {
-        entry.state = entry.mode === 'auto' ? 'removed' : 'undone'
-        dirty = true
-      } else if (entry.state === 'recorded') {
-        // 后来又有依据完成的一并记下。
-        for (const { sub, done: at } of snap.picks.get(id)?.basis ?? []) {
-          if (!entry.subtasks.includes(sub.id)) {
-            entry.subtasks.push(sub.id)
-            entry.doneAt[sub.id] = at.at
-            dirty = true
-          }
-        }
-      }
+    })
+    const snap = await reader.snapshot(store, { until })
+    if (stopped()) {
+      return
     }
-    if (dirty) {
-      await writeSyncState(dataDir, state)
-    }
-
+    let { written, dirty } = await reconcile(dataDir, state, snap, writer, stopped)
     for (const pick of snap.picks.values()) {
       if (stopped()) {
         return
@@ -165,10 +112,7 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
   }
 
   function request(): void {
-    if (closed || !bound) {
-      return
-    }
-    if (queued) {
+    if (closed || !bound || queued) {
       return
     }
     queued = true
@@ -180,27 +124,27 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
     }).catch((error: unknown) => orca.log(`验收同步失败：${reasonOf(error)}`))
   }
 
-  /** 当前的待补记与已补记（只读）。 */
-  async function lists(
-    store: TaskFileStore
-  ): Promise<{ state: SyncState; snap: Snapshot; pending: Pick[]; backfilled: string[] }> {
-    // 还没启用过：现在完成的都算启用前。
-    const state = (await readSyncState(store.dataDir)) ?? {
-      enabledAt: new Date().toISOString(),
-      entries: {}
+  /** 命令行慢时不让面板干等：超时先给不查命令行的结果，查到新东西再推送。 */
+  async function listsSoon(store: TaskFileStore): Promise<Lists> {
+    const seen = reader.version()
+    const full = readLists(reader, store, true)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const soon = await Promise.race([
+      full,
+      new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), STATUS_WAIT_MS)))
+    ]).finally(() => clearTimeout(timer))
+    if (soon) {
+      return soon
     }
-    const recorded = Object.entries(state.entries)
-      .filter(([, entry]) => entry.mode === 'backfill' && entry.state === 'recorded')
-      .map(([id]) => id)
-    const snap = await reader.snapshot(store, recorded)
-    // 标题只在结束记录里没有，列出来的那些才去问。
-    const pending = [...snap.picks.values()].filter((pick) => isPending(pick, state))
-    const backfilled = recorded.filter((id) => mine(snap, id))
-    await reader.fillTitles(snap, [
-      ...pending.map((pick) => pick.relation.dispatchId),
-      ...backfilled
-    ])
-    return { state, snap, pending, backfilled }
+    void full.then(
+      () => {
+        if (!closed && reader.version() !== seen) {
+          onChanged()
+        }
+      },
+      (error: unknown) => orca.log(`验收同步读取失败：${reasonOf(error)}`)
+    )
+    return readLists(reader, store, false)
   }
 
   async function status(): Promise<SyncStatus> {
@@ -209,58 +153,50 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
       return { state: 'outdated', ...empty }
     }
     const state = writer.denied() ? 'denied' : 'ok'
+    if (foreignOrca()) {
+      return { state, ...empty, error: FOREIGN_MESSAGE }
+    }
     if (!bound || closed) {
       return { state, ...empty }
     }
     try {
-      const { state: saved, snap, pending, backfilled } = await lists(bound)
-      const subs = allSubtasks(snap.tasks)
-      return {
-        state,
-        pending: pending.map((pick) =>
-          itemOf(
-            snap,
-            pick.relation.dispatchId,
-            pick.basis.map(({ sub }) => sub),
-            pick.endedAt
-          )
-        ),
-        backfilled: backfilled.map((id) =>
-          itemOf(
-            snap,
-            id,
-            saved.entries[id].subtasks
-              .map((subId) => subs.get(subId))
-              .filter((sub): sub is SubTask => sub !== undefined),
-            snap.deliveries.get(id)?.endedAt ?? null
-          )
-        )
-      }
+      return { state, ...itemsOf(await listsSoon(bound)) }
     } catch (error) {
       orca.log(`验收同步读取失败：${reasonOf(error)}`)
       return { state, ...empty, error: '暂时取不到验收同步信息' }
     }
   }
 
-  /** 手动操作：只接受此刻确实在对应列表里的编号。 */
+  /** 手动操作：只接受此刻确实在对应列表里的编号；已经办好的算成功。不查命令行。 */
   function act(
     dispatchIds: string[],
     missing: string,
     run: (
       store: TaskFileStore,
-      current: Awaited<ReturnType<typeof lists>>
+      current: Lists
     ) => (id: string) => Promise<string | null | undefined>
   ): Promise<SyncActionResult> {
+    const ids = [...new Set(dispatchIds)]
+    if (ids.length > 0) {
+      manual += 1
+      wakeRound()
+    }
     return exclusive(async () => {
       const result: SyncActionResult = { succeeded: [], failed: [] }
       const store = bound
-      const ids = [...new Set(dispatchIds)]
-      if (!store || closed || !hostCanAccept(orca)) {
-        const reason = hostCanAccept(orca) ? '插件已停用' : OUTDATED_MESSAGE
+      const blocked = !hostCanAccept(orca)
+        ? OUTDATED_MESSAGE
+        : foreignOrca()
+          ? FOREIGN_MESSAGE
+          : !store || closed
+            ? '插件已停用'
+            : null
+      if (blocked !== null || !store) {
+        const reason = blocked ?? '插件已停用'
         return { succeeded: [], failed: ids.map((dispatchId) => ({ dispatchId, reason })) }
       }
-      await loadState(store.dataDir)
-      const one = run(store, await lists(store))
+      await ensureSyncState(store.dataDir)
+      const one = run(store, await readLists(reader, store, false))
       for (const dispatchId of ids) {
         const failure = closed || bound !== store ? '插件已停用' : await one(dispatchId)
         if (failure === null) {
@@ -273,6 +209,10 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
         onChanged()
       }
       return result
+    }).finally(() => {
+      if (ids.length > 0) {
+        manual -= 1
+      }
     })
   }
 
@@ -282,31 +222,44 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
       reader.clear()
     },
     ensureEnabled: async (dataDir) => {
-      await loadState(dataDir)
+      if (!foreignOrca()) {
+        await ensureSyncState(dataDir)
+      }
     },
     request,
     status,
     backfill: (dispatchIds) =>
-      act(dispatchIds, '这条已不在待补记里', (store, { state, pending }) => async (id) => {
+      act(dispatchIds, '这条已不在待补记里', (store, { state, snap, pending }) => async (id) => {
         const pick = pending.find((item) => item.relation.dispatchId === id)
-        return pick
-          ? writer.record(store.dataDir, state, pick, 'backfill', () => closed || bound !== store)
-          : undefined
+        if (!pick) {
+          // 例如请求超时后再点：上一次已经记上了。
+          return mine(snap, id) && state.entries[id] ? null : undefined
+        }
+        return writer.record(
+          store.dataDir,
+          state,
+          pick,
+          'backfill',
+          () => closed || bound !== store
+        )
       }),
     undo: (dispatchIds) =>
-      act(dispatchIds, '这条已不在已补记里', (store, { state, backfilled }) => async (id) => {
+      act(dispatchIds, '这条已不在已补记里', (store, { state, snap, backfilled }) => async (id) => {
         if (!backfilled.includes(id)) {
-          return undefined
+          return state.entries[id]?.state === 'undone' && !mine(snap, id) ? null : undefined
         }
         const { failure, keep } = await writer.revoke(id)
         if (!keep && !closed && bound === store) {
-          state.entries[id] = { ...state.entries[id], state: 'undone' }
-          await writeSyncState(store.dataDir, state)
+          const entry = state.entries[id]
+          const next = { ...entry, doneAt: { ...entry.doneAt }, state: 'undone' as const }
+          rebase(next, doneOf(entry, allSubtasks(snap.tasks)))
+          await putSyncEntry(store.dataDir, state, id, next)
         }
         return failure
       }),
     close: () => {
       closed = true
+      return settleSyncWrites()
     }
   }
 }

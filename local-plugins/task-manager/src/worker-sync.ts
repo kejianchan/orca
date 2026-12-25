@@ -48,13 +48,20 @@ export function createSyncedLinker(
     sync.request()
   }, SYNC_INTERVAL_MS)
   // 进程靠与 Orca 的通道存活；定时器不该让 `orca plugin test` 的进程退不出来。
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: 插件类型把定时器当数字；Node 里是带 unref 的对象，没有就跳过。
-  ;(timer as unknown as { unref?: () => void }).unref?.()
+  // 插件类型把定时器当数字；Node 里是带 unref 的对象，没有就跳过。
+  const handle: unknown = timer
+  if (
+    typeof handle === 'object' &&
+    handle !== null &&
+    'unref' in handle &&
+    typeof handle.unref === 'function'
+  ) {
+    handle.unref()
+  }
   void hideStatusBarItem(orca)
-  const close = (): Promise<void> => {
+  const close = async (): Promise<void> => {
     clearInterval(timer)
-    sync.close()
-    return linker.close()
+    await Promise.all([sync.close(), linker.close()])
   }
   return { link: { ...linker, close }, sync }
 }

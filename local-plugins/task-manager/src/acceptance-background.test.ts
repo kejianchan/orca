@@ -34,19 +34,19 @@ test('不打开面板：启动不碰数据，到 5 分钟自己对账', async ()
       {
         ...main,
         default: (orca: Parameters<typeof main.default>[0]) =>
-          main.default({
-            ...orca,
-            host: {
-              ...orca.host,
-              has: () => true,
-              call: async (method: string, params: unknown) => {
-                hostCalls.push([method, params])
-                return method === 'orchestration.accept'
-                  ? { ok: true, changed: true, own: true }
-                  : { ok: true }
-              }
-            }
-          } as Parameters<typeof main.default>[0])
+          main.default(
+            Object.assign({}, orca, {
+              host: Object.assign({}, orca.host, {
+                has: () => true,
+                call: async (method: string, params: unknown) => {
+                  hostCalls.push([method, params])
+                  return method === 'orchestration.accept'
+                    ? { ok: true, changed: true, own: true }
+                    : { ok: true }
+                }
+              })
+            })
+          )
       },
       { host }
     )

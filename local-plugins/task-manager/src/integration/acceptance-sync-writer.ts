@@ -1,8 +1,11 @@
 // 发记录与撤销请求，并把结果落到 dispatch-accept.json。
 import type { OrcaWorkerApi } from 'orca/worker'
 import { syncNote, type Pick } from '../domain/acceptance-sync'
-import { writeSyncState, type SyncEntry, type SyncState } from '../storage/dispatch-accept-store'
+import { putSyncEntry, type SyncEntry, type SyncState } from '../storage/dispatch-accept-store'
 import { sendAcceptance } from './orca-host-accept'
+
+/** 重试也不会变的拒绝。 */
+const PERMANENT = new Set(['remote', 'not_awaiting', 'failed', 'awaits_reply', 'unknown'])
 
 export type SyncWriter = {
   /** 最近一次调用因没批准权限被拒。 */
@@ -44,8 +47,7 @@ export function createSyncWriter(orca: OrcaWorkerApi): SyncWriter {
     const previous = state.entries[id]
     const entry = entryFor(pick, mode)
     // 先落盘再发请求：中途退出时还认得出是插件记的。
-    state.entries[id] = entry
-    await writeSyncState(dataDir, state)
+    await putSyncEntry(dataDir, state, id, entry)
     if (stopped()) {
       return '插件已停用'
     }
@@ -58,28 +60,29 @@ export function createSyncWriter(orca: OrcaWorkerApi): SyncWriter {
       return '插件已停用'
     }
     let failure: string | null = null
+    /** null = 删掉条目；undefined = 原样留着。 */
+    let next: SyncEntry | null | undefined
     if (answer.ok) {
       denied = false
-      if (answer.own) {
-        entry.state = 'recorded'
-      } else {
-        delete state.entries[id]
-        failure = '已经有人验收过，保留原记录'
-      }
+      next = answer.own ? { ...entry, state: 'recorded' } : null
+      failure = answer.own ? null : '已经有人验收过，保留原记录'
     } else {
       denied ||= answer.denied
       failure = answer.message
       orca.log(`验收同步记录 ${id} 失败：${answer.detail}`)
       // 结果不明的留着「writing」，下一轮按派发记录核对。
       if (!answer.uncertain) {
-        if (previous?.state === 'undone') {
-          state.entries[id] = previous
-        } else {
-          delete state.entries[id]
-        }
+        next =
+          previous?.state === 'undone'
+            ? previous
+            : mode === 'auto' && PERMANENT.has(answer.detail)
+              ? { ...entry, state: 'refused' }
+              : null
       }
     }
-    await writeSyncState(dataDir, state)
+    if (next !== undefined) {
+      await putSyncEntry(dataDir, state, id, next)
+    }
     return failure
   }
 

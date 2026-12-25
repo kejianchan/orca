@@ -1,170 +1,16 @@
-// 验收同步的写入规则：启用时间、记录文件丢失或损坏、只撤自己记的、撤销后不自动写回。
-// 数据目录与派发记录都在临时目录，验收接口是替身，不会写真实编排。
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+// 验收同步的写入规则：启用时间、只撤自己记的、撤销后不自动写回、数据缺失与多实例。
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
-import { createAcceptanceSync, PLUGIN_ACTOR } from './integration/acceptance-sync'
-import { RELATIONS_ENV } from './integration/dispatch-reader'
+import { FUTURE, PAST, world } from './acceptance-sync-fixtures'
 import { ACCEPT_FILE } from './storage/dispatch-accept-store'
-import { createTaskFileStore } from './storage/task-file-store'
+import { DATA_DIR_ENV } from './storage/task-file-store'
 
-const PAST = '2020-01-01T00:00:00.000Z'
-const FUTURE = '2999-01-01T00:00:00.000Z'
-
-type Call = { dispatchId: string; accepted: boolean }
-type Relation = { dispatchId: string; acceptance?: { by: string } } & Record<string, unknown>
-
-async function world(
-  run: (w: {
-    dataDir: string
-    calls: Call[]
-    round: () => Promise<void>
-    subtask: (dispatchId: string, status: string, doneAt: string) => Promise<void>
-    accepted: (dispatchId: string) => Promise<string | undefined>
-    setAcceptance: (dispatchId: string, by: string | null) => Promise<void>
-    sync: ReturnType<typeof createAcceptanceSync>
-  }) => Promise<void>
-): Promise<void> {
-  const dataDir = await mkdtemp(join(tmpdir(), 'accept-sync-'))
-  const relationsFile = join(dataDir, 'session-relations.json')
-  const previous = process.env[RELATIONS_ENV]
-  process.env[RELATIONS_ENV] = relationsFile
-  const relations: Relation[] = []
-  const subtasks: Record<string, unknown>[] = []
-  const save = async (): Promise<void> => {
-    await writeFile(relationsFile, JSON.stringify({ version: 1, relations }))
-  }
-  const calls: Call[] = []
-  const at = PAST
-  const store = createTaskFileStore({ dataDir })
-  const writeTasks = async (): Promise<void> => {
-    const task = {
-      id: 't_1',
-      key: 'T-1',
-      title: '任务',
-      source: '',
-      description: '',
-      priority: 'medium',
-      status: 'doing',
-      planDate: null,
-      dueDate: null,
-      labels: [],
-      assignee: null,
-      assignHistory: [],
-      activity: [],
-      subtasks,
-      createdAt: at,
-      updatedAt: at
-    }
-    await writeFile(
-      join(dataDir, 'tasks.json'),
-      JSON.stringify({ schemaVersion: 2, nextSeq: 2, tasks: [task] })
-    )
-  }
-  let changed = (): void => {}
-  const orca = {
-    log: () => {},
-    host: {
-      has: () => true,
-      call: async (_method: string, input: Call) => {
-        calls.push(input)
-        const found = relations.find((r) => r.dispatchId === input.dispatchId)
-        if (found) {
-          if (input.accepted) {
-            found.acceptance = { by: PLUGIN_ACTOR }
-          } else {
-            delete found.acceptance
-          }
-          await save()
-        }
-        return { ok: true, changed: true, own: true }
-      }
-    }
-  }
-  const sync = createAcceptanceSync({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: 这里只用到 log 与 host。
-    orca: orca as unknown as Parameters<typeof createAcceptanceSync>[0]['orca'],
-    runOrca: () => async () => {
-      throw new Error('不应执行 orca 命令')
-    },
-    onChanged: () => changed()
-  })
-  sync.use(store)
-  try {
-    await run({
-      dataDir,
-      calls,
-      sync,
-      // 手动操作与对账排同一队：空操作返回时，之前请求的那轮已经跑完。
-      round: async () => {
-        sync.request()
-        changed = () => {}
-        await sync.backfill([])
-      },
-      subtask: async (dispatchId, status, doneAt) => {
-        if (!relations.some((r) => r.dispatchId === dispatchId)) {
-          relations.push({
-            dispatchId,
-            recordedAt: 1,
-            child: { sessionId: `worker-${dispatchId}` },
-            finalState: { status: 'completed', endedAt: Date.parse(PAST), awaiting: 'review' }
-          })
-          await save()
-        }
-        const id = `s_${dispatchId}`
-        const index = subtasks.findIndex((s) => s.id === id)
-        const sub = {
-          id,
-          key: `T-1.${index === -1 ? subtasks.length + 1 : index + 1}`,
-          title: dispatchId,
-          description: '',
-          status,
-          stage: null,
-          assignee: null,
-          assignHistory: [],
-          progress: null,
-          dispatches: [dispatchId],
-          acceptance: null,
-          activity: [
-            { at: doneAt, by: '主人', action: 'status', from: 'review', to: 'done', note: '' }
-          ],
-          createdAt: at,
-          updatedAt: at
-        }
-        if (index === -1) {
-          subtasks.push(sub)
-        } else {
-          subtasks[index] = sub
-        }
-        await writeTasks()
-      },
-      accepted: async (dispatchId) => {
-        const file: { relations: Relation[] } = JSON.parse(await readFile(relationsFile, 'utf8'))
-        return file.relations.find((r) => r.dispatchId === dispatchId)?.acceptance?.by
-      },
-      setAcceptance: async (dispatchId, by) => {
-        const found = relations.find((r) => r.dispatchId === dispatchId)
-        if (found) {
-          if (by) {
-            found.acceptance = { by }
-          } else {
-            delete found.acceptance
-          }
-          await save()
-        }
-      }
-    })
-  } finally {
-    sync.close()
-    if (previous === undefined) {
-      delete process.env[RELATIONS_ENV]
-    } else {
-      process.env[RELATIONS_ENV] = previous
-    }
-    await rm(dataDir, { recursive: true, force: true })
-  }
-}
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const later = (minutes: number): string => new Date(Date.now() + minutes * 60_000).toISOString()
+/** 超时为 false。 */
+const within = (ms: number, work: Promise<unknown>): Promise<boolean> =>
+  Promise.race([work.then(() => true), sleep(ms).then(() => false)])
 
 test('启用前完成的不自动写；记录文件丢失或损坏按当前时间重新启用', async () => {
   await world(async (w) => {
@@ -216,5 +62,198 @@ test('补记只接受待补记里的；撤销后回到待补记、不自动写�
     await w.subtask('ctx_old', 'doing', PAST)
     await w.round()
     assert.equal(await w.accepted('ctx_old'), undefined)
+  })
+})
+
+test('R1 撤销之前的重新完成不算：主人撤掉后不写回，撤销之后重新完成才再记', async () => {
+  await world(async (w) => {
+    await w.round()
+    await w.subtask('ctx_two', 'done', later(1))
+    await w.subtask('ctx_two', 'done', later(1), 'b')
+    await w.round()
+    await w.subtask('ctx_two', 'doing', later(2))
+    await w.round()
+    await w.subtask('ctx_two', 'done', later(3))
+    await w.round()
+    // 单个依据：两轮对账之间完成、改回、又完成，然后主人撤掉。
+    await w.subtask('ctx_one', 'done', later(1))
+    await w.round()
+    await w.subtask('ctx_one', 'done', later(4))
+    await w.setAcceptance('ctx_one', null)
+    await w.setAcceptance('ctx_two', null)
+    await w.round()
+    await w.round()
+    await w.round()
+    assert.equal(await w.accepted('ctx_one'), undefined)
+    assert.equal(await w.accepted('ctx_two'), undefined)
+    await w.subtask('ctx_one', 'doing', later(5))
+    await w.round()
+    await w.subtask('ctx_one', 'done', later(6))
+    await w.round()
+    assert.equal(await w.accepted('ctx_one'), 'plugin:local.task-manager')
+  })
+})
+
+test('R2 tasks.json 不存在时不撤销、不删条目', async () => {
+  await world(async (w) => {
+    await w.subtask('ctx_old', 'done', PAST)
+    await w.round()
+    await w.subtask('ctx_new', 'done', later(1))
+    await w.round()
+    await w.sync.backfill(['ctx_old'])
+    const before = w.calls.length
+    await rm(join(w.dataDir, 'tasks.json'))
+    await w.round()
+    assert.equal(w.calls.length, before)
+    assert.deepEqual(Object.keys(await w.entries()).sort(), ['ctx_new', 'ctx_old'])
+  })
+})
+
+test('Y1 记录文件丢失或损坏后，插件记过的仍能撤销，并出现在已补记里', async () => {
+  await world(async (w) => {
+    await w.round()
+    await w.subtask('ctx_new', 'done', later(1))
+    await w.round()
+    await writeFile(join(w.dataDir, ACCEPT_FILE), '{ 坏掉')
+    await sleep(5)
+    await w.round()
+    const { backfilled, pending } = await w.sync.status()
+    assert.deepEqual([backfilled.map((item) => item.dispatchId), pending], [['ctx_new'], []])
+    await w.subtask('ctx_new', 'doing', later(2))
+    await w.round()
+    assert.equal(await w.accepted('ctx_new'), undefined)
+  })
+})
+
+test('Y2 不是默认数据目录的 Orca 不对账、不写记录文件，并说明原因', async () => {
+  const saved = [process.env.ORCA_USER_DATA_PATH, process.env[DATA_DIR_ENV]]
+  try {
+    await world(async (w) => {
+      await w.subtask('ctx_new', 'done', later(1))
+      process.env.ORCA_USER_DATA_PATH = join(w.dataDir, 'orca-dev')
+      delete process.env[DATA_DIR_ENV]
+      await w.sync.ensureEnabled(w.dataDir)
+      await w.round()
+      await w.sync.backfill(['ctx_new'])
+      const status = await w.sync.status()
+      assert.deepEqual(w.calls, [])
+      await assert.rejects(w.entries())
+      assert.ok(status.error?.includes('数据目录'), status.error)
+    })
+  } finally {
+    for (const [i, name] of ['ORCA_USER_DATA_PATH', DATA_DIR_ENV].entries()) {
+      if (saved[i] === undefined) {
+        delete process.env[name]
+      } else {
+        process.env[name] = saved[i]
+      }
+    }
+  }
+})
+
+test('Y2 写记录文件只改自己那一条：别的进程写的条目留着', async () => {
+  let file = ''
+  const other = {
+    subtasks: ['s_x'],
+    doneAt: {},
+    at: PAST,
+    mode: 'auto',
+    state: 'recorded'
+  }
+  await world(
+    async (w) => {
+      await w.round()
+      file = join(w.dataDir, ACCEPT_FILE)
+      await w.subtask('ctx_new', 'done', later(1))
+      await w.round()
+      assert.deepEqual(Object.keys(await w.entries()).sort(), ['ctx_new', 'ctx_other'])
+    },
+    {
+      // 请求在途时另一个进程记了一条。
+      answer: async () => {
+        const state = JSON.parse(await readFile(file, 'utf8'))
+        state.entries.ctx_other = other
+        await writeFile(file, JSON.stringify(state))
+        return undefined
+      }
+    }
+  )
+})
+
+test('Y3 命令行失败也计入查询间隔，一轮里连续失败就停', async () => {
+  let queries = 0
+  await world(
+    async (w) => {
+      for (let i = 0; i < 5; i += 1) {
+        await w.unfinished(`ctx_${i}`)
+        await w.subtask(`ctx_${i}`, 'done', later(1))
+      }
+      await w.round()
+      assert.ok(queries <= 2, `一轮查了 ${queries} 次`)
+      for (let i = 0; i < 6; i += 1) {
+        await w.round()
+      }
+      assert.equal(queries, 5)
+    },
+    {
+      runOrca: async () => {
+        queries += 1
+        throw new Error('命令行不可用')
+      }
+    }
+  )
+})
+
+test('Y3 命令行卡住时，手动补记和列表都不跟着等', async () => {
+  let release = (): void => {}
+  const stuck = new Promise<string>((_resolve, reject) => {
+    release = () => reject(new Error('超时'))
+  })
+  await world(
+    async (w) => {
+      await w.subtask('ctx_old', 'done', PAST)
+      await w.round()
+      await w.unfinished('ctx_stuck')
+      await w.subtask('ctx_stuck', 'done', later(1))
+      w.sync.request()
+      await sleep(50)
+      try {
+        assert.ok(await within(2_000, w.sync.backfill(['ctx_old'])), '补记在排队等命令行')
+        assert.equal(await w.accepted('ctx_old'), 'plugin:local.task-manager')
+        assert.ok(await within(4_000, w.sync.status()), '列表在等命令行')
+      } finally {
+        release()
+      }
+    },
+    { runOrca: () => stuck }
+  )
+})
+
+test('G2 不会变的拒绝不每轮重试，重新完成后再试', async () => {
+  await world(
+    async (w) => {
+      await w.round()
+      await w.subtask('ctx_new', 'done', later(1))
+      await w.round()
+      await w.round()
+      await w.round()
+      assert.equal(w.calls.length, 1)
+      await w.subtask('ctx_new', 'done', later(2))
+      await w.round()
+      assert.equal(w.calls.length, 2)
+    },
+    { answer: () => ({ ok: false, reason: 'not_awaiting' }) }
+  )
+})
+
+test('G3 已由本插件记上的再次补记算成功，撤销同理', async () => {
+  await world(async (w) => {
+    await w.subtask('ctx_old', 'done', PAST)
+    await w.round()
+    await w.sync.backfill(['ctx_old'])
+    assert.deepEqual(await w.sync.backfill(['ctx_old']), { succeeded: ['ctx_old'], failed: [] })
+    await w.sync.undo(['ctx_old'])
+    assert.deepEqual(await w.sync.undo(['ctx_old']), { succeeded: ['ctx_old'], failed: [] })
+    assert.equal(w.calls.length, 2)
   })
 })
