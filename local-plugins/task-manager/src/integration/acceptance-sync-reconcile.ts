@@ -29,20 +29,31 @@ export function rebase(entry: SyncEntry, done: readonly SubTask[]): boolean {
 export const doneOf = (entry: SyncEntry, subs: ReadonlyMap<string, SubTask>): SubTask[] =>
   entry.subtasks.map((id) => subs.get(id)).filter((sub): sub is SubTask => sub?.status === 'done')
 
-/** 依据都还在数据里、且没有一个是已完成。找不到的（文件缺失等）不算。 */
-const reopened = (entry: SyncEntry, subs: ReadonlyMap<string, SubTask>): boolean =>
-  entry.subtasks.length > 0 &&
-  entry.subtasks.every((id) => {
-    const sub = subs.get(id)
-    return sub !== undefined && sub.status !== 'done'
-  })
+/**
+ * 还找得到的依据里没有一个是已完成（删掉的依据不算数）。一个都找不到（数据文件缺失等）不算。
+ */
+const reopened = (entry: SyncEntry, subs: ReadonlyMap<string, SubTask>): boolean => {
+  const found = entry.subtasks.map((id) => subs.get(id)).filter((sub) => sub !== undefined)
+  return found.length > 0 && found.every((sub) => sub.status !== 'done')
+}
 
 /** 派发记录里是插件记的、记录文件里却没有（丢失、损坏）：分不清自动还是补记，按补记找回。 */
-async function adopt(dataDir: string, state: SyncState, snap: Snapshot): Promise<boolean> {
+async function adopt(
+  dataDir: string,
+  state: SyncState,
+  snap: Snapshot,
+  stopped: () => boolean
+): Promise<boolean> {
   const subs = [...allSubtasks(snap.tasks).values()]
   let found = false
   for (const id of snap.relations.keys()) {
-    const linked = subs.filter((sub) => sub.dispatches.includes(id))
+    if (stopped()) {
+      break
+    }
+    // 能按补记规则认出依据的只用依据；认不出（都已改回等）才算上全部直接关联的。
+    const linked =
+      snap.picks.get(id)?.basis.map(({ sub }) => sub) ??
+      subs.filter((sub) => sub.dispatches.includes(id))
     if (!mine(snap, id) || state.entries[id] || linked.length === 0) {
       continue
     }
@@ -122,7 +133,7 @@ export async function reconcile(
 ): Promise<{ written: boolean; dirty: boolean }> {
   const subs = allSubtasks(snap.tasks)
   let written = false
-  let dirty = await adopt(dataDir, state, snap)
+  let dirty = await adopt(dataDir, state, snap, stopped)
   for (const [id, entry] of Object.entries(state.entries)) {
     if (stopped()) {
       break

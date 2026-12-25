@@ -28,6 +28,8 @@ export async function world(
     accepted: (dispatchId: string) => Promise<string | undefined>
     setAcceptance: (dispatchId: string, by: string | null) => Promise<void>
     sync: ReturnType<typeof createAcceptanceSync>
+    /** 删掉依据 `dispatchId` 的那个子任务（不带后缀的）。 */
+    remove: (dispatchId: string) => Promise<void>
     /** 没有结束记录的派发，交付情况要问 orca 命令。 */
     unfinished: (dispatchId: string) => Promise<void>
     entries: () => Promise<Record<string, { state: string }>>
@@ -119,6 +121,13 @@ export async function world(
       calls,
       sync,
       reopen: create,
+      remove: async (dispatchId) => {
+        subtasks.splice(
+          subtasks.findIndex((s) => s.id === `s_${dispatchId}`),
+          1
+        )
+        await writeTasks()
+      },
       unfinished: async (dispatchId) => {
         relations.push({ dispatchId, recordedAt: 1, child: { sessionId: `worker-${dispatchId}` } })
         await save()

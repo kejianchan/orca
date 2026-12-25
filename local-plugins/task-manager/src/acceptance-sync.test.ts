@@ -1,10 +1,12 @@
 // 验收同步的写入规则：启用时间、只撤自己记的、撤销后不自动写回、数据缺失与多实例。
-import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { assert, test } from 'orca/testing'
 import { FUTURE, PAST, world } from './acceptance-sync-fixtures'
+import { foreignOrca } from './integration/acceptance-sync-lists'
 import { ACCEPT_FILE } from './storage/dispatch-accept-store'
-import { DATA_DIR_ENV } from './storage/task-file-store'
+import { DATA_DIR_ENV, resolveDataDir } from './storage/task-file-store'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const later = (minutes: number): string => new Date(Date.now() + minutes * 60_000).toISOString()
@@ -255,5 +257,57 @@ test('G3 已由本插件记上的再次补记算成功，撤销同理', async ()
     await w.sync.undo(['ctx_old'])
     assert.deepEqual(await w.sync.undo(['ctx_old']), { succeeded: ['ctx_old'], failed: [] })
     assert.equal(w.calls.length, 2)
+  })
+})
+
+test('Y4 依据之一被删除后，其余依据都改回也撤销', async () => {
+  await world(async (w) => {
+    await w.round()
+    await w.subtask('ctx_two', 'done', later(1))
+    await w.subtask('ctx_two', 'done', later(1), 'b')
+    await w.round()
+    await w.remove('ctx_two')
+    await w.round()
+    assert.equal(await w.accepted('ctx_two'), 'plugin:local.task-manager')
+    await w.subtask('ctx_two', 'doing', later(2), 'b')
+    await w.round()
+    assert.equal(await w.accepted('ctx_two'), undefined)
+  })
+})
+
+test('Y5 同一个数据目录换个写法（大小写、软链接、末尾分隔符）不算别的 Orca', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'accept-home-'))
+  const saved = process.env.HOME
+  process.env.HOME = home
+  try {
+    const userData = dirname(resolveDataDir({ env: {} }))
+    await mkdir(userData, { recursive: true })
+    const link = join(home, 'linked')
+    await symlink(userData, link)
+    const foreign = (path: string): Promise<boolean> => foreignOrca({ ORCA_USER_DATA_PATH: path })
+    assert.equal(await foreign(`${userData}/`), false)
+    assert.equal(await foreign(link), false)
+    if (process.platform !== 'linux') {
+      assert.equal(await foreign(join(dirname(userData), 'Orca')), false)
+    }
+    assert.equal(await foreign(join(dirname(userData), 'orca-dev')), true)
+  } finally {
+    process.env.HOME = saved
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('G5 找回时只把原本的依据算上：改回后照样撤销', async () => {
+  await world(async (w) => {
+    await w.round()
+    // 交付之前就完成的子任务不是依据。
+    await w.subtask('ctx_new', 'done', '2019-01-01T00:00:00.000Z', 'early')
+    await w.subtask('ctx_new', 'done', later(1))
+    await w.round()
+    await rm(join(w.dataDir, ACCEPT_FILE))
+    await w.round()
+    await w.subtask('ctx_new', 'doing', later(2))
+    await w.round()
+    assert.equal(await w.accepted('ctx_new'), undefined)
   })
 })

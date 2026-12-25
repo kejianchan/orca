@@ -433,9 +433,9 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 补记规则（`src/domain/acceptance-sync.ts`）：对每个已完成子任务直接关联的派发（续派继承的不算）按执行会话分组，取最后一条「成功完成、等待验收、结束时间不晚于该子任务最近一次变为已完成」的；它没有正式验收记录且直接关联它的子任务都已完成或取消才记。结束时间取 `finalState.endedAt`，取不到用 `task-list` 的 `completed_at`，都没有就跳过。子任务没有「变为已完成」的操作记录时不处理。
 - 记录文件 `dispatch-accept.json`：`enabledAt` 与每条派发的依据子任务、各自完成时间、方式（auto / backfill）、状态（writing / recorded / removed / undone / refused）。发请求前先写 `writing`。写入都在 `dispatch-accept.json.lock` 下重读后只改一条（`file-lock.ts`）。
 - 启用后完成的自动记；之前完成的只进待补记。撤销依据见「子任务都不再是已完成」；别处撤掉的自动记录记为 `removed`，重新完成后才再记；面板撤销与别处撤掉的补记记为 `undone`（回到待补记，不自动写）。记着的条目在仍是插件记录时持续刷新依据的完成时间；转为 `removed` / `undone` 时以当时的完成时间为基准。
-- 撤销条件：依据子任务全部还在数据里且都不是已完成。找不到的不算。
-- 找回：派发记录里验收人是本插件、记录文件里没有条目的，按直接关联的子任务建 `backfill` / `recorded` 条目（不发请求）。
-- 数据目录：环境里 `ORCA_USER_DATA_PATH` 不是插件数据目录所在的 Orca 用户目录、且没有用 `ORCA_TASK_MANAGER_DATA_DIR` 指定时，不对账、不写记录文件，`sync.status` 用 `error` 说明。
+- 撤销条件：还找得到的依据子任务至少一个、且都不是已完成；一个都找不到不撤销。
+- 找回：派发记录里验收人是本插件、记录文件里没有条目的，按补记规则认出的依据（认不出时按全部直接关联的子任务）建 `backfill` / `recorded` 条目（不发请求）。
+- 数据目录：环境里 `ORCA_USER_DATA_PATH` 不是插件数据目录所在的 Orca 用户目录（比较真实路径，macOS / Windows 不分大小写）、且没有用 `ORCA_TASK_MANAGER_DATA_DIR` 指定时，不对账、不写记录文件，`sync.status` 用 `error` 说明。
 - 拒绝原因为 `remote`、`not_awaiting`、`failed`、`awaits_reply`、`unknown` 的自动记录记为 `refused`，重新完成后再试。
 - 命令行：查询失败同样计入 60 秒间隔；一轮连续失败两次就停；有手动操作排队时对账不再等在途查询；手动操作不执行查询。`sync.status` 最多等查询 2 秒，之后先给已有结果，查完推送 `sync.changed`。
 - 手动补记 / 撤销请求里已经由本插件记上 / 撤掉的编号算成功。

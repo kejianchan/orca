@@ -66,7 +66,7 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
 
   async function round(store: TaskFileStore): Promise<void> {
     const stopped = (): boolean => closed || bound !== store
-    if (stopped() || foreignOrca()) {
+    if (stopped() || (await foreignOrca()) || stopped()) {
       return
     }
     const { dataDir } = store
@@ -153,7 +153,7 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
       return { state: 'outdated', ...empty }
     }
     const state = writer.denied() ? 'denied' : 'ok'
-    if (foreignOrca()) {
+    if (await foreignOrca()) {
       return { state, ...empty, error: FOREIGN_MESSAGE }
     }
     if (!bound || closed) {
@@ -186,7 +186,7 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
       const store = bound
       const blocked = !hostCanAccept(orca)
         ? OUTDATED_MESSAGE
-        : foreignOrca()
+        : (await foreignOrca())
           ? FOREIGN_MESSAGE
           : !store || closed
             ? '插件已停用'
@@ -222,7 +222,7 @@ export function createAcceptanceSync({ orca, runOrca, onChanged }: Options): Acc
       reader.clear()
     },
     ensureEnabled: async (dataDir) => {
-      if (!foreignOrca()) {
+      if (!(await foreignOrca())) {
         await ensureSyncState(dataDir)
       }
     },

@@ -1,4 +1,5 @@
 // 给面板的两个列表，以及本实例该不该对账。
+import { realpath } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { allSubtasks, type Pick } from '../domain/acceptance-sync'
 import type { SubTask } from '../domain/task-model'
@@ -11,17 +12,28 @@ import { itemOf, type Snapshot, type SyncReader } from './acceptance-sync-reader
 export const FOREIGN_MESSAGE =
   '这个 Orca 用的不是默认数据目录（例如开发版），验收同步只在默认数据目录的 Orca 里进行'
 
+/** 比较用的写法：取真实路径（取不到用原样），macOS / Windows 不分大小写。 */
+async function samePathForm(path: string): Promise<string> {
+  const full = resolve(path)
+  const real = await realpath(full).catch(() => full)
+  return process.platform === 'darwin' || process.platform === 'win32' ? real.toLowerCase() : real
+}
+
 /**
  * 本插件的数据目录固定在默认 Orca 下，另一个数据目录的 Orca（如开发版）看到同一批任务、
  * 却没有那些派发。用环境变量指定了数据目录（测试）时照常工作。
  */
-export function foreignOrca(env: Record<string, string | undefined> = process.env): boolean {
+export async function foreignOrca(
+  env: Record<string, string | undefined> = process.env
+): Promise<boolean> {
   const userData = env.ORCA_USER_DATA_PATH
-  return (
-    !env[DATA_DIR_ENV] &&
-    !!userData &&
-    resolve(userData) !== resolve(dirname(resolveDataDir({ env })))
+  if (env[DATA_DIR_ENV] || !userData) {
+    return false
+  }
+  const [used, own] = await Promise.all(
+    [userData, dirname(resolveDataDir({ env }))].map(samePathForm)
   )
+  return used !== own
 }
 
 export const autoDue = (pick: Pick, state: SyncState): boolean =>
