@@ -1,5 +1,6 @@
 import { OrcaRuntimeWithWaitForLeafPtyId } from '../view/renderer-terminal-snapshot'
 import type { RuntimeTerminalFocus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { supersededTerminalFocus } from '../../../../shared/terminal/runtime/superseded-terminal-focus'
 import type {
   RuntimeTerminalReveal,
   TerminalPaneRevealTarget
@@ -59,8 +60,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
       // Coalesce concurrent host navigations: only the latest full reveal claims navigated.
       return this.terminalFocusNavigationCoalescer.run({
         key: handle,
-        resolveSuperseded: (completed) =>
-          completed ? { ...completed, navigated: false } : livePtyIdentity(),
+        resolveSuperseded: (completed) => supersededTerminalFocus(completed ?? livePtyIdentity()),
         run: async (ctx) => {
           const live = this.getLivePtyForHandle(handle)
           if (!live?.pty.connected) {
@@ -136,8 +136,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     }
     return this.terminalFocusNavigationCoalescer.run({
       key: handle,
-      resolveSuperseded: (completed) =>
-        completed ? { ...completed, navigated: false } : liveLeafIdentity(),
+      resolveSuperseded: (completed) => supersededTerminalFocus(completed ?? liveLeafIdentity()),
       run: async (ctx) => {
         this.assertGraphReady()
         const { leaf: liveLeaf } = this.getLiveLeafForHandle(handle)

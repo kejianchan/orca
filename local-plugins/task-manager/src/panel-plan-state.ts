@@ -47,17 +47,13 @@ export function planImageView(
   return canDraw ? { src: content.src } : { notice: '当前 Orca 版本不能在面板里显示图片' }
 }
 
-/** 图片直接显示；文本默认只展开第一个。只有一项时总是展开。 */
+/** 默认全部收起，主人展开过的才显示。 */
 export function isPlanFileShown(
   subId: string,
-  files: PlanFileItem[],
   file: PlanFileItem,
   choices: Record<string, boolean>
 ): boolean {
-  if (file.kind === 'image' || files.length === 1) {
-    return true
-  }
-  return choices[planFileKey(subId, file)] ?? file === files.find((item) => item.kind === 'text')
+  return choices[planFileKey(subId, file)] ?? false
 }
 
 let visibility: ReadonlyAtom<boolean> | null = null
@@ -156,7 +152,7 @@ async function loadShownFiles(force: boolean): Promise<void> {
   const choices = read(planChoiceAtom)
   const wanted = list.files.filter(
     (file) =>
-      isPlanFileShown(subId, list.files, file, choices) &&
+      isPlanFileShown(subId, file, choices) &&
       (force || read(planFilesAtom)[planFileKey(subId, file)]?.version !== planFileVersion(file))
   )
   await Promise.all(wanted.map((file) => loadPlanFile(taskId, subId, file)))

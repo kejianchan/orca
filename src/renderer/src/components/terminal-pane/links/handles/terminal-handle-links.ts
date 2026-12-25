@@ -5,9 +5,6 @@ import { useAppStore } from '@/store/index'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
-import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeTerminalFocus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   buildWrappedLogicalLine,
@@ -27,6 +24,9 @@ import {
   type TerminalLinkActionContext
 } from '../terminal-link-action-request'
 import { translate } from '@/i18n/i18n'
+import { focusRuntimeTerminalHandle } from './focus-runtime-terminal-handle'
+
+export { focusRuntimeTerminalHandle }
 
 export type ParsedTerminalHandleLink = {
   handle: string
@@ -308,16 +308,4 @@ function getTerminalHandleFocusHint(showActions: boolean): string {
         'auto.components.terminal.pane.linkOpenHints.handleOther',
         'Ctrl+click to switch terminal'
       )
-}
-
-export async function focusRuntimeTerminalHandle(
-  handle: string,
-  runtimeEnvironmentId: string | null,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
-  const params = { terminal: handle, navigation: 'host' }
-  type Result = { focus: RuntimeTerminalFocus }
-  const { focus } = await callRuntimeRpc<Result>(target, 'terminal.focus', params, { signal })
-  return focus.navigated === true
 }
