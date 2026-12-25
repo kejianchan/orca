@@ -80,8 +80,9 @@ test('登记更新后换成新内容，晚回来的旧请求不盖掉它', async
   const view = await mount(panelModule, { host, persisted: { plugin: detail } })
   panel = view
   assert.equal(pending.length, 0)
-  // 请求挂着时面板不算稳定，不能 await select。
-  const selected = view.select({ type: 'Tabs' }, 'plan')
+  await view.select({ type: 'Tabs' }, 'plan')
+  // 请求挂着时面板不算稳定，不能 await press。
+  const selected = view.press({ type: 'Button', text: '查看' })
   await pause()
   register('2026-12-02T00:00:00.000Z')
   const posted = view.post('tasks.changed', { count: 1 })
@@ -97,7 +98,7 @@ test('登记更新后换成新内容，晚回来的旧请求不盖掉它', async
   assert.equal(view.find({ type: 'Markdown' })?.props.content, '新方案')
 })
 
-test('展开的才读正文，读过的失败不自动重读；收起和展开在登记变化后保持', async () => {
+test('默认全部收起，展开的才读正文，读过的失败不自动重读；收起和展开在登记变化后保持', async () => {
   const entry = (id: string, name: string) => ({
     id,
     kind: 'text' as const,
@@ -131,8 +132,11 @@ test('展开的才读正文，读过的失败不自动重读；收起和展开�
   const view = await mount(panelModule, { host, persisted: { plugin: detail } })
   panel = view
   await view.select({ type: 'Tabs' }, 'plan')
-  assert.deepEqual(asked, ['a'])
-  await view.press({ type: 'Button', text: '查看' })
+  await planTick()
+  await view.settled()
+  assert.deepEqual(asked, [])
+  await view.press(view.findAll({ type: 'Button', text: '查看' })[0])
+  await view.press(view.findAll({ type: 'Button', text: '查看' })[0])
   await planTick()
   await view.settled()
   assert.deepEqual(asked, ['a', 'b'])
@@ -170,6 +174,7 @@ test('正文截断时，只有能打开的项提示点「打开」', async () =>
     const view = await mount(panelModule, { host, persisted: { plugin: detail } })
     panel = view
     await view.select({ type: 'Tabs' }, 'plan')
+    await view.press({ type: 'Button', text: '查看' })
     assert.ok(view.find({ text: notice }))
     await view.unmount()
     panel = undefined

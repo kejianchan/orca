@@ -1,6 +1,8 @@
 // 卡片「子任务」页：清单、添加入口与未归类派发。
 import { Box, Button, List, ListItem, Row, Select, Stack, Text, read } from 'orca'
-import { STAGE_LABELS, STATUS_LABELS, isClosed, type SubTask, type Task } from './domain/task-model'
+import { subtaskAddRefusal } from './domain/subtask-rules'
+import { STAGE_LABELS, STATUS_LABELS, type SubTask, type Task } from './domain/task-model'
+import { isReleased } from './domain/task-release'
 import type { DispatchView } from './protocol'
 import { Pill, STATUS_TONE } from './panel-card-lines'
 import { DISPATCH_LABELS, STATUS_DOT, subtaskCounts } from './panel-format'
@@ -88,7 +90,10 @@ function Unclassified({ task, dispatch }: { task: Task; dispatch: DispatchView }
 export function SubtaskSection({ task }: { task: Task }) {
   const subtasks = task.subtasks ?? []
   const counts = subtaskCounts(task)
-  const closed = isClosed(task.status)
+  const released = isReleased(task)
+  // 灰掉的按钮不显示悬停提示，原因要直接写在卡片上。
+  const refusal = released ? null : subtaskAddRefusal(task)
+  const reopens = task.status === 'done' || task.status === 'release'
   const unclassified = read(progressAtom)[task.id]?.data?.unclassified ?? []
   return (
     <Stack gap="xs">
@@ -99,17 +104,24 @@ export function SubtaskSection({ task }: { task: Task }) {
               {`还有 ${counts.open} 个子任务未完成`}
             </Text>
           ) : null}
+          {refusal ? (
+            <Text size="xs" muted>
+              {refusal}
+            </Text>
+          ) : null}
         </Box>
-        <Button
-          size="xs"
-          variant="outline"
-          icon="add"
-          disabled={closed}
-          tooltip={closed ? '任务已完成或已取消，请先改回进行中' : '添加子任务'}
-          onPress={() => openSubCreate(task.id)}
-        >
-          添加
-        </Button>
+        {released ? null : (
+          <Button
+            size="xs"
+            variant="outline"
+            icon="add"
+            disabled={refusal !== null}
+            tooltip={refusal ?? (reopens ? '添加子任务，任务会自动改回进行中' : '添加子任务')}
+            onPress={() => openSubCreate(task.id)}
+          >
+            添加
+          </Button>
+        )}
       </Box>
       {subtasks.length > 0 ? (
         <Stack gap="none">

@@ -11,6 +11,7 @@ import {
   type Task
 } from './task-model'
 import { subtaskDeleteRefusal } from './task-delete'
+import { isReleased } from './task-release'
 import type { SubTaskPatch } from '../protocol'
 
 export type RuleFailure = {
@@ -32,6 +33,14 @@ const SUB_CLOSED = '子任务已完成或已取消，请先改回进行中'
 
 export function findSubtask(task: Task, subId: string): SubTask | undefined {
   return (task.subtasks ?? []).find((sub) => sub.id === subId)
+}
+
+/** 这条任务不能建子任务的原因；能建返回 null。与 bin/task-gate.mjs 一致。 */
+export function subtaskAddRefusal(task: Task): string | null {
+  if (task.status === 'cancelled') {
+    return '任务已取消，请先改回进行中'
+  }
+  return isReleased(task) ? '任务已发布，不能再建子任务，请新建任务' : null
 }
 
 /** nextSubSeq 偏小时按已有编号修正。 */
@@ -61,8 +70,9 @@ export function addSubtask(
   input: { title: unknown; description?: unknown },
   context: { id: string; now: string; by: string }
 ): RuleResult {
-  if (isClosed(task.status)) {
-    return failure('closed', TASK_CLOSED)
+  const refusal = subtaskAddRefusal(task)
+  if (refusal) {
+    return failure('closed', refusal)
   }
   const title = typeof input.title === 'string' ? singleLine(input.title).trim() : ''
   const description = typeof input.description === 'string' ? input.description : ''
@@ -92,10 +102,16 @@ export function addSubtask(
     createdAt: now,
     updatedAt: now
   }
-  return {
-    ok: true,
-    task: { ...task, nextSubSeq: seq + 1, subtasks: [...subtasks, sub], updatedAt: now }
+  const next: Task = { ...task, nextSubSeq: seq + 1, subtasks: [...subtasks, sub], updatedAt: now }
+  if (task.status === 'done' || task.status === 'release') {
+    const note = `新建子任务 ${sub.key}，自动改为进行中`
+    next.status = 'doing'
+    next.activity = [
+      ...task.activity,
+      { at: now, by, action: 'status', from: task.status, to: 'doing', note }
+    ]
   }
+  return { ok: true, task: next }
 }
 
 /** 写回一个子任务；它这次变为 doing 且父任务待处理时，父任务一并开工。 */

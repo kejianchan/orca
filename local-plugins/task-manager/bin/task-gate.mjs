@@ -368,6 +368,31 @@ export function deleteRefusal(task, item) {
     : `有子任务已开始或已取消（${started.map((s) => s.key).join('、')}），不能删除`
 }
 
+/** 不能建子任务的原因；能建返回 null。与 src/domain/subtask-rules.ts、task-release.ts 一致（改这里时必须同步改那边）。 */
+export function subtaskAddRefusal(task) {
+  if (task.status === 'cancelled') {
+    return '任务已取消，请先改回进行中'
+  }
+  if (task.status !== 'done') {
+    return null
+  }
+  const statusLog = task.activity.filter((entry) => entry.action === 'status')
+  const last = statusLog.at(-1)
+  return task.needsRelease || (last?.from === 'release' && last.to === 'done')
+    ? '任务已发布，不能再建子任务，请新建任务'
+    : null
+}
+
+/** 待发布、已完成的任务添了子任务：改回进行中并记一条（与 src/domain/subtask-rules.ts 一致）。 */
+export function reopenForSubtask(task, subKey, by, now) {
+  if (task.status !== 'done' && task.status !== 'release') {
+    return task
+  }
+  const note = `新建子任务 ${subKey}，自动改为进行中`
+  const entry = { at: now, by, action: 'status', from: task.status, to: 'doing', note }
+  return { ...task, status: 'doing', activity: [...task.activity, entry] }
+}
+
 /** 发版相关的拒绝（先于子任务与用例检查）；status 为 done 或 release，不拦返回 null。 */
 export function releaseRefusal(task, item, status) {
   if (status === 'release') {

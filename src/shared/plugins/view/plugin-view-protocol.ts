@@ -86,6 +86,8 @@ export type PluginViewRequestBody =
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
   | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  /** A plugin worker's `orchestration.openWorker`: a dispatch of this computer. */
+  | { kind: 'open-orchestration-worker'; dispatchId: string; title?: string }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -122,7 +124,16 @@ export type PluginViewDrawnPanel = {
 
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  /** `opened`: on `open-orchestration-worker`, whether anything was shown; `superseded` when a
+   *  newer pick replaced the open. */
+  | {
+      requestId: string
+      ok: true
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+      opened?: boolean
+      superseded?: true
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */

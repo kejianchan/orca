@@ -1,6 +1,7 @@
 // 子任务详情「方案」「用例」页的 `orca plugin check` / `shot` 场景，数据都是虚构的。
 import { set } from 'orca'
 import { passArmAtom } from './panel-pass-state'
+import { openErrorAtom } from './panel-progress-state'
 import { detailTabAtom } from './panel-state'
 import {
   casesScenario,
@@ -170,7 +171,25 @@ const directPassScenario = (confirming: boolean) => {
   }
 }
 
+/** 派发行打开失败：红字在被点的那一行下面。 */
+const openFailedScenario = () => {
+  const base = subtaskScenario(detailOf('sub-2'))
+  return {
+    ...base,
+    requests: {
+      ...base.requests,
+      'tasks.list': () => {
+        set(openErrorAtom, {
+          ctx_b: '没能打开会话：会话可能已被清理，或所在工作区已删除'
+        })
+        return { tasks: withSubtasks }
+      }
+    }
+  }
+}
+
 export const subtaskTabScenarios = {
+  子任务派发打开失败: openFailedScenario(),
   子任务就地验收: inPlaceScenario(),
   子任务可直接通过: directPassScenario(false),
   子任务直接通过确认: directPassScenario(true),

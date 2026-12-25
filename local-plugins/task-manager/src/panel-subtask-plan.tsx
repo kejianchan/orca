@@ -110,7 +110,7 @@ function PlanItem({ taskId, subId, file, files }: ItemProps) {
   const entry = stored?.version === version ? stored : undefined
   const failed = read(planOpenErrorAtom)[key]
   const openError = failed?.version === version ? failed.message : ''
-  const shown = isPlanFileShown(subId, files, file, read(planChoiceAtom))
+  const shown = isPlanFileShown(subId, file, read(planChoiceAtom))
   const single = files.length === 1
   const name = file.path ? (file.path.split(/[/\\]/).at(-1) ?? file.path) : '文字说明'
   const stamp = `${file.by} · ${formatDateTime(file.at)}`
@@ -131,15 +131,13 @@ function PlanItem({ taskId, subId, file, files }: ItemProps) {
             )}
           </Box>
           <Box direction="row" gap="xs" shrink={false}>
-            {!single && file.kind === 'text' ? (
-              <Button
-                size="xs"
-                variant="ghost"
-                onPress={() => void togglePlanFile(taskId, subId, file, !shown)}
-              >
-                {shown ? '收起' : '查看'}
-              </Button>
-            ) : null}
+            <Button
+              size="xs"
+              variant="ghost"
+              onPress={() => void togglePlanFile(taskId, subId, file, !shown)}
+            >
+              {shown ? '收起' : '查看'}
+            </Button>
             {file.openable ? (
               <Button size="xs" variant="ghost" onPress={() => void open()}>
                 打开

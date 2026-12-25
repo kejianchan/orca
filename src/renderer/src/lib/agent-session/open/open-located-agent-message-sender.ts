@@ -29,6 +29,8 @@ import type { LocatedAgentSender } from '@/runtime/native-chat/agent-senders/age
 
 /** older-host identifies the chat host; update may mean either side, and unreachable proves nothing. */
 export type LookupFailure = 'older-host' | 'update' | 'unreachable'
+/** Why an open showed nothing although its session may exist: a newer pick replaced it, or it failed. */
+export type UnopenedReason = 'superseded' | 'failed'
 /** The click's own resolution, read again after an asynchronous step, and a fresh click. */
 type Click = { current: () => AgentMessageSenderTarget; reopen: () => Promise<void> }
 
@@ -153,7 +155,11 @@ async function openUnheldTerminal(
 export async function focusTerminal(
   handle: string,
   environmentId: string | null,
-  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void },
+  feedback: {
+    gone?: () => void
+    lookupFailure: (failure: LookupFailure) => void
+    unopened?: (why: UnopenedReason) => void
+  },
   signal?: AbortSignal
 ): Promise<boolean> {
   if (signal?.aborted) {
@@ -163,7 +169,7 @@ export async function focusTerminal(
     return true
   }
   try {
-    return await focusRuntimeTerminalHandle(handle, environmentId, signal)
+    return await focusRuntimeTerminalHandle(handle, environmentId, signal, feedback.unopened)
   } catch (error) {
     if (signal?.aborted) {
       return false
@@ -173,6 +179,7 @@ export async function focusTerminal(
       gone()
     } else {
       feedback.lookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable')
+      feedback.unopened?.('failed')
     }
     return false
   }

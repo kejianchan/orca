@@ -148,6 +148,11 @@ declare module 'orca' {
       output: { ok: true }
     }
     'tasks.progress': { input: { taskId: string }; output: TaskProgress }
+    /**
+     * 在 Orca 里打开派发对应的会话。失败 code：'invalid'（编号格式不对）、'orca_outdated'、
+     * 'not_opened'（会话或工作区已不在）、'capability_denied'、'open_failed'（原始原因只写插件日志）。
+     */
+    'dispatches.open': { input: { dispatchId: string; title: string }; output: { ok: true } }
     /** 以下四个 subId 为 null = 任务本身。按清单顺序列出登记版本里的用例。 */
     'acceptance.cases': {
       input: { taskId: string; subId: string | null }

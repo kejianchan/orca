@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）与 `bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）。版本 `0.13.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）与 `workspace:write`（打开派发对应的会话，见「子任务与开发进度」）。版本 `0.15.0`；engines.orca `>=1.4.319`（`bots:handoff` 与宿主方法 `bots.handoff` 随宿主 API 1.11 引入，该版本的发布下限是 1.4.319，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -287,6 +287,8 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 
 ### 规则
 
+- 添加子任务（`subtasks.create` 与命令 `add` 一致，规则在 `src/domain/subtask-rules.ts` 与 `bin/task-gate.mjs` 各一份）：已取消拒绝「任务已取消，请先改回进行中」；已发布（`done`，且 `needsRelease` 或最后一条 `status` 记录是 `release` → `done`）拒绝「任务已发布，不能再建子任务，请新建任务」（请求 code `closed`，命令退出码 1）；`done` / `release` 添加后在同一次写入里改为 `doing`，记「新建子任务 T-n.m，自动改为进行中」（命令另输出「T-n 已由「…」自动改为「进行中」」，状态没变不输出），不带 `link`，所以旧的验收结果与子任务完成时间不会让它马上变回。面板：已发布不显示「添加」，已取消置灰并把原因写在卡片上。
+- 打开派发会话（0.15.0）：`dispatches.open { dispatchId, title }` → `{ ok: true }`，后台调宿主方法 `orchestration.openWorker { dispatchId, title? }` → `{ opened, superseded? }`（`opened: false, superseded: true` 是打开途中主人点了别处，按成功返回、不显示红字）（Host API 1.13，权限 `workspace:write`，先 `host.has`）。错误：`invalid`「派发编号格式不对（应为 ctx_…）」（不调宿主）、`orca_outdated`「当前 Orca 版本不支持打开会话，请更新 Orca」、`not_opened`「没能打开会话：会话可能已被清理，或所在工作区已删除」、`capability_denied`「没能打开会话：请在 Orca 里给插件开启「打开你的工作区和文件」权限」、`open_failed`「没能打开会话，请稍后重试」；原始原因只写插件日志。面板只显示这几句固定中文（真实 Orca 会把自定义 code 改成 `action_failed`），请求超时等其他失败统一显示 `open_failed` 那句。面板：整行可点，打开中重复点击忽略，错误写在该行下方，再点时清除。
 - 子任务一层，最多 50 个，编号 `T-3.1` 起只增不减；状态可任意改；变为进行中时待处理的父任务开工（说明记「T-3.1 开工」）。
 - 指派成功才记录负责人、历史（含会话编号）与操作记录；父任务负责人不变；同一子任务指派中返回 `busy`，关闭的返回 `closed`。
 - 派发归类：一条派发可归到多个子任务，显示在每一个下面。取手动关联的全部子任务、指派会话对应的子任务、上一条派发（`followUpDispatchId`）归到的全部子任务三者的并集；都没有而发起会话是父任务指派会话则为未归类；否则不显示。
@@ -389,8 +391,8 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 下半是最新进展原文和「操作人 · 多久前」；
 两样都有才有分隔线，都没有则不显示）→ 标签页
 [进度] [方案] [用例] [记录 N]
-[进度]（每次打开默认）派发（N）与更新时间；每条一行：状态胶囊、标题、「工作区 · 活动时间 · 报告：路径」，失败原因红字在下
-[方案] 标题「方案（N 个文件）」，按登记顺序每项一块：文件名、路径（用户目录写成 `~`）· 登记人 · 时间，能打开的类型带「打开」；第一个文本项默认展开，其余点「查看」才读正文，可同时展开多个；md 按 Markdown、其他文本按代码块显示；图片显示缩略图可放大，显示不了写原因。
+[进度]（每次打开默认）派发（N）与更新时间；每条一行、整行可点打开会话：状态胶囊、标题、「工作区 · 活动时间 · 报告：路径」、›，失败原因红字在下，打开失败的说明红字在该行下方
+[方案] 标题「方案（N 个文件）」，按登记顺序每项一块：文件名、路径（用户目录写成 `~`）· 登记人 · 时间，能打开的类型带「打开」；所有项（含只有一项、图片、文字说明）默认收起，点「查看」才读内容，可同时展开多个，面板本次运行期间记住；md 按 Markdown、其他文本按代码块显示；图片显示缩略图可放大，显示不了写原因。
 超出 60000 字时该文件末尾写「内容过长，只显示前 60000 字，完整内容请点「打开」」；单项读不到或打不开只在该项下显示错误与「重试」；没登记写「还没有登记方案」。停在该页时登记变化自动刷新，已展开的保持展开。
 切到该页才读，停在该页时登记更新自动换新内容
 [用例] 用例（N）、代码版本与「验收」（就地执行）→ 最近一次结果 → 逐条用例（行同用例页：标记为当前登记最近一次面板验收，

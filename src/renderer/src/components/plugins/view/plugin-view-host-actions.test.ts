@@ -5,7 +5,15 @@ import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { openFolderWorkspace } from './plugin-view-host-actions'
+import { openDispatchSession, openFolderWorkspace } from './plugin-view-host-actions'
+import type * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
+
+const rpc = vi.hoisted(() => vi.fn())
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => {
+  const actual = await original<typeof RuntimeRpcCall>()
+  rpc.mockImplementation(actual.callRuntimeRpc)
+  return { ...actual, callRuntimeRpc: rpc }
+})
 
 const REPO = 'repo-1'
 const WORKTREE_A = `${REPO}::/work/a`
@@ -91,5 +99,44 @@ describe('openFolderWorkspace', () => {
     const opened = useAppStore.getState()
     expect(opened.activeWorktreeId).toBe(folderWorkspaceKey(FOLDER))
     expect(opened.unifiedTabsByWorktree[folderWorkspaceKey(FOLDER)] ?? []).toHaveLength(0)
+  })
+})
+
+describe('openDispatchSession', () => {
+  beforeEach(seedVisitedWorktrees)
+
+  const open = () =>
+    openDispatchSession({
+      kind: 'open-orchestration-worker',
+      requestId: 'request-1',
+      dispatchId: 'ctx_1'
+    })
+  const nothing = { requestId: 'request-1', ok: true, opened: false }
+  const inTerminal = { location: { kind: 'terminal', handle: 'term_1' } }
+
+  it('tells an open replaced by a view change from a session nothing was found for', async () => {
+    rpc.mockImplementation(async () => ({ location: null }))
+    await expect(open()).resolves.toEqual(nothing)
+
+    rpc.mockImplementation(async () => {
+      useAppStore.getState().setActiveView('settings')
+      return { location: null }
+    })
+    await expect(open()).resolves.toEqual({ ...nothing, superseded: true })
+  })
+
+  it('does not report a replaced or failed terminal focus as a missing session', async () => {
+    rpc.mockImplementation(async (_target, method) =>
+      method === 'terminal.focus' ? { focus: { navigated: false, superseded: true } } : inTerminal
+    )
+    await expect(open()).resolves.toEqual({ ...nothing, superseded: true })
+
+    rpc.mockImplementation(async (_target, method) => {
+      if (method === 'terminal.focus') {
+        throw new Error('socket closed')
+      }
+      return inTerminal
+    })
+    await expect(open()).resolves.toMatchObject({ ok: false, code: 'action_failed' })
   })
 })

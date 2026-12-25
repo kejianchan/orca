@@ -162,13 +162,14 @@ test('show 显示是否需要发版；命令不能修改它', async () => {
 
 test('tasks.release：记一条主人的「已登记发版」；重复提交与其他状态拒绝，记录不变', async () => {
   // 没有登记用例、子任务没完成也能登记：只看状态。
-  const task = await create(true, 'release')
+  const task = await create(true)
   await w().request('subtasks.create', { taskId: task.id, title: 's' })
+  await w().request('tasks.setStatus', { id: task.id, status: 'release' })
   const done = await w().request('tasks.release', { id: task.id })
   const log = done.activity.at(-1)
   assert.deepEqual(
     [done.status, done.activity.length, log?.by, log?.action, log?.from, log?.to, log?.note],
-    ['done', 1, '主人', 'status', 'release', 'done', '已登记发版']
+    ['done', 2, '主人', 'status', 'release', 'done', '已登记发版']
   )
   const before = await raw()
   await assert.rejects(
@@ -273,4 +274,64 @@ test('指派消息：需要发版的父任务给 release，子任务仍给 done'
   const plain = buildAssignMessage(await create(), context).body
   assert.ok(plain.includes('是否需要发版：不需要') && plain.includes('status T-2 done'), plain)
   assert.ok(!plain.includes('status T-2 release'), plain)
+})
+
+const addRefused = async (taskId: string, message: string): Promise<void> => {
+  const before = await raw()
+  const ran = await cli('add', 'T-1', '--title', 'x')
+  assert.deepEqual([ran.code, ran.stderr], [1, `失败：${message}\n`])
+  await assert.rejects(
+    w().request('subtasks.create', { taskId, title: 'x' }),
+    (error: unknown) =>
+      errorCode(error) === 'closed' && error instanceof Error && error.message === message
+  )
+  assert.equal(await raw(), before)
+}
+
+test('已发布、已取消的任务不能建子任务，改掉「需要发版」绕不过，数据不变', async () => {
+  const task = await create(true, 'release')
+  await w().request('tasks.release', { id: task.id })
+  const RELEASED = '任务已发布，不能再建子任务，请新建任务'
+  await addRefused(task.id, RELEASED)
+  await w().request('tasks.update', { id: task.id, patch: { needsRelease: false } })
+  await addRefused(task.id, RELEASED)
+  await w().request('tasks.setStatus', { id: task.id, status: 'cancelled' })
+  await addRefused(task.id, '任务已取消，请先改回进行中')
+})
+
+test('待发布、已完成未发布建子任务：命令与面板都在同一次写入里改回进行中并记一条', async () => {
+  const task = await create(true, 'release')
+  const added = await cli('add', 'T-1', '--title', 'a', '--by', 'Bot')
+  assert.equal(added.code, 0, added.stderr)
+  assert.ok(added.stdout.includes('T-1 已由「待发布」自动改为「进行中」'), added.stdout)
+  // 父任务状态没变时不写这一行。
+  assert.ok(!(await cli('add', 'T-1', '--title', 'c')).stdout.includes('自动改为'))
+  const entry = (from: string, key: string, by: string) => [
+    by,
+    from,
+    'doing',
+    `新建子任务 ${key}，自动改为进行中`
+  ]
+  const last = async () => {
+    const { by, from, to, note } = (await first()).activity.at(-1)!
+    return [by, from, to, note]
+  }
+  assert.deepEqual(await last(), entry('release', 'T-1.1', 'Bot'))
+  await w().request('tasks.update', {
+    id: task.id,
+    patch: { needsRelease: false, status: 'done' }
+  })
+  await w().request('subtasks.create', { taskId: task.id, title: 'b' })
+  assert.deepEqual(await last(), entry('done', 'T-1.3', '主人'))
+  assert.equal((await first()).status, 'doing')
+})
+
+test('打开派发：编号不对不交给 Orca', async () => {
+  for (const dispatchId of ['', 'ctx_a;ls', 'ctx_a\n', `ctx_${'a'.repeat(101)}`]) {
+    await assert.rejects(
+      w().request('dispatches.open', { dispatchId, title: 't' }),
+      (error: unknown) => errorCode(error) === 'invalid'
+    )
+  }
+  assert.deepEqual(w().host.callsOf('orchestration.openWorker'), [])
 })
