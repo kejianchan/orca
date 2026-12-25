@@ -58,7 +58,17 @@ const SESSIONS = [
   session('c3', 'Fix callback', { branch: 'fix/callback' }),
   session('c4', 'Audit changes', { agent: 'codex', messageCount: 1, totalTokens: 4_000 }),
   session('c5', 'Investigate board status', { branch: 'fix/board-status' }),
-  session('old', 'Earlier coordinator', { updatedAt: new Date(NOW - 50 * HOUR).toISOString() })
+  session('old', 'Earlier coordinator', { updatedAt: new Date(NOW - 50 * HOUR).toISOString() }),
+  ...[
+    ['release', 'Release coordinator'],
+    ['busy', 'Lead still working'],
+    ['busy-sub', 'Reported sub-task'],
+    ['gone', 'Lead was stopped'],
+    ['gone-sub', 'Left behind sub-task'],
+    ['shut', 'Closed item task'],
+    ['signed', 'Accepted lead'],
+    ['signed-sub', 'Settled with lead']
+  ].map(([id, title]) => session(id, title, { updatedAt: new Date(NOW - 30 * MIN).toISOString() }))
 ]
 
 const RELATIONS: SessionRelationView[] = [
@@ -87,6 +97,34 @@ const RELATIONS: SessionRelationView[] = [
       source: 'board',
       previous: { status: 'failed', failureReason: 'stopped' }
     }
+  }),
+  // Sub-sessions settling with their parent: reported, left behind, closed by items, accepted with the parent.
+  rel('release', 'busy', 'claude', 3 * HOUR, { live: { status: 'dispatched' } }),
+  rel('busy', 'busy-sub', 'claude', 2 * HOUR, {
+    live: { status: 'completed', awaiting: 'review', endedAt: NOW - HOUR }
+  }),
+  rel('release', 'gone', 'claude', 3 * HOUR, {
+    live: { status: 'failed', failureReason: 'stopped', endedAt: NOW - 40 * MIN }
+  }),
+  rel('gone', 'gone-sub', 'claude', 2 * HOUR, {
+    live: { status: 'completed', awaiting: 'review', endedAt: NOW - HOUR }
+  }),
+  rel('release', 'shut', 'claude', 2 * HOUR, {
+    live: { status: 'completed', awaiting: 'review', endedAt: NOW - HOUR },
+    items: [{ uid: 'item-1', number: 1, title: 'Example item', status: 'done', ownerBotId: 'bot' }]
+  }),
+  rel('release', 'signed', 'claude', 3 * HOUR, {
+    live: { status: 'completed', awaiting: 'review', endedAt: NOW - 50 * MIN },
+    acceptance: {
+      kind: 'accepted',
+      awaiting: 'review',
+      at: NOW - 20 * MIN,
+      by: 'plugin:local.task-manager',
+      source: 'cli'
+    }
+  }),
+  rel('signed', 'signed-sub', 'claude', 2 * HOUR, {
+    live: { status: 'completed', awaiting: 'review', endedAt: NOW - HOUR }
   }),
   rel('old', 'o1', 'claude', 49 * HOUR),
   rel('old', 'o2', 'codex', 49 * HOUR, {
@@ -250,6 +288,26 @@ export const hookBlockedDrawer = defineFixture({
 export const foldedSubtree = defineFixture({
   width: 1280,
   render: () => <BoardFrame initialCollapsed={['c1']} />
+})
+
+export const parentSettlement = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialRoot="release" />
+})
+
+export const orphanedDrawer = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialRoot="release" initialSelected="gone-sub" />
+})
+
+export const inheritedDrawer = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialRoot="release" initialSelected="signed-sub" />
+})
+
+export const closedDrawer = defineFixture({
+  width: 1280,
+  render: () => <BoardFrame initialRoot="release" initialSelected="shut" />
 })
 
 export const olderRecordsOnly = defineFixture({

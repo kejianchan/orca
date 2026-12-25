@@ -14,6 +14,7 @@ import {
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
+import type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   PLUGIN_PANEL_BRIDGE_HANDLERS,
@@ -121,6 +122,8 @@ export type PluginHostServices = {
   statusBar?: PluginStatusBarServices | null
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */
   runtimeRpc?: PluginRuntimeRpc | null
+  /** Records or removes a dispatch acceptance as a plugin; absent without a runtime. */
+  acceptOrchestrationDispatch?: PluginRuntimeDelegate['acceptOrchestrationDispatch'] | null
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).

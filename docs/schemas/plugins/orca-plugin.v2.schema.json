@@ -1713,7 +1713,8 @@
             "automation:read",
             "automation:write",
             "history:read",
-            "bots:handoff"
+            "bots:handoff",
+            "orchestration:accept"
           ],
           "description": "Capability granted on user consent.",
           "x-orca-since": "1.4.160",
@@ -1733,7 +1734,8 @@
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
             "history:read": "1.4.259",
-            "bots:handoff": "1.4.319"
+            "bots:handoff": "1.4.319",
+            "orchestration:accept": "1.4.322"
           }
         }
       },

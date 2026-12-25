@@ -68,7 +68,7 @@ function renderView(onOpenInDispatch = vi.fn(), statuses: BoardWorkspaceStatusMa
   return onOpenInDispatch
 }
 
-it('shows the board workspace status (default in progress), the comment, and folds completed sessions', () => {
+it('shows the board workspace status (default in progress), the comment, and folds ended sessions', () => {
   renderView()
   expect(screen.getByRole('button', { name: /^In progress/ }).getAttribute('aria-haspopup')).toBe(
     'menu'
@@ -77,7 +77,7 @@ it('shows the board workspace status (default in progress), the comment, and fol
   expect(screen.getByText('ship on friday')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'running' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'done' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /1 completed/ }))
+  fireEvent.click(screen.getByRole('button', { name: /1 ended/ }))
   expect(screen.getByRole('button', { name: 'done' })).toBeTruthy()
 })
 

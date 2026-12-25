@@ -193,6 +193,17 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       return renderer(services).openOrchestrationWorker(dispatchId, title)
     }
   ),
+  'orchestration.accept': bind(
+    api['orchestration.accept'],
+    async (params, { pluginId, services, scope }) => {
+      if (!services.acceptOrchestrationDispatch) {
+        throw new PluginHostCallError('unavailable', 'this Orca host has no orchestration')
+      }
+      scope.assertActive()
+      // Who accepts is the calling plugin, named by Orca; params cannot name anyone.
+      return services.acceptOrchestrationDispatch({ ...params, pluginKey: pluginId })
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

@@ -15163,7 +15163,8 @@
             "automationRead": "Read your automations: their names, prompts, agents, projects, workspaces and schedules",
             "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",
             "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
-            "botsHandoff": "Send messages to your bots and start new chats with them"
+            "botsHandoff": "Send messages to your bots and start new chats with them",
+            "orchestrationAccept": "Record or undo your acceptance of orchestration task results on your behalf"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "fullAccessWarning": "Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.",
@@ -35973,7 +35974,9 @@
       "completed": "Completed",
       "failed": "Failed",
       "archived": "Archived",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "reported": "Reported to parent",
+      "closed": "Closed"
     },
     "roots": {
       "heading": "Orchestrations",
@@ -35981,7 +35984,7 @@
       "older": "Earlier · records only",
       "children": "{{count}} sub-sessions",
       "attention": "{{count}} need attention",
-      "allDone": "All completed ({{count}})",
+      "allDone": "All ended ({{count}})",
       "cleared": "Cleared",
       "clearedHint": "This chat was cleared later; its newer conversation is listed separately"
     },
@@ -35999,7 +36002,9 @@
       "handedOn": "Handed on",
       "failed": "Failed",
       "tokens": "Total tokens",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "reported": "Reported",
+      "closed": "Closed"
     },
     "tools": {
       "zoomIn": "Zoom in",
@@ -36008,7 +36013,8 @@
       "expandAll": "Expand all"
     },
     "notice": {
-      "older": "Live dispatch data for this orchestration has been cleaned up. Showing the permanent relation records and session history only."
+      "older": "Live dispatch data for this orchestration has been cleaned up. Showing the permanent relation records and session history only.",
+      "orphaned": "The parent session ended and nobody took this over; it needs you"
     },
     "empty": {
       "title": "No orchestration records yet",
@@ -36041,7 +36047,9 @@
         "completed": "Finished",
         "failed": "Failed",
         "manual": "Marked as completed by hand on {{time}} (was: {{previous}})",
-        "stopped": "Stopped by the main session"
+        "stopped": "Stopped by the main session",
+        "reported": "Finished and reported to the parent session",
+        "inherited": "Completed with the acceptance of the parent session {{parent}}"
       },
       "children": "Sub-sessions ({{count}})",
       "dispatches": "Dispatch history ({{count}})",
@@ -36148,7 +36156,8 @@
         "notSettled": "This dispatch is still open, so there is nothing to accept yet.",
         "notAwaiting": "This dispatch does not wait on review or a reply, so it cannot be accepted.",
         "remote": "This dispatch runs on a paired server; accepting it is not supported yet."
-      }
+      },
+      "byPlugin": "plugin {{name}}"
     },
     "itemClosure": {
       "tag": {
@@ -36156,15 +36165,15 @@
         "canceled": "Item canceled",
         "closed": "Items closed"
       },
-      "done": "Shown as completed because the linked item is done (was: {{previous}})",
-      "canceled": "Shown as completed because the linked item was canceled (was: {{previous}})",
-      "closed": "Shown as completed because every linked item is closed (was: {{previous}})"
+      "done": "The linked item is done; there is no acceptance record (was: {{previous}})",
+      "canceled": "The linked item was canceled; there is no acceptance record (was: {{previous}})",
+      "closed": "Every linked item is closed; there is no acceptance record (was: {{previous}})"
     },
     "fold": {
-      "hideCompleted": "Hide completed",
-      "filterOverrides": "The status filter asks for completed or stopped sessions, so they are shown.",
-      "stack": "{{count}} completed",
-      "expandStack": "Show {{count}} completed sessions"
+      "hideCompleted": "Hide ended",
+      "filterOverrides": "The status filter asks for ended sessions, so they are shown.",
+      "stack": "{{count}} ended",
+      "expandStack": "Show {{count}} ended sessions"
     },
     "worker": {
       "minutes": "{{count}} min",

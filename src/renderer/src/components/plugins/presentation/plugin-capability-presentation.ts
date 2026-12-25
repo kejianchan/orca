@@ -101,6 +101,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.botsHandoff',
         PLUGIN_CAPABILITY_DESCRIPTIONS['bots:handoff']
       )
+    case 'orchestration:accept':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.orchestrationAccept',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['orchestration:accept']
+      )
     default:
       return fallback
   }

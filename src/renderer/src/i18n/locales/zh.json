@@ -14014,7 +14014,8 @@
             "automationRead": "读取你的自动化：名称、提示词、智能体、项目、工作区和计划",
             "automationWrite": "创建按计划在你的项目中启动智能体的自动化（即使插件未运行也会按时启动），并更改或删除你的自动化（更改或删除不是该插件创建的自动化前，以及更改带有额外智能体设置的自动化所运行的内容前，Orca 都会先询问你）",
             "historyRead": "读取这台电脑上你过往的智能体会话列表，来源是 Orca 支持的编码智能体的历史文件，在 Windows 上还包括正在运行的 WSL 发行版中的这些文件（不包括 SSH 或其他机器、Antigravity IDE 对话或子智能体对话记录）：每个会话的标题（通常是第一条消息的开头）、智能体、工作区、分支、时间，以及消息数和 Token 数；绝不读取对话本身",
-            "botsHandoff": "可以给你的 Bot 发消息并新开会话"
+            "botsHandoff": "可以给你的 Bot 发消息并新开会话",
+            "orchestrationAccept": "可以代你记录或撤销对编排任务结果的验收"
           },
           "decisionFailed": "无法保存权限决定，请重试",
           "fullAccessWarning": "完全访问：作为普通程序运行，可以读取你的文件、使用你已保存的登录信息和 SSH 密钥、使用网络、运行其他程序，并控制 Orca（包括你的终端和智能体）",
@@ -35755,7 +35756,9 @@
       "completed": "已完成",
       "failed": "失败",
       "archived": "已归档",
-      "stopped": "已停止"
+      "stopped": "已停止",
+      "reported": "已上报父会话",
+      "closed": "已收尾"
     },
     "roots": {
       "heading": "编排主会话",
@@ -35763,7 +35766,7 @@
       "older": "更早 · 仅关系记录",
       "children": "{{count}} 个子会话",
       "attention": "{{count}} 个需要关注",
-      "allDone": "已全部完成（{{count}}）",
+      "allDone": "已全部结束（{{count}}）",
       "cleared": "已清空",
       "clearedHint": "此会话之后执行过清空，之后的对话单独列出"
     },
@@ -35781,7 +35784,9 @@
       "handedOn": "已交接",
       "failed": "失败",
       "tokens": "总 tokens",
-      "stopped": "已停止"
+      "stopped": "已停止",
+      "reported": "已上报",
+      "closed": "已收尾"
     },
     "tools": {
       "zoomIn": "放大",
@@ -35790,7 +35795,8 @@
       "expandAll": "全部展开"
     },
     "notice": {
-      "older": "该编排已超过 24 小时，实时派发数据已清理；此处仅展示永久的父子关系记录与会话历史。"
+      "older": "该编排已超过 24 小时，实时派发数据已清理；此处仅展示永久的父子关系记录与会话历史。",
+      "orphaned": "父会话已结束，没有人接手，需要你处理"
     },
     "empty": {
       "title": "暂无编排记录",
@@ -35823,7 +35829,9 @@
         "completed": "已结束",
         "failed": "失败",
         "manual": "于 {{time}} 手动标记为已完成（原状态：{{previous}}）",
-        "stopped": "被主会话停止"
+        "stopped": "被主会话停止",
+        "reported": "已完成，已上报父会话",
+        "inherited": "随父会话「{{parent}}」的验收完成"
       },
       "children": "子会话（{{count}}）",
       "dispatches": "派发历史（{{count}}）",
@@ -35930,7 +35938,8 @@
         "notSettled": "该派发仍未结束，暂无可验收的内容。",
         "notAwaiting": "该派发没有在等待验收或回复，无法验收。",
         "remote": "该派发运行在配对的服务器上，暂不支持验收。"
-      }
+      },
+      "byPlugin": "插件 {{name}}"
     },
     "itemClosure": {
       "tag": {
@@ -35938,15 +35947,15 @@
         "canceled": "Item 已取消",
         "closed": "Item 已关闭"
       },
-      "done": "因关联 Item 已完成显示为已完成（原状态：{{previous}}）",
-      "canceled": "因关联 Item 已取消显示为已完成（原状态：{{previous}}）",
-      "closed": "因关联 Item 均已关闭显示为已完成（原状态：{{previous}}）"
+      "done": "关联 Item 已完成，没有验收记录（原状态：{{previous}}）",
+      "canceled": "关联 Item 已取消，没有验收记录（原状态：{{previous}}）",
+      "closed": "关联 Item 均已关闭，没有验收记录（原状态：{{previous}}）"
     },
     "fold": {
-      "hideCompleted": "隐藏已完成",
-      "filterOverrides": "状态筛选选中了已完成或已停止，因此照常显示。",
-      "stack": "已完成 {{count}} 个",
-      "expandStack": "展开 {{count}} 个已完成的会话"
+      "hideCompleted": "隐藏已结束",
+      "filterOverrides": "状态筛选选中了已结束的状态，因此照常显示。",
+      "stack": "已结束 {{count}} 个",
+      "expandStack": "展开 {{count}} 个已结束的会话"
     },
     "worker": {
       "minutes": "{{count}} 分钟",

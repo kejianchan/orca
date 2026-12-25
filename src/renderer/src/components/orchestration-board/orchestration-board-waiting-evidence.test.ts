@@ -173,13 +173,13 @@ describe('what a finished dispatch waits on', () => {
     ).toMatchObject({ status: 'completed', acceptance })
   })
 
-  it('lets closed linked items read a handed-on dispatch completed, as any other', () => {
+  it('lets closed linked items read a handed-on dispatch closed, as any other', () => {
     const relation = rel('h', {
       live: { status: 'completed', awaiting: 'review', followUpDispatchId: 'ctx_next' },
       items: [doneItem]
     })
     expect(deriveBoardStatus(relation)).toMatchObject({
-      status: 'completed',
+      status: 'closed',
       itemClosure: { outcome: 'done', previous: 'review' }
     })
   })

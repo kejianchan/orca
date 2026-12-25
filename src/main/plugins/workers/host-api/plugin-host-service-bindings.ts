@@ -4,6 +4,10 @@ import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-ho
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
+import type {
+  PluginAcceptRequest,
+  PluginAcceptResult
+} from '../../../session-relations/session-relation-accept'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import {
   pluginSettingValueIssue,
@@ -50,6 +54,8 @@ export type PluginRuntimeDelegate = {
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
+  /** `orchestration.accept`; absent where no runtime keeps orchestration. */
+  acceptOrchestrationDispatch?(input: PluginAcceptRequest): Promise<PluginAcceptResult>
 }
 
 export function bindPluginHostServices(input: {
@@ -79,6 +85,9 @@ export function bindPluginHostServices(input: {
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
+    acceptOrchestrationDispatch: delegate.acceptOrchestrationDispatch
+      ? (request) => delegate.acceptOrchestrationDispatch!(request)
+      : null,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()

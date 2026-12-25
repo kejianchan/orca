@@ -86,7 +86,9 @@ export function boardEdges(root: BoardNode, layout: BoardLayout): BoardEdge[] {
 
 export function boardViewportFit(
   layout: BoardLayout,
-  viewport: { width: number; height: number }
+  viewport: { width: number; height: number },
+  /** Where the graph starts, below the counts laid over it (they wrap on a narrow canvas). */
+  top = 72
 ): { zoom: number; tx: number; ty: number } {
   const margin = 48
   const zoom = Math.min(
@@ -95,13 +97,13 @@ export function boardViewportFit(
       0.3,
       Math.min(
         (viewport.width - margin * 2) / layout.width,
-        (viewport.height - margin * 2 - 56) / (layout.height + 24)
+        (viewport.height - margin * 2 - 56 - (top - 72)) / (layout.height + 24)
       )
     )
   )
   return {
     zoom,
     tx: (viewport.width - layout.width * zoom) / 2,
-    ty: 72
+    ty: top
   }
 }

@@ -12,7 +12,8 @@ const WORKER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<PluginCapabilityKi
   'automation:read',
   'automation:write',
   'history:read',
-  'bots:handoff'
+  'bots:handoff',
+  'orchestration:accept'
 ])
 
 /** Whether a plugin of this profile can ever exercise the capability, so consent may name it. */

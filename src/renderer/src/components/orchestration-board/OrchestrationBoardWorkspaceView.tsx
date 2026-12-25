@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { boardAgentLabel, boardNodeTitle } from './orchestration-board-model'
-import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
+import { BOARD_STATUS_STYLE, boardNodeNotice, boardStatusLabel } from './orchestration-board-status'
 import { formatBoardAgo } from './orchestration-board-format'
 import { boardWorkerHint } from './orchestration-board-worker-hint'
 import {
@@ -49,6 +49,7 @@ function EntryCard({
   const styles = node.status ? BOARD_STATUS_STYLE[node.status] : null
   const workerHint = boardWorkerHint(node, now, t)
   const origin = boardEntryOrigin(entry, bots)
+  const notice = boardNodeNotice(node, t)
   return (
     <div
       className={cn(
@@ -99,6 +100,9 @@ function EntryCard({
           ) : null}
           <span className="ml-auto shrink-0">{formatBoardAgo(entry.lastActivityAt, now)}</span>
         </span>
+        {notice && styles ? (
+          <span className={cn('mt-1 block text-2xs', styles.text)}>{notice}</span>
+        ) : null}
         {workspace ? (
           <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
             <BoardWorkspaceTag workspace={workspace} />
@@ -138,7 +142,7 @@ export function OrchestrationBoardWorkspaceView({
   bots: readonly Bot[]
   now: number
   selectedId: string | null
-  /** Whether "Hide completed" folds settled sessions here. */
+  /** Whether "Hide ended" folds settled sessions here. */
   fold: boolean
   onSelect: (id: string) => void
   onOpenInDispatch: (rootId: string, nodeId: string) => void
@@ -241,7 +245,7 @@ export function OrchestrationBoardWorkspaceView({
               ) : (
                 <ChevronRight className="size-3" aria-hidden />
               )}
-              {t('orchestrationBoard.fold.stack', '{{count}} completed', {
+              {t('orchestrationBoard.fold.stack', '{{count}} ended', {
                 count: folded.length
               })}
             </button>

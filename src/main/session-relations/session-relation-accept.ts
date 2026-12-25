@@ -1,10 +1,12 @@
 import {
   acceptanceKindFor,
   type SessionRelationAcceptance,
+  type SessionRelationAcceptBlock,
   type SessionRelationAcceptResult,
   type SessionRelationLiveState
 } from '../../shared/session-relations/session-relation-types'
 import { sessionRelationAcceptEligibility } from '../../shared/session-relations/session-relation-manual-state'
+import { pluginSenderAddress } from '../../shared/orchestration/mailbox/plugin-sender'
 import {
   deleteDispatchAcceptance,
   getDispatchAcceptance,
@@ -137,6 +139,103 @@ export async function acceptSessionRelationDispatch(
     await store.setAcceptance(dispatchId, acceptance)
   }
   return { ok: true, dispatchId, acceptance, duplicate }
+}
+
+export type PluginAcceptRequest = {
+  dispatchId: string
+  /** False removes the acceptance this plugin recorded. */
+  accepted: boolean
+  note?: string
+  /** The calling plugin, named by Orca. */
+  pluginKey: string
+}
+
+export type PluginAcceptResult =
+  | {
+      ok: true
+      /** Whether this call changed the record. */
+      changed: boolean
+      /** Whether the record there is now, or the one just removed, is this plugin's. */
+      own: boolean
+    }
+  | {
+      ok: false
+      reason: Exclude<SessionRelationAcceptBlock, 'question'> | 'awaits_reply' | 'not_own'
+    }
+
+/**
+ * A plugin's acceptance on the person's behalf, recorded as `plugin:<key>`. Narrower than the board and the CLI: only
+ * a dispatch waiting on review is recorded, and only the plugin's own record is removed. The source stays `cli`: the
+ * acceptance table checks it, and `by` already tells who recorded.
+ */
+export async function acceptPluginSessionRelationDispatch(
+  db: DbHandle | null,
+  store: SessionRelationStore,
+  request: PluginAcceptRequest,
+  now: number = Date.now()
+): Promise<PluginAcceptResult> {
+  const { dispatchId } = request
+  const by = pluginSenderAddress(request.pluginKey)
+  const relation = (await store.list()).find((entry) => entry.dispatchId === dispatchId)
+  const row = db ? readDispatchRows(db, [dispatchId]).get(dispatchId) : undefined
+  if (!row && !relation) {
+    return { ok: false, reason: 'unknown' }
+  }
+  if (db && isRemoteDispatch(db, dispatchId, row?.run_id ?? null)) {
+    return { ok: false, reason: 'remote' }
+  }
+
+  if (!request.accepted) {
+    let result: PluginAcceptResult = { ok: true, changed: false, own: false }
+    // Why inside the store's step: the person may accept again while this runs, and theirs must stay.
+    await store.removeAcceptanceIf(dispatchId, (copy) => {
+      const stored = db ? getDispatchAcceptance(db, dispatchId) : undefined
+      const records = [stored, copy].filter((record) => record !== undefined)
+      if (records.length === 0) {
+        return false
+      }
+      if (records.some((record) => record.by !== by)) {
+        result = { ok: false, reason: 'not_own' }
+        return false
+      }
+      if (db) {
+        deleteDispatchAcceptance(db, dispatchId)
+      }
+      result = { ok: true, changed: true, own: true }
+      return true
+    })
+    return result
+  }
+
+  const awaiting = row ? awaitingOf(row) : undefined
+  const eligibility = sessionRelationAcceptEligibility({
+    live: row ? { status: row.status, ...(awaiting ? { awaiting } : {}) } : undefined,
+    finalState: relation?.finalState
+  })
+  // A reply is the person's answer, which a plugin cannot give for them.
+  if (eligibility.ok && eligibility.awaiting === 'reply') {
+    return { ok: false, reason: 'awaits_reply' }
+  }
+  const recorded = await acceptSessionRelationDispatch(
+    db,
+    store,
+    {
+      dispatchId,
+      accepted: true,
+      ...(request.note ? { note: request.note } : {}),
+      by,
+      source: 'cli'
+    },
+    now
+  )
+  if (!recorded.ok) {
+    return { ok: false, reason: recorded.reason === 'question' ? 'running' : recorded.reason }
+  }
+  // Read what is stored: another writer may have recorded first.
+  const copy = (await store.list()).find((entry) => entry.dispatchId === dispatchId)?.acceptance
+  const kept = (db ? getDispatchAcceptance(db, dispatchId) : undefined) ?? copy
+  const own = kept?.by === by
+  return { ok: true, changed: own && !recorded.duplicate, own }
 }
 
 /** Whether a completed dispatch still waits on the user: its awaiting value, unless it has been accepted. */

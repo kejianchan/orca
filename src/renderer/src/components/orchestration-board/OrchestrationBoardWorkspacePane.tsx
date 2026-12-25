@@ -38,7 +38,7 @@ export function OrchestrationBoardWorkspacePane({
   now: number
   query: string
   statuses: ReadonlySet<BoardStatus>
-  /** Whether "Hide completed" folds settled sessions. */
+  /** Whether "Hide ended" folds settled sessions. */
   fold: boolean
   selectedId: string | null
   /** The selected session's drawer, or null. */

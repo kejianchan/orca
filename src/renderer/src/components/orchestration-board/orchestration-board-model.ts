@@ -11,6 +11,7 @@ import type { SessionHookBlock } from '../../../../shared/session-relations/sess
 import type { Bot } from '../../../../shared/bot-types'
 import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { indexSessions, sessionTime } from './orchestration-board-session-index'
 import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'
 import {
   boardCoordinatorChats,
@@ -25,6 +26,12 @@ import {
   type BoardManualBlock,
   type BoardManualMark
 } from './orchestration-board-derive'
+import {
+  createBoardParentSettlement,
+  type BoardInheritedAcceptance
+} from './orchestration-board-parent-settlement'
+
+export type { BoardInheritedAcceptance } from './orchestration-board-parent-settlement'
 
 export {
   boardDispatchHandled,
@@ -46,15 +53,19 @@ export const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
  * "running": the dispatch row has no separate signal for the worker having started, so they cannot be told apart.
  * `waiting` is an open question or a finished report that waits on a user answer; `review` is a finished report that
  * waits on the user accepting the result. `handed_on` is a finished report whose work a follow-up dispatch took over,
- * so it waits for nobody. `stopped` is a dispatch the main session stopped or abandoned on purpose.
+ * so it waits for nobody. `stopped` is a dispatch the main session stopped or abandoned on purpose. `reported` is a
+ * sub-session's finished report its parent session now answers for. `closed` is a report whose linked items are all
+ * closed with no acceptance record.
  */
 export type BoardStatus =
   | 'pending'
   | 'running'
   | 'waiting'
   | 'review'
+  | 'reported'
   | 'handed_on'
   | 'completed'
+  | 'closed'
   | 'stopped'
   | 'failed'
   | 'archived'
@@ -70,6 +81,8 @@ export type BoardDispatch = {
   manual: BoardManualMark | null
   itemClosure: BoardItemClosure | null
   manualBlock: BoardManualBlock
+  inherited: BoardInheritedAcceptance | null
+  orphaned: boolean
 } & BoardAcceptFacts
 
 export type BoardNode = {
@@ -91,8 +104,12 @@ export type BoardNode = {
   endedAt: number | null
   /** Set when the latest dispatch was marked completed by hand; status then reads completed. */
   manual: BoardManualMark | null
-  /** Set when the latest dispatch's linked items are all closed and no manual mark exists; status then reads completed. */
+  /** Set when the latest dispatch's linked items are all closed and nothing else handled it; status then reads closed. */
   itemClosure: BoardItemClosure | null
+  /** Set when the parent session's acceptance completed the latest dispatch. */
+  inherited: BoardInheritedAcceptance | null
+  /** The latest dispatch needs the user because its parent session ended and nobody took over. */
+  orphaned: boolean
   /** Whether the latest dispatch can be marked completed; null for a root too, which has no dispatch. */
   manualBlock: BoardManualBlock
   /** A hook blocked an input of this session and nobody has dismissed it; roots and coordinators can carry one too. */
@@ -132,29 +149,14 @@ function emptyCounts(): Record<BoardStatus, number> {
     running: 0,
     waiting: 0,
     review: 0,
+    reported: 0,
     handed_on: 0,
     completed: 0,
+    closed: 0,
     stopped: 0,
     failed: 0,
     archived: 0
   }
-}
-
-function sessionTime(session: AiVaultSession | null): number {
-  const parsed = Date.parse(session?.updatedAt ?? session?.modifiedAt ?? '')
-  return Number.isNaN(parsed) ? 0 : parsed
-}
-
-/** Several hosts can list the same conversation; the most recently touched listing represents it. */
-function indexSessions(sessions: readonly AiVaultSession[]): Map<string, AiVaultSession> {
-  const bySessionId = new Map<string, AiVaultSession>()
-  for (const session of sessions) {
-    const existing = bySessionId.get(session.sessionId)
-    if (!existing || sessionTime(session) > sessionTime(existing)) {
-      bySessionId.set(session.sessionId, session)
-    }
-  }
-  return bySessionId
 }
 
 export function boardAgentLabel(agent: string): string {
@@ -244,6 +246,7 @@ export function buildOrchestrationBoard(
       agent: vault?.agent ?? end.agent
     }
   })
+  const settleWithParent = createBoardParentSettlement(ordered)
   const coordinatorChats = boardCoordinatorChats(ordered, vaultBySessionId, sessions)
   const forest = buildRelationForest(treeSessions, treeSessions, ordered, {
     includeAncestors: false
@@ -253,9 +256,10 @@ export function buildOrchestrationBoard(
     const { session } = tree
     const history = parentId ? (dispatchesByChild.get(session.sessionId) ?? []) : []
     const relation = history.at(-1)
-    const derived = relation ? deriveBoardStatus(relation) : null
+    const derived = relation ? deriveBoardStatus(relation, settleWithParent) : null
     const dispatches = history.map((entry): BoardDispatch => {
-      const state = entry === relation && derived ? derived : deriveBoardStatus(entry)
+      const state =
+        entry === relation && derived ? derived : deriveBoardStatus(entry, settleWithParent)
       return {
         dispatchId: entry.dispatchId,
         status: state.status,
@@ -264,6 +268,8 @@ export function buildOrchestrationBoard(
         manual: state.manual,
         itemClosure: state.itemClosure,
         manualBlock: boardManualBlock(entry),
+        inherited: state.inherited,
+        orphaned: state.orphaned,
         ...boardAcceptFacts(entry, state)
       }
     })
@@ -281,6 +287,8 @@ export function buildOrchestrationBoard(
       endedAt: derived?.endedAt ?? null,
       manual: derived?.manual ?? null,
       itemClosure: derived?.itemClosure ?? null,
+      inherited: derived?.inherited ?? null,
+      orphaned: derived?.orphaned ?? false,
       manualBlock: relation ? boardManualBlock(relation) : null,
       ...boardAcceptFacts(relation, derived),
       hookBlock: hookBlocks.get(session.sessionId) ?? relation?.hookBlock ?? null,

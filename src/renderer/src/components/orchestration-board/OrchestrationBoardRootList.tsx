@@ -215,7 +215,7 @@ export function OrchestrationBoardRootList({
         onSelect={onSelect}
       />
       <Group
-        heading={t('orchestrationBoard.roots.allDone', 'All completed ({{count}})', {
+        heading={t('orchestrationBoard.roots.allDone', 'All ended ({{count}})', {
           count: done.length
         })}
         roots={done}

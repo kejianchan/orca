@@ -11,6 +11,10 @@ import {
   sessionRelationManualEligibility
 } from '../../../../shared/session-relations/session-relation-manual-state'
 import type { BoardStatus } from './orchestration-board-model'
+import type {
+  BoardInheritedAcceptance,
+  BoardParentSettlement
+} from './orchestration-board-parent-settlement'
 import { boardStopReason } from './orchestration-board-stop-reason'
 
 /** A person marked the dispatch completed on the board; `previous` is what it showed before. */
@@ -26,8 +30,8 @@ export type BoardManualMark = {
 export type BoardManualBlock = SessionRelationManualBlock | null
 
 /**
- * A dispatch that finished waiting on the user (review or reply) whose linked bot items are all closed: the board reads
- * it completed. `outcome` is `done` when every item is done, `canceled` when every item is canceled, `closed` for a mix.
+ * A dispatch that finished waiting on the user (review or reply) whose linked bot items are all closed, with no
+ * acceptance record: the board reads it closed. `outcome` is `done` when every item is done, `canceled` when every item is canceled, `closed` for a mix.
  * `previous` is what it showed before.
  */
 export type BoardItemClosure = {
@@ -56,10 +60,14 @@ export type DerivedStatus = {
   pendingQuestion: string | null
   endedAt: number | null
   manual: BoardManualMark | null
-  /** Set when closed linked items, not a manual mark, made the dispatch read completed. */
+  /** Set when closed linked items, not a manual mark or an acceptance, made the dispatch read closed. */
   itemClosure: BoardItemClosure | null
   /** Set when the user formally accepted the dispatch; it then reads completed whatever else applies. */
   acceptance: BoardAcceptance | null
+  /** Set when the parent session's acceptance completed the dispatch; it has no record of its own. */
+  inherited: BoardInheritedAcceptance | null
+  /** The dispatch waits on the user because its parent session ended and nobody took over. */
+  orphaned: boolean
 }
 
 function completedStatus(awaiting: SessionRelationAwaiting | undefined): BoardStatus {
@@ -139,25 +147,40 @@ function settledAwaiting(relation: SessionRelationView): SessionRelationAwaiting
 }
 
 /**
- * Something that handled the dispatch (see boardDispatchHandled) makes it read completed, while the failure reason and
- * end time it had stay on the result for the drawer to show. Otherwise live dispatch state wins while the row exists;
- * the kept final state covers it after retirement; neither means archived. A completed dispatch whose report declared
- * it waits on the user reads as `review` or `waiting`, unless an unanswered question or a follow-up that took its
- * work over says otherwise.
+ * Something that handled the dispatch (see boardDispatchHandled) makes it read completed, or closed for closed linked
+ * items, while the failure reason and end time it had stay on the result for the drawer to show. Otherwise live
+ * dispatch state wins while the row exists; the kept final state covers it after retirement; neither means archived.
+ * A completed dispatch whose report declared it waits on the user reads as `review` or `waiting`, unless an unanswered
+ * question, a follow-up that took its work over, or its parent session (`settleWithParent`) says otherwise.
  */
-export function deriveBoardStatus(relation: SessionRelationView): DerivedStatus {
+export function deriveBoardStatus(
+  relation: SessionRelationView,
+  settleWithParent?: (relation: SessionRelationView) => BoardParentSettlement | null
+): DerivedStatus {
   const real = deriveRealStatus(relation)
   const handled = boardDispatchHandled(relation)
-  if (!handled) {
-    return real
+  if (handled) {
+    return {
+      ...real,
+      status: handled.kind === 'item' ? 'closed' : 'completed',
+      pendingQuestion: null,
+      manual: handled.kind === 'manual' ? handled.mark : null,
+      itemClosure: handled.kind === 'item' ? handled.closure : null,
+      acceptance: handled.kind === 'accepted' ? handled.acceptance : null
+    }
   }
-  return {
-    ...real,
-    status: 'completed',
-    pendingQuestion: null,
-    manual: handled.kind === 'manual' ? handled.mark : null,
-    itemClosure: handled.kind === 'item' ? handled.closure : null,
-    acceptance: handled.kind === 'accepted' ? handled.acceptance : null
+  const waitsOnUser =
+    (real.status === 'review' || real.status === 'waiting') && !real.pendingQuestion
+  const settlement = waitsOnUser ? (settleWithParent?.(relation) ?? null) : null
+  switch (settlement?.kind) {
+    case 'accepted':
+      return { ...real, status: 'completed', inherited: settlement.inherited }
+    case 'reported':
+      return { ...real, status: 'reported' }
+    case 'orphaned':
+      return { ...real, orphaned: true }
+    case undefined:
+      return real
   }
 }
 
@@ -207,7 +230,7 @@ export function boardAcceptFacts(
 
 /**
  * Whether "mark as completed" applies to the dispatch, judged by its real state; a dispatch closed items already show
- * as completed has nothing left to mark, and one waiting on the user (`awaiting`) is closed by Accept instead.
+ * as closed has nothing left to mark, and one waiting on the user (`awaiting`) is closed by Accept instead.
  */
 export function boardManualBlock(relation: SessionRelationView): BoardManualBlock {
   const handled = boardDispatchHandled(relation)
@@ -283,6 +306,8 @@ function base(status: BoardStatus, pendingQuestion: string | null): DerivedStatu
     endedAt: null,
     manual: null,
     itemClosure: null,
-    acceptance: null
+    acceptance: null,
+    inherited: null,
+    orphaned: false
   }
 }

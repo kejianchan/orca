@@ -4,7 +4,7 @@ import {
   boardNodeTitle,
   type BoardNode
 } from './orchestration-board-model'
-import { BOARD_STATUS_STYLE } from './orchestration-board-status'
+import { BOARD_STATUS_STYLE, boardNodeNotice } from './orchestration-board-status'
 import {
   boardAcceptanceText,
   boardManualPreviousLabel,
@@ -15,15 +15,15 @@ import { boardItemClosureText } from './orchestration-board-item-closure'
 export type TimelineEntry = { key: string; tone: string; text: string; at: number | null }
 
 /**
- * The drawer's timeline. A manual mark, or closed linked items, keep what really happened, then add why the dispatch
- * reads completed after it.
+ * The drawer's timeline. A manual mark, closed linked items or an acceptance keep what really happened, then add why
+ * the dispatch reads as it does after it.
  */
 export function buildBoardTimeline(
   node: BoardNode,
   parent: BoardNode | null,
   t: Translate
 ): TimelineEntry[] {
-  const { manual, itemClosure, acceptance } = node
+  const { manual, itemClosure, acceptance, inherited } = node
   const shownStatus = acceptance
     ? acceptance.awaiting === 'review'
       ? 'review'
@@ -69,6 +69,17 @@ export function buildBoardTimeline(
       key: 'review',
       tone: BOARD_STATUS_STYLE.review.dot,
       text: t('orchestrationBoard.drawer.timeline.review', 'Finished and waits for your review'),
+      at: node.endedAt
+    })
+  }
+  if (shownStatus === 'reported') {
+    timeline.push({
+      key: 'reported',
+      tone: BOARD_STATUS_STYLE.reported.dot,
+      text: t(
+        'orchestrationBoard.drawer.timeline.reported',
+        'Finished and reported to the parent session'
+      ),
       at: node.endedAt
     })
   }
@@ -125,7 +136,7 @@ export function buildBoardTimeline(
   if (itemClosure) {
     timeline.push({
       key: 'itemClosure',
-      tone: BOARD_STATUS_STYLE.completed.dot,
+      tone: BOARD_STATUS_STYLE.closed.dot,
       text: boardItemClosureText(itemClosure, t),
       at: null
     })
@@ -137,6 +148,22 @@ export function buildBoardTimeline(
       text: boardAcceptanceText(acceptance, t),
       at: acceptance.at
     })
+  }
+  if (inherited) {
+    timeline.push({
+      key: 'inheritedAcceptance',
+      tone: BOARD_STATUS_STYLE.completed.dot,
+      text: t(
+        'orchestrationBoard.drawer.timeline.inherited',
+        'Completed with the acceptance of the parent session {{parent}}',
+        { parent: parent ? boardNodeTitle(parent) : inherited.parentSessionId }
+      ),
+      at: inherited.acceptance.at
+    })
+  }
+  const notice = boardNodeNotice(node, t)
+  if (notice) {
+    timeline.push({ key: 'orphaned', tone: BOARD_STATUS_STYLE.review.dot, text: notice, at: null })
   }
   return timeline
 }
