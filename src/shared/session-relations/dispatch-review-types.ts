@@ -59,10 +59,13 @@ export type HelperDecision = {
  */
 export type DispatchReviewNote = {
   dispatchId: string
-  /** `accepted`/`answered`: an acceptance recorded at `at`. `needs_you`: a helper's open decision. */
-  kind: 'accepted' | 'answered' | 'needs_you'
+  /** `accepted`/`answered`: an acceptance recorded at `at`. `changes`: the owner asked for changes, a fact
+   *  with no state to read or undo. `needs_you`: a helper's open decision. */
+  kind: 'accepted' | 'answered' | 'changes' | 'needs_you'
   title: string
   at: number
+  /** On `needs_you`: what is asked, on one line; absent on rows written before it was kept. */
+  detail?: string
   /** Where it was recorded, when that is not this chat. */
   sourceChat?: { chatId: string; home?: true }
 }

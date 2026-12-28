@@ -24351,7 +24351,9 @@
         "more_other": "其他对话里还有 {{count}} 项",
         "countReply": "{{count}} 项等你答复",
         "countReview": "{{count}} 项等你验收",
-        "more": "其他对话里还有 {{count}} 项"
+        "more": "其他对话里还有 {{count}} 项",
+        "changes": "要修改",
+        "notAccepted": "，未记验收"
       }
     },
     "tab": {

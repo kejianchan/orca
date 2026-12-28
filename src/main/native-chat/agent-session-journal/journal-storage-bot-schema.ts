@@ -287,6 +287,7 @@ export const storedBotStatusNotes = {
         kind: z.string(),
         title: z.string(),
         at: z.number(),
+        detail: z.string().optional(),
         sourceChat: z.object({ chatId: z.string(), home: z.literal(true).optional() }).optional()
       })
       .optional()

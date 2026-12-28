@@ -14,6 +14,10 @@ import {
   type FollowUpReviewPlan,
   type FollowUpSender
 } from '../../../../../session-relations/follow-up-review'
+import {
+  deferFollowUpReview,
+  recordDeferredFollowUpReview
+} from '../../../../../session-relations/deferred-follow-up-review'
 import { getSessionRelationStore } from '../../../../../session-relations/session-relation-store'
 import { notifyChatReviewsChanged } from '../../../../../session-relations/chat-reviews'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -111,50 +115,46 @@ export async function recordFollowUpReview(
   }
   const db = runtime.getOrchestrationDb()
   const chatSessionId = sessionCallerOf(ctx.orchestrationCaller)?.sessionId
-  const record = async (): Promise<FollowUpReviewReceipt> => {
-    // The follow-up already started: nothing here may turn that into a failed send.
-    try {
-      const settled = await settleFollowUpReview(
-        db,
-        getSessionRelationStore(getAppEnvironment().getPath('userData')),
-        plan,
-        {
-          followUpDispatchId,
-          followUpTitle: followUp.title,
-          by: sender === 'person' ? 'owner' : recorderOf(ctx),
-          ...(chatSessionId ? { chatSessionId } : {})
-        }
-      )
+  // The follow-up already exists: nothing here may turn that into a failed send.
+  try {
+    const store = getSessionRelationStore(getAppEnvironment().getPath('userData'))
+    const chosen = {
+      followUpDispatchId,
+      followUpTitle: followUp.title,
+      by: sender === 'person' ? 'owner' : recorderOf(ctx),
+      ...(chatSessionId ? { chatSessionId } : {})
+    }
+    if (state === 'ready') {
+      const settled = await settleFollowUpReview(db, store, plan, chosen)
       notifyChatReviewsChanged()
       return receiptOf(plan, settled)
-    } catch (error) {
-      return receiptOf(plan, {
-        recorded: null,
-        error: error instanceof Error ? error.message : String(error)
+    }
+    // Not confirmed yet: kept until a report, a seen turn or the end of the start wait shows it started.
+    deferFollowUpReview(db, plan, chosen)
+    notifyChatReviewsChanged()
+    if (state === 'starting') {
+      afterWorkerStartWait(followUpDispatchId, 'follow-up-review', () => {
+        const worker = db.getWorkerDispatch(followUpDispatchId)?.state
+        if (worker === 'ready' || worker === 'succeeded') {
+          void recordDeferredFollowUpReview(db, store, followUpDispatchId).catch(
+            (error: unknown) => {
+              console.warn('[orchestration] a follow-up review was not recorded', error)
+            }
+          )
+        }
       })
     }
-  }
-  if (state === 'ready') {
-    return record()
-  }
-  if (state === 'starting') {
-    afterWorkerStartWait(followUpDispatchId, 'follow-up-review', () => {
-      const worker = db.getWorkerDispatch(followUpDispatchId)?.state
-      if (worker === 'ready' || worker === 'succeeded') {
-        void record().catch((error: unknown) => {
-          console.warn('[orchestration] a follow-up review was not recorded', error)
-        })
-      }
-    })
     return receiptOf(plan, {
       recorded: null,
-      error: 'Its agent is still starting; Orca records this once it is up.'
+      error:
+        'The follow-up has not confirmed that it started. The delivery keeps waiting, and Orca records this once it does.'
+    })
+  } catch (error) {
+    return receiptOf(plan, {
+      recorded: null,
+      error: error instanceof Error ? error.message : String(error)
     })
   }
-  return receiptOf(plan, {
-    recorded: null,
-    error: 'The follow-up did not confirm that it started, so nothing was recorded.'
-  })
 }
 
 function receiptOf(

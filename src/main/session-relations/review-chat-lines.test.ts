@@ -1,0 +1,118 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { recordDeferredFollowUpReview, deferFollowUpReview } from './deferred-follow-up-review'
+import { settleFollowUpReview } from './follow-up-review'
+import { listPendingReviews } from './pending-reviews'
+import { noteHelperDecisions } from './review-chat-lines'
+import { SessionRelationStore } from './session-relation-store'
+
+const written = vi.hoisted((): { messageId: string; body: Record<string, unknown> }[] => [])
+vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => ({ deps: { store: { listConversations: () => [] } } }),
+  onStructuredAgentSessionHostChanged: () => () => {}
+}))
+vi.mock('../runtime/orca-chat-card', () => ({
+  appendOrcaChatCard: async (_chat: string, card: (typeof written)[number]) => {
+    written.push(card)
+    return true
+  }
+}))
+
+const MAIN = '00000000-0000-4000-8000-000000000001'
+let dir: string
+let db: OrchestrationDb
+let store: SessionRelationStore
+
+async function finished(
+  awaiting: 'review' | 'reply',
+  creatorDispatchId: string | null = null,
+  body = 'body'
+): Promise<string> {
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: 'Export' })
+  const id = db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: `term_${task.id}`,
+    creator: { kind: 'system' },
+    maxDepth: 3
+  }).id
+  db.db
+    .prepare("UPDATE tasks SET result = ?, status = 'completed' WHERE id = ?")
+    .run(JSON.stringify({ awaiting, body }), task.id)
+  db.db
+    .prepare(
+      `UPDATE dispatch_contexts SET status = 'completed', completed_at = '2026-12-20 08:00:00',
+       creator_orca_session_id = ?, creator_dispatch_id = ? WHERE id = ?`
+    )
+    .run(MAIN, creatorDispatchId, id)
+  await store.record({
+    dispatchId: id,
+    parent: { agent: 'claude', sessionId: 'main' },
+    child: { agent: 'claude', sessionId: `child-${id}` },
+    recordedAt: 1,
+    parentOrcaSessionId: MAIN
+  })
+  return id
+}
+
+const waiting = async (): Promise<string[]> =>
+  (await listPendingReviews(db, store, { chatSessionId: MAIN, home: false, since: 0 })).own.map(
+    (item) => item.dispatchId
+  )
+
+beforeEach(async () => {
+  written.length = 0
+  dir = await mkdtemp(join(tmpdir(), 'review-chat-lines-'))
+  db = new OrchestrationDb(join(dir, 'orchestration.db'))
+  store = new SessionRelationStore(dir)
+})
+
+afterEach(async () => {
+  db.close()
+  await rm(dir, { recursive: true, force: true, maxRetries: 5 })
+})
+
+it('writes one row for requested changes, however often it is settled', async () => {
+  const id = await finished('review')
+  const plan = { dispatchId: id, awaiting: 'review', decision: 'changes' } as const
+  const followUp = { followUpDispatchId: 'ctx_next', followUpTitle: 'Round two', by: 'bot:Chen' }
+
+  await settleFollowUpReview(db, store, plan, followUp, 1)
+  await settleFollowUpReview(db, store, plan, followUp, 2)
+
+  expect(new Set(written.map((line) => line.messageId))).toEqual(
+    new Set([`dispatch-review:changes:${id}`])
+  )
+  expect(written[0]?.body.dispatchReview).toMatchObject({ kind: 'changes', title: 'Export' })
+})
+
+it('carries what a helper asks on the row, on one line and capped', async () => {
+  const parent = await finished('review')
+  await finished('reply', parent, `CSV or\nExcel ${'x'.repeat(300)}`)
+
+  await noteHelperDecisions(db, parent)
+
+  const note = written[0]?.body.dispatchReview as { kind: string; detail: string }
+  expect(note.kind).toBe('needs_you')
+  expect(note.detail.startsWith('CSV or Excel x')).toBe(true)
+  expect(note.detail).toHaveLength(200)
+})
+
+it('keeps a delivery waiting until its unconfirmed follow-up is seen to start', async () => {
+  const id = await finished('review')
+  await store.setFollowUps([{ dispatchId: id, followUpDispatchId: 'ctx_next' }])
+  deferFollowUpReview(
+    db,
+    { dispatchId: id, awaiting: 'review', decision: 'accepted' },
+    { followUpDispatchId: 'ctx_next', followUpTitle: 'Round two', by: 'bot:Chen' }
+  )
+  expect(await waiting()).toEqual([id])
+  expect(written).toEqual([])
+
+  await recordDeferredFollowUpReview(db, store, 'ctx_next')
+
+  expect(await waiting()).toEqual([])
+  expect((await store.list())[0]?.acceptance).toMatchObject({ kind: 'accepted', by: 'bot:Chen' })
+})

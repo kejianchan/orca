@@ -34,15 +34,18 @@ function isUnfinished(status: string | undefined): boolean {
 
 /**
  * Whether a follow-up took a delivery over. One marked "not decided yet" never does; one marked "needs changes"
- * always does; otherwise any follow-up that did not fail.
+ * always does; otherwise any follow-up that did not fail and whose start is not still unconfirmed.
  */
 export function isTakenOver(input: {
   decision: DispatchOpenReviewDecision | undefined
   followUpDispatchId: string | null | undefined
   followUpStatus: string | undefined
+  unconfirmed?: boolean
 }): boolean {
   if (input.decision) {
     return input.decision === 'changes'
   }
-  return Boolean(input.followUpDispatchId) && !isUnfinished(input.followUpStatus)
+  return (
+    Boolean(input.followUpDispatchId) && !input.unconfirmed && !isUnfinished(input.followUpStatus)
+  )
 }

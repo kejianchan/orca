@@ -17,9 +17,11 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import { chatReviewSource } from './chat-reviews'
 import { isMainSessionDispatch, workerSessionsOf } from './dispatch-review-facts'
-import { listUnsettledHelperDecisions } from './helper-decisions'
+import { listUnsettledHelperDecisions, oneLine } from './helper-decisions'
 import { readDispatchOriginRows, type DbHandle } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
+
+const DETAIL_CHARS = 200
 
 type DispatchFacts = {
   /** The main chat at the top of the dispatch's chain of creators. */
@@ -73,7 +75,8 @@ async function writeLine(
     chat,
     {
       // Named by the record it shows, so writing it again changes nothing.
-      messageId: `dispatch-review:${note.kind}:${note.dispatchId}:${note.at}`,
+      // A follow-up's "changes" has no record of its own: one row per dispatch.
+      messageId: `dispatch-review:${note.kind}:${note.dispatchId}${note.kind === 'changes' ? '' : `:${note.at}`}`,
       body: dispatchReviewNoteBody(note)
     },
     'showing a delivery record in its chat'
@@ -160,7 +163,30 @@ export async function noteHelperDecisions(db: DbHandle, dispatchId: string): Pro
       dispatchId: decision.dispatchId,
       kind: 'needs_you',
       title: decision.title,
-      at: decision.endedAt
+      at: decision.endedAt,
+      ...(decision.body ? { detail: oneLine(decision.body, DETAIL_CHARS) } : {})
     })
   }
+}
+
+/** A follow-up carried the owner's wish for changes: one row in the main chat that sent the delivery. */
+export async function noteChangesRequested(
+  db: DbHandle,
+  dispatchId: string,
+  at: number
+): Promise<void> {
+  if (!getStructuredAgentSessionHost()) {
+    return
+  }
+  const row = readDispatchOriginRows(db, [dispatchId]).get(dispatchId)
+  if (!row?.creator_orca_session_id) {
+    return
+  }
+  const main = createChatOrcaSessionIdResolver()(row.creator_orca_session_id)
+  await writeLine(db, main, row.run_id, {
+    dispatchId,
+    kind: 'changes',
+    title: row.task_title || dispatchId,
+    at
+  })
 }

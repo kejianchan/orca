@@ -25616,7 +25616,9 @@
         "more_other": "{{count}} more in other chats",
         "countReply": "{{count}} waiting for your reply",
         "countReview": "{{count}} waiting for your review",
-        "more": "{{count}} more in other chats"
+        "more": "{{count}} more in other chats",
+        "changes": "Needs changes",
+        "notAccepted": ", not recorded as accepted"
       }
     },
     "tab": {

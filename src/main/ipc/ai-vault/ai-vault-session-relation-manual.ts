@@ -1,5 +1,5 @@
-import { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
 import type {
   SessionRelationAcceptResult,
@@ -105,11 +105,7 @@ export function registerChatReviewsHandler(
   getUserDataPath: () => string
 ): void {
   onChatReviewsChanged(() => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send(CHAT_REVIEWS_CHANGED_CHANNEL)
-      }
-    }
+    getRuntimeDesktopSurface().sendToRenderers?.(CHAT_REVIEWS_CHANGED_CHANNEL, undefined)
   })
   ipc.handle('aiVault:readChatReviews', (_event, args: unknown): Promise<ChatReviews> => {
     const parsed = parseChatReviewsArgs(args)

@@ -29,7 +29,12 @@ const NOTES = [
   note('ctx_long', 'answered', '导出超过 5 万行时分文件还是直接拒绝，这个标题特别长需要截断'),
   note('ctx_undone', 'accepted', 'T-11 库存盘点：交付'),
   note('ctx_need', 'needs_you', '导出超过 5 万行：分文件，还是直接拒绝？'),
-  note('ctx_done', 'needs_you', '旧订单没有币种：留空，还是按人民币？')
+  note('ctx_done', 'needs_you', '旧订单没有币种：留空，还是按人民币？'),
+  note('ctx_changes', 'changes', 'T-12 订单导出：交付'),
+  note('ctx_need', 'needs_you', '验收用例（Oracle）', {
+    detail: '导出超过 5 万行：分文件，还是直接拒绝？'
+  }),
+  note('ctx_done', 'needs_you', '代码审查', { detail: '旧订单没有币种：留空，还是按人民币？' })
 ]
 
 function rows(width: number) {
@@ -41,7 +46,7 @@ function rows(width: number) {
         <div className="flex flex-col gap-1.5 bg-chat-canvas p-3 text-sm text-chat-foreground">
           <NativeChatReviewReminderRow />
           {NOTES.map((entry) => (
-            <NativeChatDispatchReviewRow key={entry.dispatchId} note={entry} />
+            <NativeChatDispatchReviewRow key={`${entry.dispatchId}:${entry.title}`} note={entry} />
           ))}
         </div>
       </NativeChatVisualOwnerContext>

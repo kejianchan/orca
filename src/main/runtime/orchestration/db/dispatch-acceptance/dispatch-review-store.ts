@@ -35,6 +35,13 @@ export const DISPATCH_REVIEW_SCHEMA_SQL = `
     message_key  TEXT PRIMARY KEY,
     asked_at     INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS dispatch_review_deferred (
+    follow_up_dispatch_id  TEXT PRIMARY KEY,
+    dispatch_id            TEXT NOT NULL,
+    run_id                 TEXT,
+    choice                 TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_dispatch_review_deferred_run ON dispatch_review_deferred(run_id);
   CREATE TABLE IF NOT EXISTS dispatch_review_meta (
     key    TEXT PRIMARY KEY,
     value  INTEGER NOT NULL
@@ -185,5 +192,45 @@ export function claimReviewAsk(db: DbHandle, messageKey: string, now: number): b
     db.db
       .prepare('INSERT OR IGNORE INTO dispatch_review_asks (message_key, asked_at) VALUES (?, ?)')
       .run(messageKey, now).changes === 1
+  )
+}
+
+/** What a follow-up chose, kept while its start is unconfirmed; `choice` is the caller's JSON. */
+export function keepDeferredReview(
+  db: DbHandle,
+  entry: { followUpDispatchId: string; dispatchId: string; runId: string | null; choice: string }
+): void {
+  ensureTables(db)
+  db.db
+    .prepare(
+      `INSERT OR REPLACE INTO dispatch_review_deferred
+         (follow_up_dispatch_id, dispatch_id, run_id, choice) VALUES (?, ?, ?, ?)`
+    )
+    .run(entry.followUpDispatchId, entry.dispatchId, entry.runId, entry.choice)
+}
+
+/** Removes and returns the follow-up's kept choice, so only one confirmation records it. */
+export function takeDeferredReview(db: DbHandle, followUpDispatchId: string): string | null {
+  if (!hasTable(db, 'dispatch_review_deferred')) {
+    return null
+  }
+  const row = db.db
+    .prepare(
+      'DELETE FROM dispatch_review_deferred WHERE follow_up_dispatch_id = ? RETURNING choice'
+    )
+    .get(followUpDispatchId)
+  return typeof row?.choice === 'string' ? row.choice : null
+}
+
+/** The follow-ups whose start nobody has confirmed yet. */
+export function readDeferredFollowUps(db: DbHandle): Set<string> {
+  if (!hasTable(db, 'dispatch_review_deferred')) {
+    return new Set()
+  }
+  return new Set(
+    db.db
+      .prepare('SELECT follow_up_dispatch_id AS id FROM dispatch_review_deferred')
+      .all()
+      .map((row) => String(row.id))
   )
 }

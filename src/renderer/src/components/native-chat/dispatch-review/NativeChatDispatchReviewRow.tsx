@@ -1,4 +1,4 @@
-import { Check, CircleCheck, MessageSquare, Undo2 } from 'lucide-react'
+import { Check, CircleCheck, CornerDownRight, MessageSquare, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { DispatchReviewNote } from '../../../../../shared/session-relations/dispatch-review-types'
@@ -21,11 +21,51 @@ export function NativeChatDispatchReviewRow({
 }): React.JSX.Element | null {
   const owner = useNativeChatVisualOwner()
   const chatSessionId = owner?.target.kind === 'local' ? owner.sessionId : null
-  const record = useChatReviews(chatSessionId, note.dispatchId)?.recorded[note.dispatchId]
-  if (chatSessionId === null || record === undefined) {
+  // A request for changes is a fact: nothing to read, nothing to undo.
+  const asked = note.kind === 'changes'
+  const record = useChatReviews(asked ? null : chatSessionId, note.dispatchId)?.recorded[
+    note.dispatchId
+  ]
+  if (chatSessionId === null) {
+    return null
+  }
+  if (note.kind === 'changes') {
+    return <ChangesLine note={note} />
+  }
+  if (record === undefined) {
     return null
   }
   return <ReviewLine note={note} chatSessionId={chatSessionId} recordedAt={record?.at ?? null} />
+}
+
+function ChangesLine({ note }: { note: DispatchReviewNote }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div data-dispatch-review={note.kind} className={NATIVE_CHAT_TIMELINE_ROW_CLASS}>
+      <span aria-hidden className={NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS}>
+        <CornerDownRight className="size-3.5" />
+      </span>
+      <span className="shrink-0 text-xs font-medium whitespace-nowrap">
+        {t('components.native-chat.dispatchReview.changes', 'Needs changes')}
+      </span>
+      <span title={note.title} className="flex min-w-0">
+        <span className="min-w-0 truncate">{note.title}</span>
+        <span className="shrink-0 whitespace-nowrap">
+          {t('components.native-chat.dispatchReview.notAccepted', ', not recorded as accepted')}
+        </span>
+      </span>
+      <InHome note={note} />
+    </div>
+  )
+}
+
+function InHome({ note }: { note: DispatchReviewNote }): React.JSX.Element | null {
+  const t = useTranslate()
+  return note.sourceChat?.home ? (
+    <span className="shrink-0 whitespace-nowrap">
+      · {t('components.native-chat.dispatchReview.inHome', 'in Home')}
+    </span>
+  ) : null
 }
 
 function ReviewLine({
@@ -41,6 +81,9 @@ function ReviewLine({
   const { busy, failure, run } = useDispatchReviewAction(chatSessionId, note.dispatchId)
   const needsYou = note.kind === 'needs_you' && recordedAt === null
   const holds = note.kind !== 'needs_you' && recordedAt === note.at
+  // A helper's question leads; the helper's name moves to the right and gives way first.
+  const question = note.kind === 'needs_you' ? note.detail : undefined
+  const body = question ?? note.title
   const label =
     note.kind === 'needs_you'
       ? needsYou
@@ -75,14 +118,15 @@ function ReviewLine({
           {label}
         </span>
         <span
-          title={note.title}
+          title={body}
           className={cn('min-w-0 truncate', needsYou && 'font-medium text-chat-foreground-strong')}
         >
-          {note.title}
+          {body}
         </span>
-        {note.sourceChat?.home ? (
-          <span className="shrink-0 whitespace-nowrap">
-            · {t('components.native-chat.dispatchReview.inHome', 'in Home')}
+        <InHome note={note} />
+        {question ? (
+          <span title={note.title} className="ms-auto min-w-8 shrink-[999] truncate text-xs">
+            {note.title}
           </span>
         ) : null}
         {holds ? (

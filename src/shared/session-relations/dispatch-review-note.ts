@@ -7,7 +7,12 @@ import type { DispatchReviewNote } from './dispatch-review-types'
 const LINE_WORDS: Record<DispatchReviewNote['kind'], string> = {
   accepted: 'Acceptance recorded',
   answered: 'Answer recorded',
+  changes: 'Changes requested',
   needs_you: 'Needs you'
+}
+
+function isNoteKind(kind: unknown): kind is DispatchReviewNote['kind'] {
+  return typeof kind === 'string' && Object.hasOwn(LINE_WORDS, kind)
 }
 
 /** `text` is what a client that predates the note paints. */
@@ -23,10 +28,10 @@ export function dispatchReviewNoteOf(body: AgentJournalItemBody): DispatchReview
   if (typeof note !== 'object' || note === null) {
     return null
   }
-  const { dispatchId, kind, title, at, sourceChat } = note as Partial<DispatchReviewNote>
+  const { dispatchId, kind, title, at, detail, sourceChat } = note as Partial<DispatchReviewNote>
   if (
     typeof dispatchId !== 'string' ||
-    (kind !== 'accepted' && kind !== 'answered' && kind !== 'needs_you') ||
+    !isNoteKind(kind) ||
     typeof title !== 'string' ||
     typeof at !== 'number'
   ) {
@@ -37,6 +42,7 @@ export function dispatchReviewNoteOf(body: AgentJournalItemBody): DispatchReview
     kind,
     title,
     at,
+    ...(typeof detail === 'string' ? { detail } : {}),
     ...(typeof sourceChat?.chatId === 'string'
       ? {
           sourceChat: {

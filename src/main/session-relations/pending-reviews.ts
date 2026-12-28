@@ -6,7 +6,10 @@ import type {
 } from '../../shared/session-relations/dispatch-review-types'
 import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
-import { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
+import {
+  readDeferredFollowUps,
+  readReviewDecisions
+} from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isMainSessionDispatch, isTakenOver, workerSessionsOf } from './dispatch-review-facts'
 import { isRemoteDispatch } from './session-relation-accept'
@@ -71,6 +74,7 @@ export async function listPendingReviews(
   const rows = readDispatchOriginRows(db, ids)
   const accepted = readDispatchAcceptances(db, ids)
   const decisions = readReviewDecisions(db, ids)
+  const unconfirmed = readDeferredFollowUps(db)
   const followUpIds = candidates.flatMap(
     (relation) =>
       rows.get(relation.dispatchId)?.follow_up_dispatch_id ?? relation.followUpDispatchId ?? []
@@ -90,7 +94,12 @@ export async function listPendingReviews(
     const decision = decisions.get(id) ?? relation.reviewDecision
     if (
       accepted.has(id) ||
-      isTakenOver({ decision, followUpDispatchId, followUpStatus }) ||
+      isTakenOver({
+        decision,
+        followUpDispatchId,
+        followUpStatus,
+        unconfirmed: Boolean(followUpDispatchId && unconfirmed.has(followUpDispatchId))
+      }) ||
       (row && (!isMainSessionDispatch(db, row) || isRemoteDispatch(db, id, row.run_id)))
     ) {
       continue

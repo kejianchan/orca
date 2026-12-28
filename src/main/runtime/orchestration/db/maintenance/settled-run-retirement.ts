@@ -77,6 +77,7 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   // Likewise the record keeps what a follow-up said about a delivery.
   { table: 'dispatch_review_decisions', where: 'run_id = ?1' },
   { table: 'dispatch_review_chats', where: 'run_id = ?1' },
+  { table: 'dispatch_review_deferred', where: 'run_id = ?1' },
   { table: 'decision_gates', where: 'run_id = ?1' },
   { table: 'deliveries', where: 'run_id = ?1' },
   // Retired atomically with worker_dispatches and federated_dispatches per 32-row page,

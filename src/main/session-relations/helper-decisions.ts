@@ -1,5 +1,6 @@
 // What a dispatch's helpers still ask of the owner: their successful reports that waited on a reply, at every level
 // below, that nobody answered and no follow-up took over.
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { HelperDecision } from '../../shared/session-relations/dispatch-review-types'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
@@ -88,11 +89,8 @@ export function listUnsettledHelperDecisions(db: DbHandle, dispatchId: string): 
 }
 
 /** Workers wrote these words: each stays on its own line. */
-function oneLine(text: string): string {
-  return text
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ')
-    .trim()
-    .slice(0, TEXT_CHARS)
+export function oneLine(text: string, max: number = TEXT_CHARS): string {
+  return sliceAtCodeUnitLimit(text.replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ').trim(), max)
 }
 
 /** What Orca adds after a report; at most ten, then how many more. */
