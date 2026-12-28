@@ -61,8 +61,8 @@ function stageSteps(stage: SubStage | null, status: TaskStatus, accept: StepStat
   ]
 }
 
-/** 详情步骤条与清单细进度条共用；没汇报过阶段时，验收点亮或完成才有，否则为 null。 */
-export function subtaskSteps(task: Task, sub: SubTask) {
+/** 没汇报过阶段时，验收点亮或完成才有步骤条，否则为 null。 */
+function subtaskSteps(task: Task, sub: SubTask) {
   const accept = acceptanceStep(task, sub)
   return sub.stage || accept !== 'pending' ? stageSteps(sub.stage, sub.status, accept) : null
 }

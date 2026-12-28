@@ -1,5 +1,5 @@
 // 卡片「子任务」页：状态筛选、清单与添加入口。
-import { Box, Button, List, ListItem, Progress, Stack, Text, read, update } from 'orca'
+import { Box, Button, List, ListItem, Stack, Text, read, update } from 'orca'
 import { subtaskAddRefusal } from './domain/subtask-rules'
 import { STATUS_LABELS, isClosed, type SubTask, type Task } from './domain/task-model'
 import { isReleased } from './domain/task-release'
@@ -13,69 +13,45 @@ import {
   toggleClosedShown,
   type SubtaskFilter
 } from './panel-state'
-import { subtaskSteps } from './panel-subtask-overview'
 import { RICH } from './panel-ui'
 
 /** 单独指派 > 跟随父任务 > 未指派。 */
 const ownerText = (task: Task, sub: SubTask): string =>
   sub.assignee ?? (task.assignee ? `跟随 ${task.assignee}` : '未指派')
 
-const STEP_VALUES = { done: 100, current: 50, pending: 0 } as const
-const STEP_STATES = { done: '已过', current: '当前', pending: '未到' } as const
-
-/** 五格细进度条，不写文字；判断与详情里的步骤条相同。 */
-function StageStrip({ task, sub }: { task: Task; sub: SubTask }) {
-  const steps = subtaskSteps(task, sub)
-  return steps ? (
-    <Box columns={5} gap="xs">
-      {steps.map((step) => (
-        <Progress
-          key={step.key}
-          label={`${sub.key} ${step.label}：${STEP_STATES[step.status]}`}
-          labelHidden
-          value={STEP_VALUES[step.status]}
-        />
-      ))}
-    </Box>
-  ) : null
-}
-
-/** 文字固定一行（标题截断），下面是细进度条；整行进详情。 */
+/** 固定一行（标题截断），整行进详情。 */
 function SubtaskRow({ task, sub }: { task: Task; sub: SubTask }) {
   const label = STATUS_LABELS[sub.status]
   return (
     <List label={`子任务 ${sub.key}`}>
       <ListItem onPress={() => openDetail(task.id, sub.id)}>
-        <Box gap="xs">
-          <Box direction="row" gap="xs">
-            <Box shrink={false}>
-              <Text size="xs" muted>
-                {sub.key}
-              </Text>
-            </Box>
-            <Box grow minWidth={0}>
-              <Text size="sm" truncate>
-                {sub.title}
-              </Text>
-            </Box>
-            <Box shrink={false}>
-              <Pill tone={STATUS_TONE[sub.status]}>
-                {RICH ? label : `${STATUS_DOT[sub.status]} ${label}`}
-              </Pill>
-            </Box>
-            {/* 负责人名字长时也截断，给标题留位置。 */}
-            <Box shrink={false} maxWidth="35%">
-              <Text size="xs" muted truncate>
-                {ownerText(task, sub)}
-              </Text>
-            </Box>
-            <Box shrink={false}>
-              <Text size="sm" muted>
-                ›
-              </Text>
-            </Box>
+        <Box direction="row" gap="xs">
+          <Box shrink={false}>
+            <Text size="xs" muted>
+              {sub.key}
+            </Text>
           </Box>
-          <StageStrip task={task} sub={sub} />
+          <Box grow minWidth={0}>
+            <Text size="sm" truncate>
+              {sub.title}
+            </Text>
+          </Box>
+          <Box shrink={false}>
+            <Pill tone={STATUS_TONE[sub.status]}>
+              {RICH ? label : `${STATUS_DOT[sub.status]} ${label}`}
+            </Pill>
+          </Box>
+          {/* 负责人名字长时也截断，给标题留位置。 */}
+          <Box shrink={false} maxWidth="35%">
+            <Text size="xs" muted truncate>
+              {ownerText(task, sub)}
+            </Text>
+          </Box>
+          <Box shrink={false}>
+            <Text size="sm" muted>
+              ›
+            </Text>
+          </Box>
         </Box>
       </ListItem>
     </List>

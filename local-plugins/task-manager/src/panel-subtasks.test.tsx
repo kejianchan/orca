@@ -238,7 +238,7 @@ test('已结束的默认折叠；展开状态交给面板保存，重开后仍�
   sub.status = 'doing'
 })
 
-test('展开的卡片为自己登记了用例的子任务读执行状态，细进度条随之点亮验收格', async () => {
+test('展开的卡片为自己登记了用例的子任务读执行状态，点进详情时验收格已是对的', async () => {
   sub.status = 'review'
   sub.acceptance = {
     ref: 'qa@1111111111111111111111111111111111111111:cases/demo',
@@ -246,12 +246,14 @@ test('展开的卡片为自己登记了用例的子任务读执行状态，细�
     by: 'Chen',
     at
   }
+  const read: (string | null)[] = []
   const host = mockHost({
     requests: {
       'tasks.list': () => ({ tasks: [task] }),
       'tasks.bots': () => ({ bots: [] }),
       'tasks.progress': () => progress,
       'acceptance.status': (input: { subId: string | null }) => {
+        read.push(input.subId)
         const own = input.subId === 's1'
         const manual: Record<string, AcceptanceManualMark> = own
           ? { M01: { status: 'failed', reason: '', at } }
@@ -269,7 +271,12 @@ test('展开的卡片为自己登记了用例的子任务读执行状态，细�
   })
   panel = await mount(panelModule, { host, persisted: { plugin: { expanded: { t1: true } } } })
   await panel.settled()
-  assert.ok(panel.find({ type: 'Progress', label: 'T-1.1 验收：当前' }))
+  assert.ok(read.includes('s1'))
+  assert.equal(panel.find({ type: 'Progress', label: /^T-1\.1 / }), null)
+  await panel.press({ type: 'ListItem', text: /T-1\.1/ })
+  const steps = panel.find({ type: 'Steps' })?.props.steps
+  assert.ok(Array.isArray(steps))
+  assert.equal(steps.find((step) => step.label === '验收')?.status, 'current')
   sub.status = 'doing'
   sub.acceptance = null
 })
