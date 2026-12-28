@@ -3,6 +3,7 @@ import {
   STATUS_LABELS,
   TASK_STATUSES,
   isClosed,
+  type SubTask,
   type Task,
   type TaskStatus
 } from './domain/task-model'
@@ -49,6 +50,23 @@ export function subtaskCounts(task: Task): {
     review: live.filter((sub) => sub.status === 'review').length,
     open: live.filter((sub) => !isClosed(sub.status)).length
   }
+}
+
+const SUBTASK_ORDER: Record<TaskStatus, number> = {
+  doing: 0,
+  review: 1,
+  release: 2,
+  todo: 3,
+  done: 4,
+  cancelled: 5
+}
+const subtaskSeq = (sub: SubTask): number => Number(sub.key.slice(sub.key.lastIndexOf('.') + 1))
+
+/** 子任务清单的显示顺序：先按状态，同一状态按编号。 */
+export function sortSubtasks(subtasks: readonly SubTask[]): SubTask[] {
+  return [...subtasks].sort(
+    (a, b) => SUBTASK_ORDER[a.status] - SUBTASK_ORDER[b.status] || subtaskSeq(a) - subtaskSeq(b)
+  )
 }
 
 /** 用户目录一律显示为 `~`。 */

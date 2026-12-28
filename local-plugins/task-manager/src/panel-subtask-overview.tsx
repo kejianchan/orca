@@ -61,6 +61,12 @@ function stageSteps(stage: SubStage | null, status: TaskStatus, accept: StepStat
   ]
 }
 
+/** 详情步骤条与清单细进度条共用；没汇报过阶段时，验收点亮或完成才有，否则为 null。 */
+export function subtaskSteps(task: Task, sub: SubTask) {
+  const accept = acceptanceStep(task, sub)
+  return sub.stage || accept !== 'pending' ? stageSteps(sub.stage, sub.status, accept) : null
+}
+
 const STEP_MARKS: Record<StepStatus, string> = { done: '✓', current: '●', pending: '○' }
 
 function StageSteps({ steps }: { steps: ReturnType<typeof stageSteps> }) {
@@ -93,9 +99,7 @@ function acceptanceNotice(task: Task, sub: SubTask): { text: string; failed: boo
 
 export function SubtaskOverview({ task, sub }: { task: Task; sub: SubTask }) {
   const note = sub.progress
-  const accept = acceptanceStep(task, sub)
-  // 没汇报过阶段时，验收点亮或完成才显示步骤条。
-  const steps = sub.stage || accept !== 'pending' ? stageSteps(sub.stage, sub.status, accept) : null
+  const steps = subtaskSteps(task, sub)
   const notice = steps ? acceptanceNotice(task, sub) : null
   if (!steps && !note) {
     return null

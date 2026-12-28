@@ -177,7 +177,16 @@ function shownTargets(): AcceptanceTarget[] {
   const expanded = read(expandedAtom)
   return visibleTasks()
     .filter((task) => expanded[task.id] === true)
-    .map((task) => ({ taskId: task.id, subId: null }))
+    .flatMap(cardTargets)
+}
+
+/** 展开的卡片：任务本身，加上清单细进度条要看的子任务（自己登记了用例且没完成的）。 */
+function cardTargets(task: Task): AcceptanceTarget[] {
+  const own = (task.subtasks ?? []).filter((sub) => sub.acceptance && sub.status !== 'done')
+  return [
+    { taskId: task.id, subId: null },
+    ...own.map((sub) => ({ taskId: task.id, subId: sub.id }))
+  ]
 }
 
 /** 用例页和子任务的「用例」页才要清单。 */
@@ -215,10 +224,15 @@ async function rereadShown(): Promise<void> {
 
 /** 刚展开的卡片马上读，计数与提示跟结果一起出现，不等节拍；隐藏与重复读取由 readStatus 挡掉。 */
 export function readExpandedCard(taskId: string): void {
-  const target: AcceptanceTarget = { taskId, subId: null }
-  const registered = registeredOf(target)
-  if (registered !== null && read(expandedAtom)[taskId] === true) {
-    void readStatus(target, registered)
+  const task = read(tasksAtom).find((t) => t.id === taskId)
+  if (!task || read(expandedAtom)[taskId] !== true) {
+    return
+  }
+  for (const target of cardTargets(task)) {
+    const registered = registeredOf(target)
+    if (registered !== null) {
+      void readStatus(target, registered)
+    }
   }
 }
 

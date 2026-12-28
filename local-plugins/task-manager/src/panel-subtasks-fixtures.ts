@@ -20,7 +20,7 @@ const blank = {
   error: ''
 }
 
-function task(over: Partial<Task> & Pick<Task, 'key' | 'title'>): Task {
+export function task(over: Partial<Task> & Pick<Task, 'key' | 'title'>): Task {
   return {
     id: `id-${over.key}`,
     source: '',
@@ -39,7 +39,7 @@ function task(over: Partial<Task> & Pick<Task, 'key' | 'title'>): Task {
   }
 }
 
-function subtask(seq: number, title: string, over: Partial<SubTask> = {}): SubTask {
+export function subtask(seq: number, title: string, over: Partial<SubTask> = {}): SubTask {
   return {
     id: `sub-${seq}`,
     key: `T-3.${seq}`,

@@ -6,6 +6,7 @@ import { dispatchScenarios } from './panel-card-dispatches-fixtures'
 import { formatLocalDate } from './domain/task-rules'
 import { manualScenarios } from './panel-manual-fixtures'
 import { settingsScenarios } from './panel-settings-fixtures'
+import { subtaskListScenarios } from './panel-subtask-list-fixtures'
 import { subtaskTabScenarios } from './panel-subtask-tabs-fixtures'
 import { subtaskScenarios } from './panel-subtasks-fixtures'
 
@@ -165,6 +166,7 @@ const releasing: Task[] = [
 
 export default defineCheck({
   ...subtaskScenarios,
+  ...subtaskListScenarios,
   ...dispatchScenarios,
   ...subtaskTabScenarios,
   ...settingsScenarios,
