@@ -11,6 +11,7 @@ import type {
   NativeChatToolCallBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
+import { nativeChatReviewLine } from '../../dispatch-review/native-chat-review-line'
 import { nativeChatBotMessageCardOf } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { nativeChatMessageBotCard } from '../../native-chat-bot-cards'
 import {
@@ -278,6 +279,15 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   // The card the person answered shows the receipt; the turn that tells the bot draws nothing.
   if (message.orcaNotice === 'card-answer') {
     return <div ref={rowRef} data-native-chat-message-id={message.id} />
+  }
+
+  const reviewLine = nativeChatReviewLine(message)
+  if (reviewLine) {
+    return (
+      <div ref={rowRef} data-native-chat-message-id={message.id}>
+        {reviewLine}
+      </div>
+    )
   }
 
   if (message.orcaNotice === 'bot-created') {

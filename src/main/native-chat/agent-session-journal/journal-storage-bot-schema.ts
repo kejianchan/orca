@@ -280,6 +280,18 @@ export const storedBotStatusNotes = {
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
   botMemoryUpdated: lazyZodSchema(() => BotMemoryUpdatedNoteSchema.optional()),
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),
+  dispatchReview: lazyZodSchema(() =>
+    z
+      .object({
+        dispatchId: z.string(),
+        kind: z.string(),
+        title: z.string(),
+        at: z.number(),
+        detail: z.string().optional(),
+        sourceChat: z.object({ chatId: z.string(), home: z.literal(true).optional() }).optional()
+      })
+      .optional()
+  ),
   lookAroundOff: lazyZodSchema(() => z.object({ botId: z.string(), count: z.number() }).optional()),
   tidyUpOff: lazyZodSchema(() =>
     // The reader validates failure with readBotFailure; strict storage carries it whole.

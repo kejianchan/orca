@@ -366,6 +366,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 hideTabStrips={prompt !== null}
                 runtimeContext={imageRuntimeContext}
                 {...{ controller, pane: activeProps, transport, focusComposer }}
+                reviews={{ target: props.target, sessionId: props.sessionId, bot: chatBot }}
                 queue={{
                   controller: submits.queuedMessages,
                   chatWorktreeId: ownerWorktreeId ?? null,

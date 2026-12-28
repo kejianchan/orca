@@ -1,6 +1,6 @@
 // 派发归类与状态判定。
 import { assert, test } from 'orca/testing'
-import { classifyDispatches, dispatchState, type Relation } from './dispatch-view'
+import { classifyDispatches, dispatchState, withOpenReviews, type Relation } from './dispatch-view'
 import type { SubTask, Task } from './task-model'
 
 const relation = (dispatchId: string, over: Partial<Relation> = {}): Relation => ({
@@ -109,4 +109,49 @@ test('状态：结束记录优先；缺任务信息时不把已结束当成不�
   assert.equal(state(relation('a'), { workerState: 'succeeded', awaiting: 'reply' }), 'reply')
   assert.equal(state(relation('a'), { workerState: 'ready' }), 'running')
   assert.equal(state(relation('a'), {}), 'unknown')
+})
+
+test('续派时主人还没表态：没有更新的交付时仍在等，有了才算已转交', () => {
+  const delivery = (dispatchId: string, followUpDispatchId: string): Relation =>
+    relation(dispatchId, {
+      followUpDispatchId,
+      finalState: { status: 'completed', failureReason: '', endedAt: 2, awaiting: 'review' }
+    })
+  const first: Relation = { ...delivery('ctx_1', 'ctx_2'), reviewDecision: 'undecided' }
+  const running: Relation = { ...delivery('ctx_2', ''), finalState: null }
+  const state = (next: Relation, from = first): string =>
+    dispatchState(withOpenReviews([from, next], {})[0], {}).state
+  assert.equal(state(running), 'review')
+  assert.equal(state(delivery('ctx_2', '')), 'handed_on')
+  assert.equal(state(running, { ...first, reviewDecision: 'changes' }), 'handed_on')
+  // 旧的等验收、新的只是提问：旧的继续等验收；两条都是提问则新的取代。
+  const asks = (dispatchId: string): Relation =>
+    relation(dispatchId, {
+      finalState: { status: 'completed', failureReason: '', endedAt: 3, awaiting: 'reply' }
+    })
+  assert.equal(state(asks('ctx_2')), 'review')
+  const asked: Relation = {
+    ...asks('ctx_1'),
+    followUpDispatchId: 'ctx_2',
+    reviewDecision: 'undecided'
+  }
+  assert.equal(state(asks('ctx_2'), asked), 'handed_on')
+  // 后续都失败或停止：没表态记录也保持等待；说过「要修改」的不变。
+  const failed = relation('ctx_2', {
+    finalState: { status: 'failed', failureReason: 'stopped', endedAt: 3, awaiting: null }
+  })
+  const plainFirst = delivery('ctx_1', 'ctx_2')
+  assert.equal(state(failed, plainFirst), 'review')
+  assert.equal(state(running, plainFirst), 'handed_on')
+  assert.equal(state(failed, { ...first, reviewDecision: 'changes' }), 'handed_on')
+  // 续派没有自己的记录：记了 followUpFailed 才保持等待；查得到续派状态时以查到的为准。
+  const alone = (from: Relation, workerState = ''): string =>
+    dispatchState(withOpenReviews([from], { ctx_2: { workerState } })[0], {}).state
+  const marked: Relation = { ...plainFirst, followUpFailed: true }
+  assert.equal(alone(plainFirst), 'handed_on')
+  assert.equal(alone(marked), 'review')
+  assert.equal(alone(marked, 'ready'), 'handed_on')
+  assert.equal(state(running, marked), 'review')
+  assert.equal(state(delivery('ctx_2', ''), marked), 'handed_on')
+  assert.equal(alone(first), 'review')
 })

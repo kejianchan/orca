@@ -12,7 +12,8 @@ import {
   checkedMailboxes,
   handsOverBatch,
   withReplyFollowUps,
-  withReportItems
+  withReportItems,
+  withHelperDecisions
 } from './mailbox-message-receipt'
 import { withRunCheckNext } from '../receipt-next'
 import {
@@ -90,7 +91,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
           consumingCheck && !(params.ack && !params.wait)
             ? result
             : withReplyFollowUps(runtime, db, reader, result)
-        )
+        ).then((noted) => withHelperDecisions(db, noted))
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
       // pane lookup, Run binding included: that could read its replaced Dispatch's mail, or a successor's

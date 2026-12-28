@@ -15164,7 +15164,8 @@
             "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",
             "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
             "botsHandoff": "Send messages to your bots and start new chats with them",
-            "orchestrationAccept": "Record or undo your acceptance of orchestration task results on your behalf"
+            "orchestrationAccept": "Record or undo your acceptance of orchestration task results on your behalf",
+            "orchestrationStop": "Stop orchestration sessions that are still running, together with the helpers they started"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "fullAccessWarning": "Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.",
@@ -25591,6 +25592,33 @@
       "generatedScreens": {
         "open": "Open in Stitch",
         "openProject": "Open in Stitch · {{title}}"
+      },
+      "dispatchReview": {
+        "accepted": "Acceptance recorded",
+        "answered": "Answered",
+        "undone": "Undone",
+        "undo": "Undo",
+        "inHome": "in Home",
+        "reminder": "Orca reminder",
+        "reminderText": "You seem to have given your decision, but nothing is recorded yet",
+        "waitingReview": "Needs your review",
+        "waitingReply": "Needs your reply",
+        "countReview_one": "{{count}} waiting for your review",
+        "countReview_other": "{{count}} waiting for your review",
+        "countReply_one": "{{count}} waiting for your reply",
+        "countReply_other": "{{count}} waiting for your reply",
+        "markAccepted": "Mark as accepted",
+        "markAnswered": "Mark as answered",
+        "openReport": "View delivery report",
+        "fromChat": "From “{{name}}”",
+        "fromOtherChat": "From another chat",
+        "more_one": "{{count}} more in other chats",
+        "more_other": "{{count}} more in other chats",
+        "countReply": "{{count}} waiting for your reply",
+        "countReview": "{{count}} waiting for your review",
+        "more": "{{count}} more in other chats",
+        "changes": "Needs changes",
+        "notAccepted": ", not recorded as accepted"
       }
     },
     "tab": {
@@ -36014,7 +36042,11 @@
     },
     "notice": {
       "older": "Live dispatch data for this orchestration has been cleaned up. Showing the permanent relation records and session history only.",
-      "orphaned": "The parent session ended and nobody took this over; it needs you"
+      "orphaned": "The parent session ended and nobody took this over; it needs you",
+      "openReview": "The last delivery still waits for your review",
+      "helperDecisions_one": "{{count}} decision pending from sub-sessions",
+      "helperDecisions_other": "{{count}} decisions pending from sub-sessions",
+      "helperDecisions": "{{count}} decisions pending from sub-sessions"
     },
     "empty": {
       "title": "No orchestration records yet",
@@ -36260,6 +36292,11 @@
       "dispatchBot": "Bot",
       "dispatchHomeChat": "Home Chat",
       "dispatchAgent": "Agent"
+    },
+    "changesTag": "Needs changes",
+    "helperDecisions": {
+      "title": "Sub-session decisions ({{count}})",
+      "note": "These sub-sessions wait for a reply that the parent session did not handle before delivering. Answer in the chat with your bot; this list clears once the answer is recorded."
     }
   },
   "orcaProfiles": {

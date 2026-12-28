@@ -22,6 +22,7 @@ export type BotChatSender =
   | AgentMessageSource
   | 'bot-created'
   | 'card-answer'
+  | 'review-reminder'
   | { kind: 'took-over'; tookOver: TookOverNotice }
 
 export type Delivered = {
@@ -42,7 +43,7 @@ export const deliver = async (
   run?: BotRunFields
 ): Promise<Delivered> => {
   const sender =
-    from === 'bot-created' || from === 'card-answer'
+    from === 'bot-created' || from === 'card-answer' || from === 'review-reminder'
       ? { origin: from }
       : from?.kind === 'took-over'
         ? { origin: 'took-over' as const, tookOver: from.tookOver }

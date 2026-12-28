@@ -23,6 +23,17 @@ function isAcceptance(value: unknown): boolean {
   )
 }
 
+function isAcceptedAs(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (isRecord(value) &&
+      allStrings(value, ['ref', 'at']) &&
+      Array.isArray(value.products) &&
+      value.products.every(isString))
+  )
+}
+
 const PLAN_FILE_ID = /^[A-Za-z0-9_-]{1,100}$/
 
 function isPlanFiles(value: unknown): boolean {
@@ -78,6 +89,7 @@ function isSubTask(s: Fields): boolean {
     Array.isArray(s.dispatches) &&
     s.dispatches.every(isString) &&
     isAcceptance(s.acceptance) &&
+    isAcceptedAs(s.acceptedAs) &&
     isPlan(s.plan) &&
     isShots(s.shots) &&
     isListOf(s.activity, isSubActivity)
@@ -89,6 +101,7 @@ export function hasValidSubtaskFields(task: Fields): boolean {
     (task.nextSubSeq === undefined || typeof task.nextSubSeq === 'number') &&
     (task.subtasks === undefined || isListOf(task.subtasks, isSubTask)) &&
     (task.acceptance === undefined || isAcceptance(task.acceptance)) &&
+    isAcceptedAs(task.acceptedAs) &&
     isShots(task.shots)
   )
 }

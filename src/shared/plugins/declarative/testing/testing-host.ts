@@ -71,6 +71,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'terminal.close': { closed: true },
   'orchestration.openWorker': { opened: true },
   'orchestration.accept': { ok: true, changed: true, own: true },
+  'orchestration.stopWorker': { ok: true, alreadyFinished: false, helpersStopped: 0 },
   'automation.list': { automations: [], truncated: false },
   'agent.listSessions': { sessions: [], truncated: false },
   // A bot took the handoff in a new chat; tests that need a refusal set `results['bots.handoff']`.

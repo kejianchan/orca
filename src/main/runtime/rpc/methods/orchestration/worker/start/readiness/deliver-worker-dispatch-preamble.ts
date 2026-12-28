@@ -1,3 +1,4 @@
+import { dispatchReportsToWorker } from '../../../../../../orchestration/workers/launch/dispatch-reports-to-worker'
 import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -71,6 +72,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+    reportsToWorker: dispatchReportsToWorker(args.db, args.dispatchId),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,

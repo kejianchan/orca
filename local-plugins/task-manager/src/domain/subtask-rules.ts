@@ -10,6 +10,7 @@ import {
   type SubTask,
   type Task
 } from './task-model'
+import { stampAccepted } from './registration-change'
 import { subtaskDeleteRefusal } from './task-delete'
 import { isReleased } from './task-release'
 import type { SubTaskPatch } from '../protocol'
@@ -177,7 +178,7 @@ export function updateSubtask(
     activity: [...sub.activity, ...changes],
     updatedAt: now
   }
-  return { ok: true, task: replaceSubtask(task, sub, after, by) }
+  return { ok: true, task: replaceSubtask(task, sub, stampAccepted(sub.status, after, now), by) }
 }
 
 export function deleteSubtask(task: Task, subId: string, now: string): RuleResult {
@@ -230,7 +231,7 @@ export function passSubtask(task: Task, subId: string, now: string, by: string):
     ],
     updatedAt: now
   }
-  return { ok: true, task: replaceSubtask(task, sub, after, by) }
+  return { ok: true, task: replaceSubtask(task, sub, stampAccepted(sub.status, after, now), by) }
 }
 
 /** 发消息前的检查。 */

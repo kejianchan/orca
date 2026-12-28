@@ -1,3 +1,4 @@
+import { dispatchReportsToWorker } from './dispatch-reports-to-worker'
 import { workerStartOptions } from './worker-launch-observation'
 import { workerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -106,6 +107,7 @@ export function buildStoredDispatchBriefPreamble(args: {
   const preamble = buildDispatchPreamble({
     configured: workerSettings(options)?.configured,
     canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
+    reportsToWorker: dispatchReportsToWorker(db, dispatch.id),
     taskId: task.id,
     dispatchId: dispatch.id,
     taskSpec,

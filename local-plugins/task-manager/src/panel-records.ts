@@ -55,6 +55,10 @@ function changeText(entry: Entry): string {
     return entry.from ? `阶段 ${stageName(entry.from)} → ${to}` : `阶段 ${to}`
   }
   if (entry.action === 'status') {
+    // 状态没动的记录（重新验收通过）只写说明。
+    if (entry.from === entry.to) {
+      return entry.note
+    }
     return `状态 ${statusName(entry.from)} → ${statusName(entry.to)}`
   }
   if (entry.sendBack) {
@@ -93,7 +97,7 @@ export function recordLines(activity: readonly Entry[]): RecordLine[] {
       count > 1
         ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
         : // 打回条目的 note 与正文重复。
-          `${changeText(last)}${last.note && !last.sendBack ? `（${last.note}）` : ''}`
+          `${changeText(last)}${last.note && !last.sendBack && last.from !== last.to ? `（${last.note}）` : ''}`
     return {
       key: String(index),
       time: timeRange(from, to),

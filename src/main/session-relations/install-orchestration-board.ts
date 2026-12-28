@@ -5,6 +5,9 @@ import { setSessionRelationDispatchSource } from './session-relation-dispatch-so
 import { setSessionRelationBoardSource } from './session-relation-board-facts'
 import { runtimeSessionRelationBoardSource } from './session-relation-board-runtime-source'
 import { installReviewChecklistRuntime } from './review-checklist-runtime'
+import { setChatReviewSource } from './chat-reviews'
+import { setReportFolderPathSource } from './report-path'
+import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 /** Wires the Orchestration Board's runtime sources and subscriptions into the desktop core. */
 export function installOrchestrationBoard(
@@ -16,5 +19,17 @@ export function installOrchestrationBoard(
   installDispatchWorkspaceReopen(runtime, store)
   setSessionRelationDispatchSource(() => runtime.getExistingOrchestrationDb())
   setSessionRelationBoardSource(runtimeSessionRelationBoardSource(runtime))
+  setChatReviewSource({
+    db: () => runtime.getOrchestrationDb(),
+    isHomeChat: (chatSessionId) => {
+      const rootOf = createChatOrcaSessionIdResolver()
+      return runtime.bots
+        .list()
+        .some((bot) => bot.chatSessionId && rootOf(bot.chatSessionId) === chatSessionId)
+    }
+  })
+  setReportFolderPathSource(
+    (id) => runtime.requireStore().getFolderWorkspace?.(id)?.folderPath ?? null
+  )
   installReviewChecklistRuntime(runtime, paths)
 }

@@ -26,6 +26,7 @@ function opensWithoutAsking(message: NativeChatMessage): boolean {
   return (
     message.orcaNotice === 'card-answer' ||
     message.orcaNotice === 'bot-created' ||
+    message.orcaNotice === 'review-reminder' ||
     message.automationRun !== undefined ||
     fromOtherAgent(message)
   )

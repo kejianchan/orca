@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { boardAgentLabel, boardNodeTitle } from './orchestration-board-model'
-import { BOARD_STATUS_STYLE, boardNodeNotice, boardStatusLabel } from './orchestration-board-status'
+import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
 import { formatBoardAgo } from './orchestration-board-format'
 import { boardWorkerHint } from './orchestration-board-worker-hint'
 import {
@@ -23,6 +23,7 @@ import {
   BoardWorkspaceTag,
   boardWorkspaceLabel
 } from './OrchestrationBoardWorkspaceTag'
+import { BoardNodeNotice } from './OrchestrationBoardNodeNotice'
 import { OrchestrationBoardReviewChecklist } from './OrchestrationBoardReviewChecklist'
 
 function EntryCard({
@@ -49,7 +50,6 @@ function EntryCard({
   const styles = node.status ? BOARD_STATUS_STYLE[node.status] : null
   const workerHint = boardWorkerHint(node, now, t)
   const origin = boardEntryOrigin(entry, bots)
-  const notice = boardNodeNotice(node, t)
   return (
     <div
       className={cn(
@@ -100,9 +100,7 @@ function EntryCard({
           ) : null}
           <span className="ml-auto shrink-0">{formatBoardAgo(entry.lastActivityAt, now)}</span>
         </span>
-        {notice && styles ? (
-          <span className={cn('mt-1 block text-2xs', styles.text)}>{notice}</span>
-        ) : null}
+        <BoardNodeNotice node={node} className="mt-1" />
         {workspace ? (
           <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
             <BoardWorkspaceTag workspace={workspace} />

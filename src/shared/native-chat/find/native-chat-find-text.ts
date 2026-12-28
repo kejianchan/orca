@@ -33,6 +33,7 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
     (message.role !== 'user' && message.role !== 'assistant') ||
     message.restartContinuation ||
     message.orcaNotice === 'card-answer' ||
+    message.orcaNotice === 'review-reminder' ||
     message.automationRun ||
     nativeChatBotMessageCardOf(message) ||
     isNoiseMessage(message)

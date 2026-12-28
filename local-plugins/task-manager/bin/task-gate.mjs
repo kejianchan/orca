@@ -376,7 +376,9 @@ export function subtaskAddRefusal(task) {
   if (task.status !== 'done') {
     return null
   }
-  const statusLog = task.activity.filter((entry) => entry.action === 'status')
+  const statusLog = task.activity.filter(
+    (entry) => entry.action === 'status' && entry.from !== entry.to
+  )
   const last = statusLog.at(-1)
   return task.needsRelease || (last?.from === 'release' && last.to === 'done')
     ? '任务已发布，不能再建子任务，请新建任务'

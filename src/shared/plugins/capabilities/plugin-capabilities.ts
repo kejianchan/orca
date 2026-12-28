@@ -5,6 +5,7 @@ import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
 import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import { PLUGIN_HOST_API_1_14_SINCE } from '../workers/plugin-host-api-1-14'
+import { PLUGIN_HOST_API_1_15_SINCE } from '../workers/plugin-host-api-1-15'
 import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
@@ -32,7 +33,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'automation:write',
   'history:read',
   'bots:handoff',
-  'orchestration:accept'
+  'orchestration:accept',
+  'orchestration:stop'
 ] as const
 
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
@@ -55,7 +57,8 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'automation:write': PLUGIN_HOST_API_1_8_SINCE,
   'history:read': PLUGIN_HOST_API_1_9_SINCE,
   'bots:handoff': PLUGIN_HOST_API_1_11_SINCE,
-  'orchestration:accept': PLUGIN_HOST_API_1_14_SINCE
+  'orchestration:accept': PLUGIN_HOST_API_1_14_SINCE,
+  'orchestration:stop': PLUGIN_HOST_API_1_15_SINCE
 }
 
 /** Format 1 capability names and what each now grants. `events:subscribe` split by event domain. */
@@ -106,7 +109,9 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
   'bots:handoff': 'Send messages to your bots and start new chats with them',
   'orchestration:accept':
-    'Record or undo your acceptance of orchestration task results on your behalf'
+    'Record or undo your acceptance of orchestration task results on your behalf',
+  'orchestration:stop':
+    'Stop orchestration sessions that are still running, together with the helpers they started'
 }
 
 /** Canonicalize order, duplicates and field order so equivalent grants preserve consent across manifest formatting changes. */

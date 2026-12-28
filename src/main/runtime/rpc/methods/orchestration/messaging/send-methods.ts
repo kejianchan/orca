@@ -1,5 +1,4 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import {
   dispatchReportMailbox,
@@ -14,6 +13,8 @@ import {
   resolveBareOrchestrationRecipient
 } from './recipient-routing'
 import { replayAcceptedSend } from './send-replay'
+import { prepareFollowUpReview } from './follow-up-review-send'
+import { assertPeerStillOwnsRecipient } from './send-peer-recipient'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
@@ -135,6 +136,8 @@ export const ORCHESTRATION_SEND_METHODS = [
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
+      // Refused here, before anything is sent; recorded once the follow-up starts.
+      const review = prepareFollowUpReview(context, params, to)
       const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
       if ('receipt' in botRoute) {
         return botRoute.receipt
@@ -164,17 +167,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (!recipient.ok) {
           throw sendRecipientRefusal(db, to, recipient)
         }
-        // A paired Orca's former worker may since have taken up local work; it is no longer its to reach.
-        if (
-          orchestrationCaller?.kind === 'peer' &&
-          recipient.runId !== orchestrationCaller.peerRun.run_id
-        ) {
-          throw new OrchestrationError(
-            'forbidden',
-            `${params.to} now works outside the Run ${orchestrationCaller.peerRun.home_label} coordinates here. No effects were applied.`,
-            { effectsApplied: false }
-          )
-        }
+        assertPeerStillOwnsRecipient(orchestrationCaller, recipient.runId, params.to)
         to = recipient.to
         messageRunId = recipient.runId
         if (recipient.warning) {
@@ -206,7 +199,8 @@ export const ORCHESTRATION_SEND_METHODS = [
             from,
             params,
             forItem,
-            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
+            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp,
+            review
           }
           if (targetArgs.forItem !== undefined) {
             targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
@@ -216,6 +210,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           if (resolved.kind === 'started') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
           }
+          sendWarnings.push(...(resolved.warnings ?? []))
           const deliverable = resolveDeliverableLocalDispatch(
             runtime,
             db,

@@ -36,6 +36,7 @@ import { AcceptanceCases } from './panel-acceptance-cases'
 import { casesViewAtom, startAcceptance } from './panel-acceptance-state'
 import { AcceptanceSettings } from './panel-acceptance-settings'
 import { openSettings, settingsAtom, startSettings } from './panel-settings-state'
+import { cancelledHolders, startCancelled } from './panel-cancelled-state'
 import { TaskCard } from './panel-card'
 import { FormView } from './panel-form'
 import { startPlan } from './panel-plan-state'
@@ -87,6 +88,7 @@ export function setup(ctx: PanelContext): void {
   startPlan(ctx)
   startSettings()
   startSync(ctx)
+  startCancelled(ctx)
   resetTaskShots()
   expireDeleteArm()
   void loadBots()
@@ -122,7 +124,8 @@ function ListView() {
   const keyword = read(keywordAtom)
   const day = today()
 
-  const visible = visibleTasks()
+  const matched = visibleTasks()
+  const visible = [...matched, ...cancelledHolders(tasks, matched)]
   const assigneeOptions = [
     { value: 'all', label: '全部指派' },
     { value: 'unassigned', label: '未指派' },

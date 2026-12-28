@@ -175,9 +175,14 @@ function shownTargets(): AcceptanceTarget[] {
     return source ? [source] : []
   }
   const expanded = read(expandedAtom)
-  return visibleTasks()
-    .filter((task) => expanded[task.id] === true)
-    .flatMap(cardTargets)
+  const runs = read(runsAtom)
+  return visibleTasks().flatMap((task) => {
+    if (expanded[task.id] === true) {
+      return cardTargets(task)
+    }
+    // 收起的卡片上也能点「重新验收」：跑着的要读到它结束。
+    return runs[task.id]?.run?.state === 'running' ? [{ taskId: task.id, subId: null }] : []
+  })
 }
 
 /** 展开的卡片：任务本身，加上清单细进度条要看的子任务（自己登记了用例且没完成的）。 */

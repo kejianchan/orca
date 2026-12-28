@@ -12,6 +12,7 @@ import type { AgentJournalStatusItem } from '../journal/agent-session-journal-ty
 import type { AgentJournalTurnScope } from '../journal/agent-session-journal-turn-scope'
 import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
 import { automationResultNoteOf } from '../../bots/bot-automation-result-note'
+import { dispatchReviewNoteOf } from '../../session-relations/dispatch-review-note'
 import { botMemoryUpdatedNoteOf } from '../../bots/bot-memory-updated-note'
 import { botContextNoteOf } from '../../bots/bot-context-note'
 import { tidyUpNoteOf } from '../../bots/bot-tidy-up'
@@ -51,6 +52,7 @@ export function structuredAgentSessionStatusBlock(
   const botContext = botContextNoteOf(body)
   const botMemoryUpdated = botMemoryUpdatedNoteOf(body)
   const tidyUp = tidyUpNoteOf(body)
+  const dispatchReview = dispatchReviewNoteOf(body)
   const lookAroundOff = lookAroundOffNoteOf(body)
   const tidyUpOff = tidyUpOffNoteOf(body)
   const connectorOffer = connectorOfferOf(body)
@@ -90,6 +92,7 @@ export function structuredAgentSessionStatusBlock(
     ...(botContext ? { botContext } : {}),
     ...(botMemoryUpdated ? { botMemoryUpdated } : {}),
     ...(tidyUp ? { tidyUp } : {}),
+    ...(dispatchReview ? { dispatchReview } : {}),
     ...(lookAroundOff ? { lookAroundOff } : {}),
     ...(tidyUpOff ? { tidyUpOff } : {}),
     ...(connectorOffer ? { connectorOffer } : {}),

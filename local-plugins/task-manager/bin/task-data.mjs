@@ -44,7 +44,7 @@ export function resolveDataDir(env = process.env, platform = process.platform, h
 // ---------- 派发记录（只读） ----------
 
 /** 设了数据目录却没指定记录文件时返回 null：避免测试数据认到真实派发。 */
-function relationsPath(env) {
+export function relationsPath(env) {
   if (env[RELATIONS_ENV]) {
     return env[RELATIONS_ENV]
   }
@@ -214,6 +214,11 @@ const isAcceptance = (v) =>
     isStrings(v.products)
   )
 
+const isAcceptedAs = (v) =>
+  v === undefined ||
+  v === null ||
+  Boolean(v && typeof v === 'object' && allStrings(v, ['ref', 'at']) && isStrings(v.products))
+
 const isPlanFiles = (v) =>
   v === undefined ||
   (isList(
@@ -243,6 +248,7 @@ const isSubTask = (s) =>
     )) &&
   isStrings(s.dispatches) &&
   isAcceptance(s.acceptance) &&
+  isAcceptedAs(s.acceptedAs) &&
   isPlan(s.plan) &&
   isList(
     s.activity,
@@ -279,6 +285,7 @@ function isTask(t) {
     (t.nextSubSeq === undefined || typeof t.nextSubSeq === 'number') &&
     (t.subtasks === undefined || isList(t.subtasks, isSubTask)) &&
     (t.acceptance === undefined || isAcceptance(t.acceptance)) &&
+    isAcceptedAs(t.acceptedAs) &&
     (t.needsRelease === undefined || typeof t.needsRelease === 'boolean')
   )
 }

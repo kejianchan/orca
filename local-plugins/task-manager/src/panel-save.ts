@@ -11,7 +11,9 @@ import {
   toInput,
   toShotInput
 } from './panel-draft'
-import { draftAtom, errorText, refresh, type Draft } from './panel-state'
+import { watchCancelled } from './panel-cancelled-state'
+import { askReleaseSkip, needsSkipConfirm } from './panel-release-skip'
+import { draftAtom, errorText, refresh, tasksAtom, type Draft } from './panel-state'
 
 function sendDraft(draft: Draft, base: TaskInput): Promise<unknown> {
   const shots = draft.shots ? { shots: draft.shots.map(toShotInput) } : {}
@@ -71,9 +73,14 @@ export async function saveDraft(): Promise<void> {
     set(draftAtom, { ...draft, error: checked.message })
     return
   }
+  // 要先确认的「已完成」不随表单提交：其他改动照常保存，状态留给卡片里确认。
+  const before = draft.sub ? undefined : read(tasksAtom).find((t) => t.id === draft.id)
+  const ask =
+    before !== undefined &&
+    needsSkipConfirm(before, draft.status, draft.needsRelease ?? before.needsRelease)
   set(savingAtom, formId)
   try {
-    await sendDraft(draft, input)
+    await sendDraft(draft, ask ? { ...input, status: before.status } : input)
     await reportLateShots(draft, formId)
   } catch (error) {
     if (stillOpen(formId)) {
@@ -93,4 +100,10 @@ export async function saveDraft(): Promise<void> {
     set(draftAtom, null)
   }
   await refresh()
+  const after = read(tasksAtom).find((t) => t.id === before?.id)
+  if (ask && after) {
+    askReleaseSkip(after)
+  } else if (after?.status === 'cancelled' && before?.status !== 'cancelled') {
+    watchCancelled(after.id, null)
+  }
 }

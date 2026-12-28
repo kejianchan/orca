@@ -4,10 +4,11 @@ import {
   isClosed,
   type AcceptanceRef,
   type ActivityLink,
-  type SubActivity,
+  type SubTask,
   type Task,
   type TaskStatus
 } from './task-model'
+import { isFinished, registrationChange, stampAccepted } from './registration-change'
 
 /** 一份登记的结论。recoverable = 自动全过、没有失败标记、只是人工没标完。 */
 export type Verdict =
@@ -15,12 +16,15 @@ export type Verdict =
   | { kind: 'failed'; at: number; ids: string[] }
   | { kind: 'pending'; recoverable: boolean }
 
-export const registrationId = ({ ref, products }: AcceptanceRef): string =>
-  `${ref} ${[...products].sort().join(' ')}`
+export const registrationId = ({
+  ref,
+  products
+}: Pick<AcceptanceRef, 'ref' | 'products'>): string => `${ref} ${[...products].sort().join(' ')}`
 
 type StatusItem = {
   status: TaskStatus
   createdAt: string
+  acceptedAs?: Task['acceptedAs']
   activity: readonly {
     at: string
     by: string
@@ -42,9 +46,9 @@ function findFromEnd(item: StatusItem, matches: (entry: Entry) => boolean): Entr
   return undefined
 }
 
-/** 指派时自动开工记在 assign 条目上。 */
-const isChange = (entry: Entry): boolean =>
-  entry.action === 'status' ||
+/** 指派时自动开工记在 assign 条目上；「重新验收通过」状态没动，不算变更。 */
+const isChange = (entry: Entry & { from?: string | null }): boolean =>
+  (entry.action === 'status' && entry.from !== entry.to) ||
   entry.action === 'create' ||
   (entry.action === 'assign' && entry.note.startsWith('状态由「'))
 
@@ -58,13 +62,52 @@ export const taskChangedAt = (task: Task): number =>
   Math.max(...[task, ...(task.subtasks ?? [])].map((item) => changedAt(item) || 0))
 
 const OPEN: readonly TaskStatus[] = ['todo', 'doing', 'review']
-const isFinished = (status: TaskStatus): boolean => status === 'done' || status === 'release'
 const linkedPass = (item: StatusItem): boolean =>
   isFinished(item.status) && lastChange(item)?.link?.kind === 'passed'
 
+/** 完成之后登记换了、还有可跑的那一份。 */
+const awaitsReacceptance = (item: Task | SubTask): boolean => {
+  const change = registrationChange(item)
+  return change !== null && change.kind !== 'removed'
+}
+
 /** 结论可能改变它时才需要去读执行记录。 */
-export const mayChange = (item: StatusItem): boolean =>
-  item.status !== 'cancelled' && (OPEN.includes(item.status) || linkedPass(item))
+export const mayChange = (item: Task | SubTask): boolean =>
+  item.status !== 'cancelled' &&
+  (OPEN.includes(item.status) || linkedPass(item) || awaitsReacceptance(item))
+
+/** 新登记的用例在登记之后全部通过：改记新登记，状态不动。不适用返回 null。 */
+function reaccept<T extends Task | SubTask>(
+  item: T,
+  verdict: Verdict,
+  since: number,
+  now: string
+): T | null {
+  const { acceptance } = item
+  if (
+    !acceptance ||
+    verdict.kind !== 'passed' ||
+    verdict.at <= Date.parse(acceptance.at) ||
+    verdict.at < since ||
+    !awaitsReacceptance(item)
+  ) {
+    return null
+  }
+  const entry = {
+    at: now,
+    by: OWNER_NAME,
+    action: 'status' as const,
+    from: item.status,
+    to: item.status,
+    note: '重新验收通过'
+  }
+  return {
+    ...item,
+    acceptedAs: { ref: acceptance.ref, products: [...acceptance.products], at: now },
+    activity: [...item.activity, entry],
+    updatedAt: now
+  }
+}
 
 type Change = { to: TaskStatus; kind: ActivityLink['kind']; note: string }
 
@@ -94,8 +137,9 @@ function ownChange(
       : null
   }
   if (verdict.kind === 'failed') {
-    const reverts =
-      item.status === 'review' || (linkedPass(item) && last?.link?.registered === registered)
+    // 重新验收过的以后来记下的那份登记为准。
+    const passed = item.acceptedAs ? registrationId(item.acceptedAs) : last?.link?.registered
+    const reverts = item.status === 'review' || (linkedPass(item) && passed === registered)
     return reverts && fresh(verdict.at)
       ? { to: 'doing', kind: 'failed', note: failedNote(verdict.ids) }
       : null
@@ -112,7 +156,7 @@ function ownChange(
     : null
 }
 
-function apply<T extends StatusItem & { activity: SubActivity[] | Task['activity'] }>(
+function apply<T extends Task | SubTask>(
   item: T,
   change: Change,
   registered: string,
@@ -127,13 +171,15 @@ function apply<T extends StatusItem & { activity: SubActivity[] | Task['activity
     note: change.note,
     link: { kind: change.kind, registered }
   }
-  return { ...item, status: change.to, activity: [...item.activity, entry], updatedAt: now }
+  const after = { ...item, status: change.to, activity: [...item.activity, entry], updatedAt: now }
+  return stampAccepted(item.status, after, now)
 }
 
 /** 子任务最后一次变为已完成的时间。 */
 const doneAt = (item: StatusItem): number =>
   item.status === 'done'
-    ? Date.parse(findFromEnd(item, (entry) => entry.to === 'done')?.at ?? '') || 0
+    ? Date.parse(findFromEnd(item, (entry) => isChange(entry) && entry.to === 'done')?.at ?? '') ||
+      0
     : 0
 
 /** 非主人回写的「待验收」：是交付，不是改回。 */
@@ -170,6 +216,12 @@ export function linkTask(
   let demotedSub = ''
   let changed = false
   const subtasks = (task.subtasks ?? []).map((sub) => {
+    const own = sub.acceptance ? verdicts.get(sub.id) : undefined
+    const renewed = own ? reaccept(sub, own, since, now) : null
+    if (renewed) {
+      changed = true
+      return renewed
+    }
     if (isClosed(sub.status) && !linkedPass(sub)) {
       return sub
     }
@@ -227,6 +279,8 @@ export function linkTask(
   }
   if (change) {
     next = apply(next, change, registered, now)
+  } else if (verdict) {
+    next = reaccept(next, verdict, since, now) ?? next
   }
   // 子任务从联动完成退回后，联动完成的父任务也不再满足条件。
   if (demotedSub !== '' && linkedPass(next)) {

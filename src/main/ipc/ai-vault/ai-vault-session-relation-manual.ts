@@ -1,4 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
 import type {
   SessionRelationAcceptResult,
@@ -18,6 +19,12 @@ import {
   acceptSessionRelationDispatch,
   parseAcceptArgs
 } from '../../session-relations/session-relation-accept'
+import { onChatReviewsChanged, readChatReviews } from '../../session-relations/chat-reviews'
+import {
+  CHAT_REVIEWS_CHANGED_CHANNEL,
+  parseChatReviewsArgs,
+  type ChatReviews
+} from '../../../shared/session-relations/dispatch-review-types'
 
 /**
  * The Orchestration Board's manual writes: "mark as completed" / undo, which writes only the permanent relation record,
@@ -55,10 +62,17 @@ export function registerSessionRelationAcceptHandler(
       if (!parsed) {
         return { ok: false, reason: 'unknown' }
       }
+      const { chatSessionId, ...request } = parsed
       return acceptSessionRelationDispatch(
         getSessionRelationDispatchDb(),
         getSessionRelationStore(getUserDataPath()),
-        { ...parsed, by: 'board', source: 'board' }
+        {
+          ...request,
+          by: 'board',
+          source: 'board',
+          // A person's click: the chat shows where, and its bot is still told about an undo.
+          ...(chatSessionId ? { chat: { sessionId: chatSessionId, agent: false } } : {})
+        }
       )
     }
   )
@@ -83,4 +97,20 @@ export function registerSessionHookBlockClearHandler(
       }
     }
   )
+}
+
+/** The chat's waiting list and the state of the rows it shows; the person's own chats on this computer. */
+export function registerChatReviewsHandler(
+  ipc: IpcHandleRegistrar,
+  getUserDataPath: () => string
+): void {
+  onChatReviewsChanged(() => {
+    getRuntimeDesktopSurface().sendToRenderers?.(CHAT_REVIEWS_CHANGED_CHANNEL, undefined)
+  })
+  ipc.handle('aiVault:readChatReviews', (_event, args: unknown): Promise<ChatReviews> => {
+    const parsed = parseChatReviewsArgs(args)
+    return parsed
+      ? readChatReviews(getSessionRelationStore(getUserDataPath()), parsed)
+      : Promise.resolve({ own: [], others: [], moreOthers: 0, recorded: {} })
+  })
 }

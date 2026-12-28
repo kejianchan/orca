@@ -12,6 +12,7 @@ import {
   getDispatchAcceptance,
   recordDispatchAcceptance
 } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
+import { bumpOwnerMark } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { awaitingOf, readDispatchRows } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
@@ -28,10 +29,41 @@ export type AcceptDispatchRequest = {
   note?: string
   by: string
   source: 'cli' | 'board'
+  /** The chat it was recorded or removed in, and whether that chat's agent did it itself. */
+  chat?: { sessionId: string; agent: boolean }
+}
+
+/** The person's own record or undo outranks a choice still waiting for its follow-up to start. */
+function markOwnerAction(db: DbHandle | null, dispatchId: string): void {
+  if (db) {
+    bumpOwnerMark(db, dispatchId)
+  }
+}
+
+/** Shows the change in chats without holding the record up; loaded on call to keep the chat host out of this rule. */
+function reportReviewChange(
+  db: DbHandle | null,
+  store: SessionRelationStore,
+  change: {
+    dispatchId: string
+    acceptance: SessionRelationAcceptance | null
+    chat?: { sessionId: string; agent: boolean }
+  }
+): void {
+  void Promise.all([import('./chat-reviews'), import('./review-chat-lines')])
+    .then(async ([{ notifyChatReviewsChanged }, { noteReviewChange }]) => {
+      notifyChatReviewsChanged()
+      if (db) {
+        await noteReviewChange(db, store, change)
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[session-relations] could not show a record in its chat:', error)
+    })
 }
 
 /** A dispatch whose worker runs on a paired server; its state lives there, so the first version refuses it. */
-function isRemoteDispatch(db: DbHandle, dispatchId: string, runId: string | null): boolean {
+export function isRemoteDispatch(db: DbHandle, dispatchId: string, runId: string | null): boolean {
   const has = (sql: string, value: string): boolean => {
     try {
       return db.db.prepare(sql).get(value) !== undefined
@@ -49,23 +81,31 @@ function isRemoteDispatch(db: DbHandle, dispatchId: string, runId: string | null
 /** The IPC payload, checked: the renderer is not trusted to send a well-formed one. */
 export function parseAcceptArgs(
   args: unknown
-): { dispatchId: string; accepted: boolean; note?: string } | null {
+): { dispatchId: string; accepted: boolean; note?: string; chatSessionId?: string } | null {
   if (typeof args !== 'object' || args === null) {
     return null
   }
   const dispatchId = 'dispatchId' in args ? args.dispatchId : undefined
   const accepted = 'accepted' in args ? args.accepted : undefined
   const note = 'note' in args ? args.note : undefined
+  const chatSessionId = 'chatSessionId' in args ? args.chatSessionId : undefined
   if (
     typeof dispatchId !== 'string' ||
     dispatchId.length === 0 ||
     dispatchId.length > MAX_DISPATCH_ID_LENGTH ||
     typeof accepted !== 'boolean' ||
-    (note !== undefined && (typeof note !== 'string' || note.length > MAX_ACCEPT_NOTE_LENGTH))
+    (note !== undefined && (typeof note !== 'string' || note.length > MAX_ACCEPT_NOTE_LENGTH)) ||
+    (chatSessionId !== undefined &&
+      (typeof chatSessionId !== 'string' || chatSessionId.length > MAX_DISPATCH_ID_LENGTH))
   ) {
     return null
   }
-  return { dispatchId, accepted, ...(typeof note === 'string' && note.trim() ? { note } : {}) }
+  return {
+    dispatchId,
+    accepted,
+    ...(typeof note === 'string' && note.trim() ? { note } : {}),
+    ...(chatSessionId ? { chatSessionId } : {})
+  }
 }
 
 /**
@@ -95,10 +135,14 @@ export async function acceptSessionRelationDispatch(
   const stored = row && db ? getDispatchAcceptance(db, dispatchId) : undefined
 
   if (!request.accepted) {
+    markOwnerAction(db, dispatchId)
     const removedRow = row && db ? deleteDispatchAcceptance(db, dispatchId) : false
     const hadCopy = Boolean(relation?.acceptance)
     if (relation) {
       await store.setAcceptance(dispatchId, null)
+    }
+    if (removedRow || hadCopy) {
+      reportReviewChange(db, store, { dispatchId, acceptance: null, chat: request.chat })
     }
     return { ok: true, dispatchId, duplicate: !removedRow && !hadCopy }
   }
@@ -111,6 +155,7 @@ export async function acceptSessionRelationDispatch(
   if (!eligibility.ok) {
     return eligibility
   }
+  markOwnerAction(db, dispatchId)
   const existing = stored ?? relation?.acceptance
   if (existing) {
     // Keep the copy in step when only the database had it.
@@ -137,6 +182,9 @@ export async function acceptSessionRelationDispatch(
   }
   if (relation) {
     await store.setAcceptance(dispatchId, acceptance)
+  }
+  if (!duplicate) {
+    reportReviewChange(db, store, { dispatchId, acceptance, chat: request.chat })
   }
   return { ok: true, dispatchId, acceptance, duplicate }
 }
@@ -201,9 +249,13 @@ export async function acceptPluginSessionRelationDispatch(
       if (db) {
         deleteDispatchAcceptance(db, dispatchId)
       }
+      markOwnerAction(db, dispatchId)
       result = { ok: true, changed: true, own: true }
       return true
     })
+    if (result.ok && result.changed) {
+      reportReviewChange(db, store, { dispatchId, acceptance: null })
+    }
     return result
   }
 

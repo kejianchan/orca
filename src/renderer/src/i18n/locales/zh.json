@@ -14015,7 +14015,8 @@
             "automationWrite": "创建按计划在你的项目中启动智能体的自动化（即使插件未运行也会按时启动），并更改或删除你的自动化（更改或删除不是该插件创建的自动化前，以及更改带有额外智能体设置的自动化所运行的内容前，Orca 都会先询问你）",
             "historyRead": "读取这台电脑上你过往的智能体会话列表，来源是 Orca 支持的编码智能体的历史文件，在 Windows 上还包括正在运行的 WSL 发行版中的这些文件（不包括 SSH 或其他机器、Antigravity IDE 对话或子智能体对话记录）：每个会话的标题（通常是第一条消息的开头）、智能体、工作区、分支、时间，以及消息数和 Token 数；绝不读取对话本身",
             "botsHandoff": "可以给你的 Bot 发消息并新开会话",
-            "orchestrationAccept": "可以代你记录或撤销对编排任务结果的验收"
+            "orchestrationAccept": "可以代你记录或撤销对编排任务结果的验收",
+            "orchestrationStop": "可以停止仍在运行的编排会话，以及它派出的子会话"
           },
           "decisionFailed": "无法保存权限决定，请重试",
           "fullAccessWarning": "完全访问：作为普通程序运行，可以读取你的文件、使用你已保存的登录信息和 SSH 密钥、使用网络、运行其他程序，并控制 Orca（包括你的终端和智能体）",
@@ -24326,6 +24327,33 @@
       "generatedScreens": {
         "open": "在 Stitch 打开",
         "openProject": "在 Stitch 打开 · {{title}}"
+      },
+      "dispatchReview": {
+        "accepted": "已记验收",
+        "answered": "已答复",
+        "undone": "已撤销",
+        "undo": "撤销",
+        "inHome": "在 Home 里",
+        "reminder": "Orca 提醒",
+        "reminderText": "主人好像表了态，还没有记录",
+        "waitingReview": "等你验收",
+        "waitingReply": "等你答复",
+        "countReview_one": "{{count}} 项等你验收",
+        "countReview_other": "{{count}} 项等你验收",
+        "countReply_one": "{{count}} 项等你答复",
+        "countReply_other": "{{count}} 项等你答复",
+        "markAccepted": "记为已验收",
+        "markAnswered": "记为已答复",
+        "openReport": "看交付报告",
+        "fromChat": "来自「{{name}}」的对话",
+        "fromOtherChat": "来自其他对话",
+        "more_one": "其他对话里还有 {{count}} 项",
+        "more_other": "其他对话里还有 {{count}} 项",
+        "countReply": "{{count}} 项等你答复",
+        "countReview": "{{count}} 项等你验收",
+        "more": "其他对话里还有 {{count}} 项",
+        "changes": "要修改",
+        "notAccepted": "，未记验收"
       }
     },
     "tab": {
@@ -35796,7 +35824,11 @@
     },
     "notice": {
       "older": "该编排已超过 24 小时，实时派发数据已清理；此处仅展示永久的父子关系记录与会话历史。",
-      "orphaned": "父会话已结束，没有人接手，需要你处理"
+      "orphaned": "父会话已结束，没有人接手，需要你处理",
+      "openReview": "上次交付还在等你验收",
+      "helperDecisions_one": "子会话有 {{count}} 件待决",
+      "helperDecisions_other": "子会话有 {{count}} 件待决",
+      "helperDecisions": "子会话有 {{count}} 件待决"
     },
     "empty": {
       "title": "暂无编排记录",
@@ -36042,6 +36074,11 @@
       "dispatchBot": "Bot",
       "dispatchHomeChat": "Home Chat",
       "dispatchAgent": "Agent"
+    },
+    "changesTag": "要修改",
+    "helperDecisions": {
+      "title": "子会话待决（{{count}}）",
+      "note": "这些子会话标了「等待回复」，父会话交付前没有处理。在和 Bot 的对话里答复就行，Bot 记下答复后这里自动消失。"
     }
   },
   "files": {

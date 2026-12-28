@@ -6,6 +6,7 @@ import type { NativeChatStructuredComposerTransport } from '../../composer/submi
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
 import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
+import { NativeChatPendingReviews } from '../../dispatch-review/NativeChatPendingReviews'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type QueuedMessagesProps = Parameters<typeof NativeChatQueuedMessageList>[0]
@@ -22,9 +23,11 @@ export function NativeChatStructuredComposerTrayStack(props: {
   transport: NativeChatStructuredComposerTransport
   focusComposer: () => void
   queue: QueuedMessagesProps
+  reviews: Parameters<typeof NativeChatPendingReviews>[0]
 }): React.JSX.Element {
   return (
     <NativeChatComposerTrayStack>
+      <NativeChatPendingReviews key={props.reviews.sessionId} {...props.reviews} />
       {props.hideTabStrips ? null : (
         <NativeChatStructuredComposerTabStrips
           runtimeContext={props.runtimeContext}

@@ -5,6 +5,7 @@ import type {
   SessionRelation,
   SessionRelationAcceptance,
   SessionRelationFinalState,
+  SessionRelationHelperDecision,
   SessionRelationManualState
 } from '../../shared/session-relations/session-relation-types'
 import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
@@ -228,6 +229,72 @@ export class SessionRelationStore {
       await this.persist(map)
     }
     return filled
+  }
+
+  /** One write for many records; `change` returns undefined to leave one as it is. */
+  private async updateEach<Entry extends { dispatchId: string }>(
+    entries: readonly Entry[],
+    change: (existing: SessionRelation, entry: Entry) => SessionRelation | undefined
+  ): Promise<number> {
+    const map = await this.load()
+    let changed = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      const next = existing && change(existing, entry)
+      if (next) {
+        map.set(key, next)
+        changed++
+      }
+    }
+    if (changed > 0) {
+      await this.persist(map)
+    }
+    return changed
+  }
+
+  /** Replaces a record's follow-up link with a later recorded one; returns how many changed. */
+  bridgeFollowUps(
+    entries: readonly { dispatchId: string; followUpDispatchId: string }[]
+  ): Promise<number> {
+    return this.updateEach(entries, (existing, { followUpDispatchId }) =>
+      existing.followUpDispatchId === followUpDispatchId
+        ? undefined
+        : { ...existing, followUpDispatchId }
+    )
+  }
+
+  /** Marks or unmarks that every follow-up of a recorded dispatch failed; returns how many changed. */
+  setFollowUpFailed(entries: readonly { dispatchId: string; failed: boolean }[]): Promise<number> {
+    return this.updateEach(entries, (existing, { failed }) => {
+      const { followUpFailed, ...rest } = existing
+      if (Boolean(followUpFailed) === failed) {
+        return undefined
+      }
+      return failed ? { ...rest, followUpFailed: true } : rest
+    })
+  }
+
+  /** Keeps what a follow-up said about a recorded delivery; returns how many changed. */
+  setReviewDecisions(
+    entries: readonly { dispatchId: string; reviewDecision: 'changes' | 'undecided' }[]
+  ): Promise<number> {
+    return this.updateEach(entries, (existing, { reviewDecision }) =>
+      existing.reviewDecision === reviewDecision ? undefined : { ...existing, reviewDecision }
+    )
+  }
+
+  /** Replaces the open helper decisions kept with each recorded dispatch; an empty list removes them. */
+  setHelperDecisions(
+    entries: readonly { dispatchId: string; helperDecisions: SessionRelationHelperDecision[] }[]
+  ): Promise<number> {
+    return this.updateEach(entries, (existing, { helperDecisions }) => {
+      if (JSON.stringify(existing.helperDecisions ?? []) === JSON.stringify(helperDecisions)) {
+        return undefined
+      }
+      const { helperDecisions: _replaced, ...rest } = existing
+      return helperDecisions.length > 0 ? { ...rest, helperDecisions } : rest
+    })
   }
 
   /**

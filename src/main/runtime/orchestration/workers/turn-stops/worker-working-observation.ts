@@ -46,6 +46,12 @@ export function confirmUnknownWorkerStart(db: OrchestrationDb, dispatchId: strin
   }
   try {
     db.markWorkerDispatchReady(dispatchId, undefined, 'start_unknown')
+    // Loaded on call to keep the delivery reviews out of the status path.
+    void import('../../../../session-relations/record-confirmed-follow-up')
+      .then(({ recordConfirmedFollowUp }) => recordConfirmedFollowUp(db, dispatchId))
+      .catch((error: unknown) => {
+        console.warn('[orchestration] a follow-up review was not recorded', dispatchId, error)
+      })
   } catch (error) {
     console.warn('[orchestration] confirming a worker start failed', dispatchId, error)
   }

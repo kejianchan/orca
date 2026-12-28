@@ -31,6 +31,17 @@ export type SessionRelationFinalState = {
   endedAt: number
   /** Only on a completed dispatch whose report declared it still waits on the user. */
   awaiting?: SessionRelationAwaiting
+  /** The dispatch's title and report file, kept for the waiting list; absent on older records. */
+  title?: string
+  reportPath?: string
+}
+
+/** A helper's open decision under a dispatch, as the board lists it. */
+export type SessionRelationHelperDecision = {
+  dispatchId: string
+  title: string
+  body: string
+  at: number
 }
 
 /** What the board showed for the dispatch before it was marked; `archived` = neither live nor final state was known. */
@@ -107,6 +118,14 @@ export type SessionRelation = {
    * handed on after its row is retired; absent while no follow-up has been dispatched.
    */
   followUpDispatchId?: string
+  /** Every follow-up failed or stopped; kept for follow-ups that have no record of their own to say so. */
+  followUpFailed?: true
+  /** What the follow-up said about this delivery when it was not accepted; an acceptance outranks it. */
+  reviewDecision?: 'changes' | 'undecided'
+  /** A follow-up exists but did not take this delivery over: it still waits on the owner. Computed on read. */
+  stillWaiting?: true
+  /** Open decisions of the helpers under this dispatch; only unanswered ones are sent to a reader. */
+  helperDecisions?: SessionRelationHelperDecision[]
 }
 
 export type SessionRelationLiveStatus = 'pending' | 'dispatched' | SessionRelationSettledStatus
@@ -169,7 +188,13 @@ export type SessionRelationManualStateResult =
   | { ok: true }
   | { ok: false; reason: SessionRelationManualBlock }
 
-export type SessionRelationAcceptArgs = { dispatchId: string; accepted: boolean; note?: string }
+export type SessionRelationAcceptArgs = {
+  dispatchId: string
+  accepted: boolean
+  note?: string
+  /** The chat whose button was clicked; absent from the board. */
+  chatSessionId?: string
+}
 
 /**
  * Why a dispatch cannot be accepted: it is still open, it ended without waiting on the user (`not_awaiting`), it

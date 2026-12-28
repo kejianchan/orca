@@ -6,6 +6,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { getMessagesByIds } from '../../../../orchestration/db/messages/messages-by-id'
 import { replyFollowUp } from './reply-follow-up'
+import { helperDecisionsNote } from '../../../../orchestration/mailbox/formatting/helper-decisions-note'
 import { botItemOfReport } from '../../../../../bots/bot-item-report-fact'
 import type { BotItemReportFact } from '../../../../../../shared/bots/bot-item-report-hint'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
@@ -252,4 +253,23 @@ export function checkedMailboxes(result: unknown): string[] {
     }
   }
   return [...mailboxes]
+}
+
+/** Names on each report the open decisions of that worker's helpers, for views that print message fields; the
+ *  formatted banner adds the same text itself. */
+export function withHelperDecisions<T>(db: OrchestrationDb, result: T): T {
+  if (typeof result !== 'object' || result === null || !('messages' in result)) {
+    return result
+  }
+  const { messages } = result
+  if (!Array.isArray(messages)) {
+    return result
+  }
+  let changed = false
+  const noted = messages.map((message: MailboxMessageReceipt) => {
+    const note = helperDecisionsNote(message, db)
+    changed ||= note !== null
+    return note ? { ...message, helper_decisions: note } : message
+  })
+  return changed ? { ...result, messages: noted } : result
 }

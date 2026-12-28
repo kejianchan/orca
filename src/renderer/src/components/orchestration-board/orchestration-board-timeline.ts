@@ -163,7 +163,8 @@ export function buildBoardTimeline(
   }
   const notice = boardNodeNotice(node, t)
   if (notice) {
-    timeline.push({ key: 'orphaned', tone: BOARD_STATUS_STYLE.review.dot, text: notice, at: null })
+    const key = node.orphaned ? 'orphaned' : 'notice'
+    timeline.push({ key, tone: BOARD_STATUS_STYLE.review.dot, text: notice, at: null })
   }
   return timeline
 }

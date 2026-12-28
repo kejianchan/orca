@@ -106,6 +106,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.orchestrationAccept',
         PLUGIN_CAPABILITY_DESCRIPTIONS['orchestration:accept']
       )
+    case 'orchestration:stop':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.orchestrationStop',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['orchestration:stop']
+      )
     default:
       return fallback
   }

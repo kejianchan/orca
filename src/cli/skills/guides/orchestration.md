@@ -162,6 +162,12 @@ Never:
   has accepted it (or answered), record that with
   `ORCA orchestration accept --dispatch <dispatch_id> [--note "..."]`; it does
   not wake the worker (use `send` for more work), and `--undo` removes it.
+  A follow-up `send` to a delivery still waiting on acceptance must say what
+  the user made of it: `--review accepted`, `changes` or `undecided` (never
+  infer approval). For one waiting on an answer, a follow-up records it as
+  answered unless you add `--review undecided`. If a result and a later
+  question of one chain both wait, `--review` records only the one you send
+  the follow-up to; the other keeps waiting.
   Closing a bot item done does not accept its workers' results.
 - When every worker has settled, report to the user per Task: outcome,
   evidence, open blockers.

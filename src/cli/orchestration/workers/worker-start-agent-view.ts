@@ -1,3 +1,4 @@
+import type { FollowUpReviewReceipt } from '../../../shared/session-relations/dispatch-review-types'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {
@@ -161,11 +162,14 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
 export type WorkerFollowUpReceipt = WorkerStartAgentReceipt & {
   delivery: 'follow_up' | 'reopened' | 'started_fresh'
   followUpOf: string
+  /** What Orca recorded about the delivery this follows up, when it waited on the owner. */
+  review?: FollowUpReviewReceipt
 }
 
 type WorkerFollowUpFields = Omit<WorkerStartFields, 'mode' | 'modeDetail'> & {
   delivery: WorkerFollowUpReceipt['delivery']
   followUpOf: string
+  review?: FollowUpReviewReceipt
   /** Behind the worker's own finishing turn: it runs when that turn ends. */
   queued?: true
   mode?: string
@@ -181,6 +185,7 @@ export const WORKER_FOLLOW_UP_VIEW: OrchestrationAgentView<
     return {
       delivery: value.delivery,
       followUpOf: value.followUpOf,
+      ...(value.review ? { review: value.review } : {}),
       ...start,
       queued: value.turnStart === 'queued' ? true : undefined,
       // The launch mode describes a new worker; only a fresh start is one.

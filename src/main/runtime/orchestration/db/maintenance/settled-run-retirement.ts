@@ -63,6 +63,7 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   byDispatch('remote_questions'),
   byDispatch('remote_dispatch_attachments'),
   byDispatch('attempt_observation_facts'),
+  byDispatch('dispatch_review_owner_marks'),
   byDispatch('worker_terminal_resources', 'owner_dispatch_id', 32),
   byDispatch('worker_presence'),
   byDispatch('message_dispatch_provenance'),
@@ -74,6 +75,10 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   { table: 'question_threads', where: 'run_id = ?1' },
   // The session relation record keeps its own copy of each acceptance.
   { table: 'dispatch_acceptances', where: 'run_id = ?1' },
+  // Likewise the record keeps what a follow-up said about a delivery.
+  { table: 'dispatch_review_decisions', where: 'run_id = ?1' },
+  { table: 'dispatch_review_chats', where: 'run_id = ?1' },
+  { table: 'dispatch_review_deferred', where: 'run_id = ?1' },
   { table: 'decision_gates', where: 'run_id = ?1' },
   { table: 'deliveries', where: 'run_id = ?1' },
   // Retired atomically with worker_dispatches and federated_dispatches per 32-row page,

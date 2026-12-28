@@ -5,9 +5,11 @@ import {
   type SessionRelationAcceptance,
   type SessionRelationEnd,
   type SessionRelationFinalState,
+  type SessionRelationHelperDecision,
   type SessionRelationManualPrevious,
   type SessionRelationManualState
 } from '../../shared/session-relations/session-relation-types'
+import { isDispatchOpenReviewDecision } from '../../shared/session-relations/dispatch-review-types'
 import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
 
 function isEnd(value: unknown): value is SessionRelationEnd {
@@ -41,11 +43,16 @@ function parseFinalState(value: unknown): SessionRelationFinalState | undefined 
     status === 'completed' && 'awaiting' in value && isSessionRelationAwaiting(value.awaiting)
       ? value.awaiting
       : undefined
+  const title = 'title' in value && typeof value.title === 'string' ? value.title : undefined
+  const reportPath =
+    'reportPath' in value && typeof value.reportPath === 'string' ? value.reportPath : undefined
   return {
     status,
     endedAt,
     ...(failureReason ? { failureReason } : {}),
-    ...(awaiting ? { awaiting } : {})
+    ...(awaiting ? { awaiting } : {}),
+    ...(title ? { title } : {}),
+    ...(reportPath ? { reportPath } : {})
   }
 }
 
@@ -116,6 +123,21 @@ function parseAcceptance(value: unknown): SessionRelationAcceptance | undefined 
   return { kind, awaiting, at, by, ...(note ? { note } : {}), source }
 }
 
+function isHelperDecision(value: unknown): value is SessionRelationHelperDecision {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'dispatchId' in value &&
+    typeof value.dispatchId === 'string' &&
+    'title' in value &&
+    typeof value.title === 'string' &&
+    'body' in value &&
+    typeof value.body === 'string' &&
+    'at' in value &&
+    typeof value.at === 'number'
+  )
+}
+
 export function parseRelations(text: string): SessionRelation[] | null {
   let parsed: unknown
   try {
@@ -174,6 +196,14 @@ export function parseRelations(text: string): SessionRelation[] | null {
         'childHostId' in entry && typeof entry.childHostId === 'string' && entry.childHostId
           ? entry.childHostId
           : undefined
+      const reviewDecision =
+        'reviewDecision' in entry && isDispatchOpenReviewDecision(entry.reviewDecision)
+          ? entry.reviewDecision
+          : undefined
+      const helperDecisions =
+        'helperDecisions' in entry && Array.isArray(entry.helperDecisions)
+          ? entry.helperDecisions.filter(isHelperDecision)
+          : []
       relations.push({
         parent: entry.parent,
         child: entry.child,
@@ -186,7 +216,12 @@ export function parseRelations(text: string): SessionRelation[] | null {
         ...(finalState ? { finalState } : {}),
         ...(manualState ? { manualState } : {}),
         ...(acceptance ? { acceptance } : {}),
-        ...(followUpDispatchId ? { followUpDispatchId } : {})
+        ...(followUpDispatchId ? { followUpDispatchId } : {}),
+        ...('followUpFailed' in entry && entry.followUpFailed === true
+          ? { followUpFailed: true as const }
+          : {}),
+        ...(reviewDecision ? { reviewDecision } : {}),
+        ...(helperDecisions.length > 0 ? { helperDecisions } : {})
       })
     }
   }

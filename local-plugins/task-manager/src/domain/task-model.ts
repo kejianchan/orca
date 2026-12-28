@@ -39,6 +39,9 @@ export type SubActivity = {
 
 export type SubAssignRecord = { bot: string; at: string; chatId: string }
 
+/** 变为已完成 / 待发布时的登记；null = 当时没登记，缺少 = 旧数据。 */
+export type AcceptedAs = { ref: string; products: string[]; at: string } | null
+
 /** 登记的验收用例与待验收的提交。 */
 export type AcceptanceRef = {
   /** `<QA仓库名>@<40位SHA>:cases/<用例名>` */
@@ -130,6 +133,7 @@ export type SubTask = {
   /** 手动关联的派发编号（ctx_…）。 */
   dispatches: string[]
   acceptance: AcceptanceRef | null
+  acceptedAs?: AcceptedAs
   /** 缺少或 null 为未登记。 */
   plan?: SubPlan | null
   /** 缺少 = 没有截图。 */
@@ -279,6 +283,7 @@ export type Task = {
   nextSubSeq?: number
   subtasks?: SubTask[]
   acceptance?: AcceptanceRef | null
+  acceptedAs?: AcceptedAs
   /** 是否需要发版；缺少按不需要。 */
   needsRelease?: boolean
   /** 缺少 = 没有截图。 */

@@ -23,6 +23,7 @@ import { BoardHookBlockTag } from './OrchestrationBoardHookBlockTag'
 import { BoardManualTag } from './OrchestrationBoardManualTag'
 import { BoardItemClosureTag } from './OrchestrationBoardItemClosureTag'
 import { BoardNodeItemChip, BoardNodeWorkerHint } from './OrchestrationBoardNodeFacts'
+import { BoardNodeNotice } from './OrchestrationBoardNodeNotice'
 import { boardWorkerHint } from './orchestration-board-worker-hint'
 import type { BoardNodeWorkspace } from './orchestration-board-workspace'
 import { BoardWorkspaceTag } from './OrchestrationBoardWorkspaceTag'
@@ -68,14 +69,10 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
   const { dispatchId } = node
   const offer = dispatchId ? boardManualOffer(node, t) : null
   const workerHint = boardWorkerHint(node, now, t)
-  const notice = boardNodeNotice(node, t)
   // The card's height is fixed, so the notice takes the branch and workspace rows; the drawer still shows both.
-  const noticeRow =
-    notice && styles ? (
-      <span className={cn('mt-1.5 line-clamp-2 w-full text-2xs', styles.text)} title={notice}>
-        {notice}
-      </span>
-    ) : null
+  const noticeRow = boardNodeNotice(node, t) ? (
+    <BoardNodeNotice node={node} className="mt-1.5" />
+  ) : null
   const cardButton = (
     <button
       type="button"

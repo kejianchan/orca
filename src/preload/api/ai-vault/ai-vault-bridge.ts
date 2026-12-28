@@ -1,3 +1,4 @@
+import { CHAT_REVIEWS_CHANGED_CHANNEL } from '../../../shared/session-relations/dispatch-review-types'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -172,6 +173,12 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:setSessionRelationManualState', args),
   acceptSessionRelationDispatch: (args) =>
     ipcRenderer.invoke('aiVault:acceptSessionRelationDispatch', args),
+  readChatReviews: (args) => ipcRenderer.invoke('aiVault:readChatReviews', args),
+  onChatReviewsChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
+    ipcRenderer.on(CHAT_REVIEWS_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(CHAT_REVIEWS_CHANGED_CHANNEL, listener)
+  },
   clearSessionHookBlock: (sessionId) =>
     ipcRenderer.invoke('aiVault:clearSessionHookBlock', sessionId),
   onSessionHookBlocksChanged: (callback) => {

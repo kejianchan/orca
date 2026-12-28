@@ -111,6 +111,8 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     listSessionRelations: () => Promise.resolve({ relations: [] }),
     setSessionRelationManualState: () => Promise.resolve({ ok: false, reason: 'unknown' }),
     acceptSessionRelationDispatch: () => Promise.resolve({ ok: false, reason: 'unknown' }),
+    readChatReviews: () => Promise.resolve({ own: [], others: [], moreOthers: 0, recorded: {} }),
+    onChatReviewsChanged: () => noopUnsubscribe,
     clearSessionHookBlock: () => Promise.resolve({ ok: true, cleared: false }),
     onSessionHookBlocksChanged: () => noopUnsubscribe,
     // Review checklists live in this computer's bot homes; a web client has none to read or dispatch.

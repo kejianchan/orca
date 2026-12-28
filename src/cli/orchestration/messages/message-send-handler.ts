@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
-import { printOrchestrationResult } from '../agent-view'
+import { formatFieldPairs, printOrchestrationResult } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
 import { formatWorkerStart } from '../workers/worker-output'
 import { WORKER_FOLLOW_UP_VIEW } from '../workers/worker-start-agent-view'
@@ -120,7 +120,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const review = getPresentStringFlag(flags, 'review')
     const sendParams = {
+      ...(review !== undefined ? { review } : {}),
       from,
       to,
       chat,
@@ -231,8 +233,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         return withWarnings(`Sent ${value.message.id}${autoRelease}`)
       }
       if ('delivery' in value) {
+        const reviewed = value.review ? `${formatFieldPairs({ review: value.review })}\n` : ''
         return withWarnings(
-          `Follow-up of ${value.followUpOf} (${value.delivery})\n${formatWorkerStart(
+          `Follow-up of ${value.followUpOf} (${value.delivery})\n${reviewed}${formatWorkerStart(
             // The mode line describes a new launch; only a fresh start is one.
             value.delivery === 'started_fresh' ? value : { ...value, mode: undefined }
           )}`

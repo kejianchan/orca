@@ -30,7 +30,7 @@ export function lastDone(sub: SubTask): LastDone | null {
   }
   let entry: SubTask['activity'][number] | undefined
   for (const item of sub.activity) {
-    if (item.action === 'status' && item.to === 'done') {
+    if (item.action === 'status' && item.to === 'done' && item.from !== 'done') {
       entry = item
     }
   }
