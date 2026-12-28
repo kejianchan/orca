@@ -185,7 +185,7 @@ function shownTargets(): AcceptanceTarget[] {
   })
 }
 
-/** 展开的卡片：任务本身，加上清单细进度条要看的子任务（自己登记了用例且没完成的）。 */
+/** 展开的卡片：任务本身，加上自己登记了用例且没完成的子任务（让详情一打开就是对的）。 */
 function cardTargets(task: Task): AcceptanceTarget[] {
   const own = (task.subtasks ?? []).filter((sub) => sub.acceptance && sub.status !== 'done')
   return [

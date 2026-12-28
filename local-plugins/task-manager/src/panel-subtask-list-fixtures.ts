@@ -2,7 +2,7 @@
 import type { Task } from './domain/task-model'
 import { subtask, subtaskScenario, task } from './panel-subtasks-fixtures'
 
-/** 17 个子任务、15 个已完成：看折叠、细进度条与窄面板下的一行。 */
+/** 17 个子任务、15 个已完成：看折叠与窄面板下的一行。 */
 const manySubtasks: Task = task({
   key: 'T-3',
   title: '子任务很多的任务',
@@ -18,7 +18,7 @@ const manySubtasks: Task = task({
       stage: 'review',
       assignee: '负责界面与交互细节的前端 Bot'
     }),
-    subtask(17, '进度条', { status: 'doing', stage: 'dev', assignee: 'Eve' })
+    subtask(17, '阶段步骤', { status: 'doing', stage: 'dev', assignee: 'Eve' })
   ]
 })
 
