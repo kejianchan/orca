@@ -47,6 +47,33 @@ test('has no chat 在错误说明里或只在标准输出的 JSON 里都认得�
   }
 })
 
+// 运行时的原话（session-recipient.ts）；编号是 /clear 之后的，和传入的不同。
+const CLOSED = 'Agent session 7f3a9c has ended: its chat was closed. No message was sent.'
+const stdoutOnly = (message: string): Error =>
+  Object.assign(new Error('Command failed: orca'), {
+    stdout: JSON.stringify({ ok: false, error: { message } })
+  })
+
+test('查完之后原会话被关闭：改发主会话；原文在错误说明里或只在标准输出的 JSON 里都认', async () => {
+  for (const error of [new Error(CLOSED), stdoutOnly(CLOSED)]) {
+    const chats: (string | null)[] = []
+    assert.deepEqual(await deliver(failing(error, chats)), { state: 'sent', home: 'gone' })
+    assert.deepEqual(chats, ['chat-1', null])
+  }
+})
+
+test('其他拒绝不改发，仍是结果不确定', async () => {
+  for (const text of [
+    'Agent session chat-1 is a structured worker whose worker identity this host no longer has, so it can never read that mail. No message was sent.',
+    'Agent session chat-1 cannot be verified: this Orca is not running its agent-session host. No message was sent.',
+    'Agent session chat-1 runs on another host; mail reaches a session only on the host that runs it. Send from that host. No message was sent.'
+  ]) {
+    const chats: (string | null)[] = []
+    assert.deepEqual(await deliver(failing(stdoutOnly(text), chats)), { state: 'unsure' })
+    assert.deepEqual(chats, ['chat-1'])
+  }
+})
+
 test('没发出去的原因：在错误说明里或只在标准输出的 JSON 里都取得到', async () => {
   const inStdout = Object.assign(new Error('Command failed: orca'), {
     stdout: JSON.stringify({ ok: false, error: { message: 'Bots are turned off' } })

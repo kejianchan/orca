@@ -130,6 +130,17 @@ export async function locate(
 }
 
 /**
+ * 发送时才发现原会话没了：删除的报 `has no chat <编号>`；只关闭的报会话已结束，
+ * 那里的编号可能是 /clear 之后的新编号，所以不比编号。两种都确定没发出去。
+ */
+function chatGone(error: unknown, chat: string): boolean {
+  const closed = /Agent session \S+ has ended: its chat was closed\./
+  return failureTexts(error).some(
+    (text) => text.includes(`has no chat ${chat}`) || closed.test(text)
+  )
+}
+
+/**
  * 发到定好的地方；不抛错。第一条发送命令在本函数返回前就发起（中间没有 await）。
  * 查完之后原会话才关掉的改发主会话；halted 为真时不再发起这第二条。
  */
@@ -144,9 +155,8 @@ export async function deliver(
     try {
       await send(run, message, place.chat)
     } catch (error) {
-      // 查完之后会话刚被关掉：这条确定没发，改发主会话。
-      const gone = `has no chat ${place.chat}`
-      if (place.chat === null || !failureTexts(error).some((text) => text.includes(gone))) {
+      // 查完之后会话刚被关掉或删除：这条确定没发，改发主会话。
+      if (place.chat === null || !chatGone(error, place.chat)) {
         throw error
       }
       if (halted()) {

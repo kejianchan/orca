@@ -7,8 +7,10 @@ import { createRunOrca, locateOrcaCli } from './orca-cli'
 
 test('命令超时后子进程被结束', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'task-manager-orca-cli-'))
-  const saved = process.env.PATH
+  const saved = { path: process.env.PATH, execPath: process.execPath }
   try {
+    // 用 Orca 自带运行时跑测试时，执行文件旁边就有真实 CLI：换掉它，只从 PATH 里找到假脚本。
+    process.execPath = join(dir, 'bin', 'node')
     const script = join(dir, 'orca')
     await writeFile(script, `#!/bin/sh\necho $$ > "${join(dir, 'pid')}"\nexec /bin/sleep 30\n`)
     await chmod(script, 0o755)
@@ -19,7 +21,8 @@ test('命令超时后子进程被结束', async () => {
     assert.ok(pid > 0)
     assert.throws(() => process.kill(pid, 0), /ESRCH/)
   } finally {
-    process.env.PATH = saved
+    process.env.PATH = saved.path
+    process.execPath = saved.execPath
     await rm(dir, { recursive: true, force: true })
   }
 })

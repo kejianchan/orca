@@ -32,13 +32,13 @@ let previous: (string | undefined)[] = []
 
 type Message = { bot: string; chat: string | null; body: string }
 /** 替身 Orca：能收消息的会话、平时不列的会话（编号 → 原因）、查询与发送命令的答复。 */
-const orca = {
-  paused: false,
-  chats: ['chat-1'],
-  hidden: {} as Record<string, string>,
-  query: (_args: string[]): void | Promise<void> => {},
-  send: (_message: Message): void | Promise<void> => {}
-}
+const orca: {
+  paused: boolean
+  chats: string[]
+  hidden: Record<string, string>
+  query: (args: string[]) => void | Promise<void>
+  send: (message: Message) => void | Promise<void>
+} = { paused: false, chats: ['chat-1'], hidden: {}, query: () => {}, send: () => {} }
 let messages: Message[] = []
 
 const option = (args: string[], name: string): string | null =>
@@ -342,6 +342,161 @@ test('发到当初指派的会话，不追加指派历史；会话没了或没�
   await markFailed(id, { M01: '三' })
   assert.equal((await send(id)).activity.at(-1)?.sendBack?.home, 'none')
   assert.equal(messages.at(-1)?.chat, null)
+})
+
+test('子任务打回选会话：单独指派看子任务，跟随父任务和借用父任务用例看父任务', async () => {
+  const { id } = await seed()
+  for (const title of ['单独指派', '跟随父任务', '借用父任务用例']) {
+    await worker!.request('subtasks.create', { taskId: id, title })
+  }
+  const file = join(dir, 'tasks.json')
+  const data = JSON.parse(await readFile(file, 'utf8'))
+  const [own, follow, borrow] = data.tasks[0].subtasks
+  const at = '2026-12-21T00:00:00.000Z'
+  const assigned = {
+    status: 'doing',
+    assignee: 'Chen',
+    assignHistory: [{ bot: 'Chen', at, chatId: 'chat-own' }],
+    activity: [{ at, by: '主人', action: 'assign', from: null, to: 'Chen', note: '' }]
+  }
+  Object.assign(own, assigned, { acceptance })
+  Object.assign(follow, { status: 'doing', acceptance })
+  Object.assign(borrow, assigned)
+  await writeFile(file, JSON.stringify(data))
+  orca.chats = ['chat-1', 'chat-own']
+
+  const { ref, products } = acceptance
+  const sendFrom = async (viewer: string, marked: string | null): Promise<string | null> => {
+    const target = { taskId: id, subId: marked }
+    await worker!.request('acceptance.mark', {
+      ...target,
+      ref,
+      products,
+      caseId: 'M01',
+      status: 'failed',
+      reason: viewer
+    })
+    const [task] = (await worker!.request('tasks.list')).tasks
+    const item = marked ? task.subtasks!.find((sub) => sub.id === marked)! : task
+    const status = await worker!.request('acceptance.status', target)
+    const state = sendBackState({ activity: item.activity, acceptance, ...status })
+    await worker!.request('acceptance.sendBack', {
+      taskId: id,
+      subId: viewer,
+      ref,
+      products,
+      runId: state.runId,
+      caseIds: state.pending
+    })
+    return messages.at(-1)!.chat
+  }
+  assert.equal(await sendFrom(own.id, own.id), 'chat-own')
+  assert.equal(await sendFrom(follow.id, follow.id), 'chat-1')
+  assert.equal(await sendFrom(borrow.id, null), 'chat-1')
+})
+
+/** 假时钟：Date.now 可往后拨；记下打回限时用的定时器，手动触发，不真等。 */
+async function withClock(
+  body: (clock: { advance: (ms: number) => void; fire: () => number }) => Promise<void>
+): Promise<void> {
+  const real = { now: Date.now, setTimeout: globalThis.setTimeout }
+  let offset = 0
+  const timers: { run: () => void; ms: number }[] = []
+  Date.now = () => real.now() + offset
+  globalThis.setTimeout = Object.assign((run: () => void, ms: number) => {
+    if (ms > 4_000 && ms <= 27_000) {
+      timers.push({ run, ms })
+    }
+    return real.setTimeout(run, ms)
+  }, real.setTimeout)
+  try {
+    await body({
+      advance: (ms) => {
+        offset += ms
+      },
+      fire: () => {
+        const timer = timers.at(-1)!
+        offset += timer.ms
+        timer.run()
+        return timer.ms
+      }
+    })
+  } finally {
+    Date.now = real.now
+    globalThis.setTimeout = real.setTimeout
+  }
+}
+
+/** 让某一步一直不答复；reached 在走到这一步时兑现，release 放它迟到地答复。 */
+function hang() {
+  let arrive = (): void => {}
+  let release = (): void => {}
+  const reached = new Promise<void>((resolve) => (arrive = resolve))
+  const held = new Promise<void>((resolve) => (release = resolve))
+  return {
+    reached,
+    release,
+    wait: (): Promise<void> => {
+      arrive()
+      return held
+    }
+  }
+}
+
+test('查询一直没答复：10 秒预算到点算没发出去，迟到的答复不引起发送', async () => {
+  const { id } = await seed()
+  const request = await panelRequest(id)
+  const stuck = hang()
+  orca.query = (args) => (args[1] === 'chats' ? stuck.wait() : undefined)
+  await withClock(async ({ fire }) => {
+    const pending = assert.rejects(
+      worker!.request('acceptance.sendBack', request),
+      fails('not_sent')
+    )
+    await stuck.reached
+    const limit = fire()
+    assert.ok(limit > 8_000 && limit <= 10_000, String(limit))
+    await pending
+    stuck.release()
+  })
+  assert.equal(messages.length, 0)
+})
+
+test('发送一直没答复：总预算到点算结果不确定，数据不变', async () => {
+  const { id } = await seed()
+  const request = await panelRequest(id)
+  const file = join(dir, 'tasks.json')
+  const before = await readFile(file, 'utf8')
+  const stuck = hang()
+  orca.send = stuck.wait
+  await withClock(async ({ fire }) => {
+    const pending = assert.rejects(worker!.request('acceptance.sendBack', request), fails('unsure'))
+    await stuck.reached
+    const limit = fire()
+    assert.ok(limit > 20_000 && limit <= 27_000, String(limit))
+    await pending
+    stuck.release()
+  })
+  assert.equal(messages.length, 1)
+  assert.equal(await readFile(file, 'utf8'), before)
+})
+
+test('查完只剩不足 5 秒：不发；还剩 5 秒以上照常发', async () => {
+  const { id } = await seed()
+  const request = await panelRequest(id)
+  await withClock(async ({ advance }) => {
+    let spent = 23_000
+    orca.query = (args) => {
+      if (args[1] === 'chats') {
+        advance(spent)
+      }
+    }
+    await assert.rejects(worker!.request('acceptance.sendBack', request), fails('not_sent'))
+    assert.equal(messages.length, 0)
+    spent = 20_000
+    await worker!.request('acceptance.sendBack', request)
+  })
+  assert.equal(messages.length, 1)
 })
 
 test('没发出去与结果不确定：数据不变、不自动重发、可再点', async () => {
