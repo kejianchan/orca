@@ -67,6 +67,16 @@ export const deleteArmAtom = atom<{ id: string; at: number } | null>('deleteArm'
   persist: 'plugin'
 })
 
+/** 子任务页是否展开已结束的那部分，按任务分别记住。 */
+export const closedShownAtom = atom<Record<string, boolean>>(
+  'subtasks.closedShown',
+  {},
+  { persist: 'plugin' }
+)
+export type SubtaskFilter = 'all' | 'open' | 'closed'
+/** 子任务页的状态筛选，按任务分别记；不持久化，重开面板回到全部。 */
+export const subtaskFilterAtom = atom<Record<string, SubtaskFilter>>('subtasks.filter', {})
+
 /** 打开中的子任务详情；null = 列表。 */
 export const detailAtom = atom<{ taskId: string; subId: string } | null>('detail', null, {
   persist: 'plugin'
@@ -280,6 +290,10 @@ export function expireDeleteArm(): void {
 
 export function toggleExpanded(id: string): void {
   update(expandedAtom, (map) => ({ ...map, [id]: !map[id] }))
+}
+
+export function toggleClosedShown(taskId: string): void {
+  update(closedShownAtom, (map) => ({ ...map, [taskId]: !map[taskId] }))
 }
 
 /** 列表里实际显示的任务（按当前筛选与排序）。 */

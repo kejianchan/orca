@@ -1,8 +1,9 @@
 // 容易悄悄坏掉的部分：定时刷新（隐藏停止、不重叠、失败保留）与子任务 / 父任务指派互不串。
 import { afterEach, assert, mockHost, mount, test, type TestPanel } from 'orca/testing'
 import type { SubTask, Task } from './domain/task-model'
-import type { TaskProgress } from './protocol'
+import type { AcceptanceManualMark, TaskProgress } from './protocol'
 import * as panelModule from './panel'
+import { sortSubtasks } from './panel-format'
 import { POLL_MS, pollTick } from './panel-progress-state'
 
 const at = '2026-12-01T00:00:00.000Z'
@@ -202,5 +203,73 @@ test('重新登记后进度读取失败时，旧提交的通过结果不出现',
   await view.settled()
   assert.ok(view.find({ text: /orca@4444444/ }))
   assert.equal(view.find({ text: /通过 2\/2|可改为已完成/ }), null)
+  sub.acceptance = null
+})
+
+test('子任务先按状态、同状态按编号的数值排序，不改原数组', () => {
+  const list = (
+    [
+      [1, 'cancelled'],
+      [2, 'done'],
+      [3, 'todo'],
+      [4, 'release'],
+      [5, 'review'],
+      [10, 'doing'],
+      [9, 'doing']
+    ] as const
+  ).map(([seq, status]) => ({ ...sub, key: `T-1.${seq}`, status }))
+  const keys = sortSubtasks(list).map((item) => item.key.slice(4))
+  assert.deepEqual(keys, ['9', '10', '5', '4', '3', '2', '1'])
+  assert.equal(list[0].key, 'T-1.1')
+})
+
+test('已结束的默认折叠；展开状态交给面板保存，重开后仍展开', async () => {
+  sub.status = 'done'
+  const card = { expanded: { t1: true } }
+  const first = await open(() => progress, card)
+  assert.equal(first.view.find({ type: 'ListItem', text: /T-1\.1/ }), null)
+  await first.view.press({ text: '已完成 1 个 ▸' })
+  assert.ok(first.view.find({ type: 'ListItem', text: /T-1\.1/ }))
+  const saved = first.view.persisted.plugin
+  await first.view.unmount()
+  const second = await open(() => progress, { ...saved })
+  assert.ok(second.view.find({ text: '已完成 1 个 ▾' }))
+  assert.ok(second.view.find({ type: 'ListItem', text: /T-1\.1/ }))
+  sub.status = 'doing'
+})
+
+test('展开的卡片为自己登记了用例的子任务读执行状态，细进度条随之点亮验收格', async () => {
+  sub.status = 'review'
+  sub.acceptance = {
+    ref: 'qa@1111111111111111111111111111111111111111:cases/demo',
+    products: ['orca=2222222222222222222222222222222222222222'],
+    by: 'Chen',
+    at
+  }
+  const host = mockHost({
+    requests: {
+      'tasks.list': () => ({ tasks: [task] }),
+      'tasks.bots': () => ({ bots: [] }),
+      'tasks.progress': () => progress,
+      'acceptance.status': (input: { subId: string | null }) => {
+        const own = input.subId === 's1'
+        const manual: Record<string, AcceptanceManualMark> = own
+          ? { M01: { status: 'failed', reason: '', at } }
+          : {}
+        return { run: null, manualIds: ['M01'], manual, marksCorrupt: false }
+      },
+      'acceptance.cases': () => ({
+        ref: 'qa@1111111111111111111111111111111111111111:cases/demo',
+        products: ['orca=2222222222222222222222222222222222222222'],
+        projectId: 'p',
+        projectRoot: '',
+        cases: []
+      })
+    }
+  })
+  panel = await mount(panelModule, { host, persisted: { plugin: { expanded: { t1: true } } } })
+  await panel.settled()
+  assert.ok(panel.find({ type: 'Progress', label: 'T-1.1 验收：当前' }))
+  sub.status = 'doing'
   sub.acceptance = null
 })
