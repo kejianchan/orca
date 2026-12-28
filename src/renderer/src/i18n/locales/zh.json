@@ -35745,7 +35745,7 @@
     "settings": {
       "title": "编排看板",
       "description": "在全屏看板中跟踪派发的会话",
-      "body": "新增“编排看板”页面，可从侧栏、应用栏或 Agent 会话历史打开。它记录主会话向 worker 的每次派发，并按派发或按工作区查看状态（进行中、待验收、待发布、已发布）。可在看板内回复、验收，查看被 hook 拦截的提醒，并派发审查清单。仅记录开启后新产生的派发。",
+      "body": "新增“编排看板”页面，可从侧栏、应用栏或 Agent 会话历史打开。它记录主会话向 worker 的每次派发，并显示每次派发的状态。可在看板内回复、验收，查看被 hook 拦截的提醒，并派发审查清单。仅记录开启后新产生的派发。",
       "keywords": {
         "experimental": "实验",
         "session": "会话",
@@ -36044,33 +36044,15 @@
     "view": {
       "label": "会话分组方式",
       "dispatch": "按派发",
-      "workspace": "按工作区",
       "review": "审查清单"
     },
-    "dispatcher": {
-      "label": "派发者",
-      "all": "全部",
-      "terminal": "终端主会话"
-    },
     "workspace": {
-      "heading": "工作区",
-      "sessions": "{{count}} 个会话",
       "removedNamed": "{{name}}（已移除）",
       "removed": "已移除的工作区",
       "unresolved": "不在任何工作区",
-      "unresolvedHint": "该目录不属于任何 Orca 工作区",
-      "unresolvedGroup": "未定位",
-      "unresolvedSection": "未定位",
-      "history": "仅历史（{{count}}）",
-      "origin": "来自 {{name}}",
-      "originHint": "在派发树中查看",
-      "archived": "已归档",
-      "unresolvedBody": "这些会话运行在不属于任何 Orca 工作区的目录里，或会话历史已不再列出它们。",
-      "removedBody": "该工作区已不在工作区列表中。",
-      "empty": "没有匹配的会话"
+      "unresolvedHint": "该目录不属于任何 Orca 工作区"
     },
     "reviewDialogs": {
-      "idsPlaceholder": "R-0093, R-0094",
       "dispatchBot": "Bot",
       "dispatchHomeChat": "Home Chat",
       "dispatchAgent": "Agent"

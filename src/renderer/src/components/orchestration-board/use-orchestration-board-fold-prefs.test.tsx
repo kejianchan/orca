@@ -30,14 +30,15 @@ it('remembers both choices across mounts', () => {
   expect(second.result.current.doneRootsOpen).toBe(true)
 })
 
-it('opens on dispatch trees and remembers the workspace view', () => {
+it('reads a remembered workspace view as dispatch trees and remembers the review view', () => {
+  window.localStorage.setItem('orca.orchestrationBoard.view', 'workspace')
   const first = renderHook(() => useOrchestrationBoardViewPref())
   expect(first.result.current[0]).toBe('dispatch')
-  act(() => first.result.current[1]('workspace'))
-  expect(first.result.current[0]).toBe('workspace')
+  act(() => first.result.current[1]('review'))
+  expect(first.result.current[0]).toBe('review')
   first.unmount()
   const second = renderHook(() => useOrchestrationBoardViewPref())
-  expect(second.result.current[0]).toBe('workspace')
+  expect(second.result.current[0]).toBe('review')
 })
 
 it('reads an unknown stored view as dispatch trees', () => {

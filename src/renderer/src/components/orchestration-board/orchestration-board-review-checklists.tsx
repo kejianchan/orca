@@ -12,7 +12,6 @@ import type {
 import {
   attachReviewChecklists,
   buildBoardReviewEntries,
-  countUnhandled,
   reviewProgressById,
   reviewRecordsOf,
   type BoardReviewEntry
@@ -38,8 +37,6 @@ export type BoardReviewChecklistsApi = {
   state: ReviewBoardState
   /** The machine's home directory, to write as `~` in what the board sends. */
   homeDir: string | undefined
-  /** Unhandled entries in the workspace's newest checklist; null when it has none. */
-  unhandledOf: (workspaceKey: string) => number | null
   mark: (
     workspaceKey: string,
     entries: readonly ReviewEntryRef[],
@@ -107,10 +104,6 @@ export function BoardReviewChecklistsProvider({
       homeDir: data.homeDir,
       filesOf,
       entriesOf,
-      unhandledOf: (key) => {
-        const newest = filesOf(key)[0]
-        return newest ? countUnhandled(entriesOf(key, newest)) : null
-      },
       mark: async (key, entries, wontfix) => {
         const result = await window.api.aiVault.markReviewEntries({
           workspaceId: key,

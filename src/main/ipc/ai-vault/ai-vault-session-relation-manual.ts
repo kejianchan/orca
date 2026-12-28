@@ -8,11 +8,6 @@ import type {
 import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import { getSessionRelationDispatchDb } from '../../session-relations/session-relation-dispatch-source'
 import { setSessionRelationManualCompleted } from '../../session-relations/session-relation-manual-state'
-import { getBoardWorkspaceStatusStore } from '../../session-relations/board-workspace-status-store'
-import {
-  isBoardWorkspaceStatusArgs,
-  setBoardWorkspaceStatusFromBoard
-} from '../../session-relations/board-workspace-status-set'
 import { getBoardHookBlockStore } from '../../session-relations/board-hook-block-store'
 import { liveHookBlockProviderIds } from '../../session-relations/session-hook-block-provider-ids'
 import {
@@ -27,8 +22,7 @@ import {
 } from '../../../shared/session-relations/dispatch-review-types'
 
 /**
- * The Orchestration Board's manual writes: "mark as completed" / undo, which writes only the permanent relation record,
- * and picking a workspace's board status, which writes only the board's own status file.
+ * The Orchestration Board's manual write: "mark as completed" / undo, which writes only the permanent relation record.
  */
 export function registerSessionRelationManualStateHandler(
   ipc: IpcHandleRegistrar,
@@ -37,13 +31,11 @@ export function registerSessionRelationManualStateHandler(
   ipc.handle(
     'aiVault:setSessionRelationManualState',
     (_event, args: unknown): Promise<SessionRelationManualStateResult> =>
-      isBoardWorkspaceStatusArgs(args)
-        ? setBoardWorkspaceStatusFromBoard(getBoardWorkspaceStatusStore(getUserDataPath()), args)
-        : setSessionRelationManualCompleted(
-            getSessionRelationDispatchDb(),
-            getSessionRelationStore(getUserDataPath()),
-            args
-          )
+      setSessionRelationManualCompleted(
+        getSessionRelationDispatchDb(),
+        getSessionRelationStore(getUserDataPath()),
+        args
+      )
   )
 }
 

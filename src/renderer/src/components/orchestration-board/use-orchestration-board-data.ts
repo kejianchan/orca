@@ -5,7 +5,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
 import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
-import type { BoardWorkspaceStatusMap } from '../../../../shared/session-relations/board-workspace-status'
 import { buildOrchestrationBoard, type BoardRoot } from './orchestration-board-model'
 
 // Live dispatch state (a question asked, a worker settling) has no push signal here, so the board re-reads on a timer.
@@ -18,16 +17,13 @@ const CLOCK_TICK_MS = 60_000
 
 type RelationsState = {
   relations: readonly SessionRelationView[]
-  workspaceStatuses: BoardWorkspaceStatusMap
   hookBlocks: ReadonlyMap<string, SessionHookBlock>
   loaded: boolean
 }
 
-const NO_WORKSPACE_STATUSES: BoardWorkspaceStatusMap = {}
 const NO_HOOK_BLOCKS: ReadonlyMap<string, SessionHookBlock> = new Map()
 const NO_RELATIONS: RelationsState = {
   relations: [],
-  workspaceStatuses: NO_WORKSPACE_STATUSES,
   hookBlocks: NO_HOOK_BLOCKS,
   loaded: false
 }
@@ -35,8 +31,6 @@ const NO_RELATIONS: RelationsState = {
 export function useOrchestrationBoardData(): {
   roots: BoardRoot[]
   sessions: readonly AiVaultSession[]
-  /** The board's own workspace statuses, keyed by relation-record workspace id. */
-  workspaceStatuses: BoardWorkspaceStatusMap
   now: number
   loading: boolean
   error: string | null
@@ -61,27 +55,16 @@ export function useOrchestrationBoardData(): {
       }
       // A hook block can arrive or clear with no relation change, so it is part of what decides an update.
       const signature = JSON.stringify([result.relations, result.sessionHookBlocks ?? []])
-      const workspaceStatuses = result.workspaceStatuses ?? NO_WORKSPACE_STATUSES
-      const statusSignature = JSON.stringify(workspaceStatuses)
       if (signature === signatureRef.current) {
         // Same records: keep the identity so the graph does not re-layout, but let a first empty read settle.
-        setState((current) => {
-          const statusesSame = JSON.stringify(current.workspaceStatuses) === statusSignature
-          return current.loaded && statusesSame
-            ? current
-            : {
-                ...current,
-                workspaceStatuses: statusesSame ? current.workspaceStatuses : workspaceStatuses,
-                loaded: true
-              }
-        })
+        setState((current) => (current.loaded ? current : { ...current, loaded: true }))
         return
       }
       signatureRef.current = signature
       const hookBlocks = new Map<string, SessionHookBlock>(
         (result.sessionHookBlocks ?? []).map((entry) => [entry.sessionId, entry])
       )
-      setState({ relations: result.relations, workspaceStatuses, hookBlocks, loaded: true })
+      setState({ relations: result.relations, hookBlocks, loaded: true })
     } catch (readError) {
       console.warn('[orchestration-board] could not read session relations:', readError)
       if (mountedRef.current) {
@@ -123,7 +106,6 @@ export function useOrchestrationBoardData(): {
   return {
     roots,
     sessions,
-    workspaceStatuses: state.workspaceStatuses,
     now,
     loading: !state.loaded || (sessionsLoading && sessions.length === 0),
     error,
