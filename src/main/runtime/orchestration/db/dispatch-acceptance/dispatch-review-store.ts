@@ -42,6 +42,10 @@ export const DISPATCH_REVIEW_SCHEMA_SQL = `
     choice                 TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_dispatch_review_deferred_run ON dispatch_review_deferred(run_id);
+  CREATE TABLE IF NOT EXISTS dispatch_review_owner_marks (
+    dispatch_id  TEXT PRIMARY KEY,
+    mark         INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS dispatch_review_meta (
     key    TEXT PRIMARY KEY,
     value  INTEGER NOT NULL
@@ -240,4 +244,25 @@ export function dropDeferredReviews(db: DbHandle, dispatchId: string): void {
   if (hasTable(db, 'dispatch_review_deferred')) {
     db.db.prepare('DELETE FROM dispatch_review_deferred WHERE dispatch_id = ?').run(dispatchId)
   }
+}
+
+/** How often this delivery was recorded or undone; a follow-up compares it with what it saw when sent. */
+export function readOwnerMark(db: DbHandle, dispatchId: string): number {
+  if (!hasTable(db, 'dispatch_review_owner_marks')) {
+    return 0
+  }
+  const row = db.db
+    .prepare('SELECT mark FROM dispatch_review_owner_marks WHERE dispatch_id = ?')
+    .get(dispatchId)
+  return typeof row?.mark === 'number' ? row.mark : 0
+}
+
+export function bumpOwnerMark(db: DbHandle, dispatchId: string): void {
+  ensureTables(db)
+  db.db
+    .prepare(
+      `INSERT INTO dispatch_review_owner_marks (dispatch_id, mark) VALUES (?, 1)
+       ON CONFLICT(dispatch_id) DO UPDATE SET mark = mark + 1`
+    )
+    .run(dispatchId)
 }

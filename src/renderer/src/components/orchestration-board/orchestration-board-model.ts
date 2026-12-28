@@ -32,9 +32,9 @@ import {
   type BoardInheritedAcceptance
 } from './orchestration-board-parent-settlement'
 import {
+  boardHelperDecisions,
   boardNodeNeedsAttention,
-  boardOpenReview,
-  boardPendingHelperCount
+  boardOpenReview
 } from './orchestration-board-delivery-review'
 
 export type { BoardInheritedAcceptance } from './orchestration-board-parent-settlement'
@@ -309,9 +309,8 @@ export function buildOrchestrationBoard(
       itemClosure: derived?.itemClosure ?? null,
       inherited: derived?.inherited ?? null,
       orphaned: derived?.orphaned ?? false,
-      openReview: boardOpenReview(dispatches),
-      helperDecisions: relation?.helperDecisions ?? [],
-      pendingHelperCount: boardPendingHelperCount(relation),
+      openReview: boardOpenReview(dispatches, history),
+      ...boardHelperDecisions(history),
       manualBlock: relation ? boardManualBlock(relation) : null,
       ...boardAcceptFacts(relation, derived),
       hookBlock: hookBlocks.get(session.sessionId) ?? relation?.hookBlock ?? null,

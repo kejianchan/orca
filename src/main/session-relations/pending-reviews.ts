@@ -18,12 +18,14 @@ import {
   type DispatchOriginRow
 } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
+import { workerReportPath } from './worker-report-path'
 
 export type { PendingReview, PendingReviewList }
 
 const OTHER_CHATS_LISTED = 5
 
 function itemOf(
+  db: DbHandle,
   relation: SessionRelation,
   row: DispatchOriginRow | undefined,
   chatSessionId: string
@@ -43,7 +45,7 @@ function itemOf(
     title: (row ? row.task_title : final?.title) || relation.dispatchId,
     awaiting,
     chatSessionId,
-    reportPath: (row ? reportOf(row).reportPath : final?.reportPath) ?? null,
+    reportPath: workerReportPath(db, relation, row ? reportOf(row).reportPath : final?.reportPath),
     endedAt
   }
 }
@@ -79,7 +81,7 @@ export async function listPendingReviews(
     ) {
       continue
     }
-    const item = itemOf(relation, row, rootOf(relation.parentOrcaSessionId!))
+    const item = itemOf(db, relation, row, rootOf(relation.parentOrcaSessionId!))
     if (item && item.endedAt >= query.since) {
       found.push(item)
     }

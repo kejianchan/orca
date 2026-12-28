@@ -6,12 +6,18 @@ import type {
 } from '../../shared/session-relations/session-relation-types'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
-import { hasNewerDelivery, readDeliveryFacts, type DeliveryFacts } from './delivery-chain'
+import {
+  hasNewerDelivery,
+  isContinued,
+  isOpenDelivery,
+  readDeliveryFacts,
+  type DeliveryFacts
+} from './delivery-chain'
 import { listUnsettledHelperDecisions } from './helper-decisions'
 import { readDispatchRows, type DbHandle } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
 
-/** The open helper decisions of each dispatch with a live row that no follow-up continues. */
+/** The open helper decisions of each dispatch with a live row that no started follow-up continues. */
 function liveHelperDecisions(
   db: DbHandle,
   relations: readonly SessionRelation[]
@@ -33,10 +39,11 @@ function liveHelperDecisions(
     }
     return found
   }
-  for (const [id, row] of rows) {
+  const facts = readDeliveryFacts(db, [...rows.keys()], relations)
+  for (const id of rows.keys()) {
     found.set(
       id,
-      row.follow_up_dispatch_id
+      isContinued(facts, id)
         ? []
         : listUnsettledHelperDecisions(db, id).map((item) => ({
             dispatchId: item.dispatchId,
@@ -100,17 +107,22 @@ export function withReviewFacts(
       helper && !helper.acceptance && !helper.followUpDispatchId && !accepted.has(item.dispatchId)
     )
   }
+  // Built once: without a database the records alone answer.
+  const facts = chains ?? readDeliveryFacts(null, ids, relations)
   return relations.map((relation) => {
     const { helperDecisions: kept, ...rest } = relation
     const helperDecisions = live.get(relation.dispatchId) ?? kept?.filter(stillOpen) ?? []
     const { reviewDecision: keptDecision, ...record } = rest
-    const facts = chains ?? readDeliveryFacts(null, [relation.dispatchId], relations)
     const decided = decisions.get(relation.dispatchId) ?? keptDecision
     // A newer delivery speaks for an undecided one: the board then reads this one as handed on.
     const reviewDecision =
       decided === 'undecided' && hasNewerDelivery(facts, relation.dispatchId) ? undefined : decided
+    const stillWaiting =
+      facts.node(relation.dispatchId)?.followUp !== undefined &&
+      isOpenDelivery(facts, relation.dispatchId)
     return {
       ...record,
+      ...(stillWaiting ? { stillWaiting } : {}),
       ...(reviewDecision ? { reviewDecision } : {}),
       ...(helperDecisions.length > 0 ? { helperDecisions } : {})
     }

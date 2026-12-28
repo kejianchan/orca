@@ -11,6 +11,7 @@ import {
 } from './session-relation-parent-chat-backfill'
 import { backfillChildWorkspaces } from './session-relation-child-workspace-backfill'
 import { mirrorDispatchReviewFacts, withReviewFacts } from './relation-review-facts'
+import { workerReportPath } from './worker-report-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import {
@@ -174,7 +175,7 @@ export async function archiveSettledDispatchOutcomes(
       continue
     }
     const awaiting = awaitingOf(row)
-    const { reportPath } = reportOf(row)
+    const reportPath = workerReportPath(db, relation, reportOf(row).reportPath)
     entries.push({
       dispatchId: relation.dispatchId,
       finalState: {

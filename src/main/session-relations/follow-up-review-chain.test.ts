@@ -132,6 +132,56 @@ it("keeps a helper's decision while the follow-up to it has not confirmed its st
   expect(listUnsettledHelperDecisions(db, parent).map((item) => item.dispatchId)).toEqual([helper])
 })
 
+it('keeps the older delivery listed when the newer one only asks a question', async () => {
+  const first = await dispatched({ awaiting: 'review' })
+  const second = await dispatched({ follows: first, awaiting: 'reply' })
+  await settleFollowUpReview(
+    db,
+    store,
+    { dispatchId: first, awaiting: 'review', decision: 'undecided' },
+    followUp(second)
+  )
+
+  expect(await waiting()).toEqual([first, second])
+})
+
+it("marks a delivery its failed follow-up left waiting, and keeps its helpers' decisions", async () => {
+  const first = await dispatched({ awaiting: 'review' })
+  const helper = await dispatched({ awaiting: 'reply', creator: first })
+  await dispatched({ follows: first, status: 'failed' })
+
+  const entry = async () =>
+    withReviewFacts(db, await store.list()).find((e) => e.dispatchId === first)
+  expect(await entry()).toMatchObject({
+    stillWaiting: true,
+    helperDecisions: [{ dispatchId: helper }]
+  })
+
+  await dispatched({ follows: (await store.list()).at(-1)!.dispatchId, status: 'dispatched' })
+  expect((await entry())?.stillWaiting).toBeUndefined()
+  expect((await entry())?.helperDecisions).toBeUndefined()
+})
+
+it("resolves a report path against the worker's workspace, and drops one it cannot place", async () => {
+  const placed = await dispatched({ awaiting: 'review' })
+  const lost = await dispatched({ awaiting: 'review' })
+  db.db
+    .prepare('UPDATE tasks SET result = ? WHERE 1')
+    .run(JSON.stringify({ awaiting: 'review', reportPath: 'docs/report.md' }))
+  await store.setChildWorkspaces([{ dispatchId: placed, childWorkspaceId: 'repo::/work/tree' }])
+
+  const list = await listPendingReviews(db, store, {
+    chatSessionId: MAIN,
+    home: false,
+    since: 0
+  })
+
+  expect(list.own.map((item) => [item.dispatchId, item.reportPath])).toEqual([
+    [placed, '/work/tree/docs/report.md'],
+    [lost, null]
+  ])
+})
+
 for (const path of ['board', 'plugin'] as const) {
   it(`never records a kept choice after the owner recorded and undid it (${path})`, async () => {
     const first = await dispatched({ awaiting: 'review' })

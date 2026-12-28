@@ -120,6 +120,8 @@ export type SessionRelation = {
   followUpDispatchId?: string
   /** What the follow-up said about this delivery when it was not accepted; an acceptance outranks it. */
   reviewDecision?: 'changes' | 'undecided'
+  /** A follow-up exists but did not take this delivery over: it still waits on the owner. Computed on read. */
+  stillWaiting?: true
   /** Open decisions of the helpers under this dispatch; only unanswered ones are sent to a reader. */
   helperDecisions?: SessionRelationHelperDecision[]
 }

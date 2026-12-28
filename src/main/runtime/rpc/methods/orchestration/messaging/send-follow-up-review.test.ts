@@ -25,7 +25,11 @@ import {
   type SessionCallerHarness,
   WORKSPACE_X
 } from '../../../orchestration/callers/session.test-fixture'
-import { recordFollowUpReview } from './follow-up-review-send'
+import { prepareFollowUpReview, recordFollowUpReview } from './follow-up-review-send'
+import { registerWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
+import { recordDeferredFollowUpReview } from '../../../../../session-relations/deferred-follow-up-review'
+import { acceptSessionRelationDispatch } from '../../../../../session-relations/session-relation-accept'
+import { getSessionRelationStore } from '../../../../../session-relations/session-relation-store'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
@@ -84,6 +88,8 @@ function finished(
   })
   return dispatch.id
 }
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 const send = (dispatchId: string, more: Record<string, unknown> = {}) =>
   dispatcher.dispatch(
@@ -234,10 +240,48 @@ it('gives no command to record by hand while the follow-up has not confirmed its
 
   const review = await recordFollowUpReview(
     { runtime: h.runtime },
-    { plan: { dispatchId, awaiting: 'review', decision: 'accepted' }, sender: 'agent' },
+    {
+      plan: { dispatchId, awaiting: 'review', decision: 'accepted' },
+      sender: 'agent',
+      ownerMark: 0
+    },
     { receipt: { dispatchId: 'ctx_next', state: 'outcome_unknown' }, title: 'Round two' }
   )
 
   expect(review?.error).toContain('records this once')
   expect(review).not.toHaveProperty('recordCommand')
 })
+
+for (const state of ['ready', 'starting', 'outcome_unknown']) {
+  it(`leaves alone what the owner recorded and undid while a follow-up was starting (${state})`, async () => {
+    const dispatchId = finished(WORKER, 'review', { kind: 'session', orcaSessionId: SESSION_X })
+    const followUp = finished(HELPER, 'reply', { kind: 'session', orcaSessionId: WORKER })
+    const prepared = prepareFollowUpReview(
+      { runtime: h.runtime },
+      { review: 'accepted' },
+      `dispatch:${dispatchId}`
+    )!
+    const store = getSessionRelationStore(userData)
+    for (const accepted of [true, false]) {
+      await acceptSessionRelationDispatch(h.db, store, {
+        dispatchId,
+        accepted,
+        by: 'board',
+        source: 'board'
+      })
+    }
+    registerWorkerStartWait(followUp, async () => {})
+
+    const review = await recordFollowUpReview({ runtime: h.runtime }, prepared, {
+      receipt: { dispatchId: followUp, state },
+      title: 'Round two'
+    })
+    if (state !== 'ready') {
+      await recordDeferredFollowUpReview(h.db, store, followUp)
+    }
+    await flush()
+
+    expect(getDispatchAcceptance(h.db, dispatchId)).toBeUndefined()
+    expect(review).not.toHaveProperty('recordCommand')
+  })
+}

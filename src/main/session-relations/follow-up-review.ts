@@ -5,7 +5,10 @@ import type {
   FollowUpReviewReceipt
 } from '../../shared/session-relations/dispatch-review-types'
 import type { SessionRelationAwaiting } from '../../shared/session-relations/session-relation-types'
-import { recordReviewDecision } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
+import {
+  readOwnerMark,
+  recordReviewDecision
+} from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
 import { isMainSessionDispatch } from './dispatch-review-facts'
 import { acceptSessionRelationDispatch, isRemoteDispatch } from './session-relation-accept'
@@ -100,14 +103,24 @@ export async function settleFollowUpReview(
     by: string
     /** The chat that sent the follow-up, where the record is also shown. */
     chatSessionId?: string
+    /** `readOwnerMark` as it was when the follow-up was sent. */
+    ownerMark?: number
   },
   now: number = Date.now()
-): Promise<{ recorded: FollowUpReviewReceipt['recorded']; error?: string }> {
+): Promise<{ recorded: FollowUpReviewReceipt['recorded']; error?: string; ownerActed?: true }> {
   if (!plan) {
     return { recorded: null }
   }
   const { dispatchId, awaiting, decision } = plan
   try {
+    if (followUp.ownerMark !== undefined && readOwnerMark(db, dispatchId) !== followUp.ownerMark) {
+      return {
+        recorded: null,
+        ownerActed: true,
+        error:
+          'Your owner recorded or undid this delivery after the follow-up was sent, so it was left as they have it.'
+      }
+    }
     if (decision === 'undecided' || (decision === 'changes' && awaiting === 'review')) {
       const row = readDispatchRows(db, [dispatchId]).get(dispatchId)
       if (!row) {

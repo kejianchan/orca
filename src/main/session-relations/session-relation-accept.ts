@@ -12,7 +12,10 @@ import {
   getDispatchAcceptance,
   recordDispatchAcceptance
 } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
-import { dropDeferredReviews } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
+import {
+  bumpOwnerMark,
+  dropDeferredReviews
+} from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { awaitingOf, readDispatchRows } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
@@ -37,6 +40,7 @@ export type AcceptDispatchRequest = {
 function dropKeptChoices(db: DbHandle | null, dispatchId: string): void {
   if (db) {
     dropDeferredReviews(db, dispatchId)
+    bumpOwnerMark(db, dispatchId)
   }
 }
 

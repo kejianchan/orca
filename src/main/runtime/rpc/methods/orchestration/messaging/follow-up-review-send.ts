@@ -6,6 +6,7 @@ import type {
   FollowUpReviewReceipt
 } from '../../../../../../shared/session-relations/dispatch-review-types'
 import { getAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
+import { readOwnerMark } from '../../../../orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { botOfCaller } from '../../../../../bots/bot-of-caller'
 import {
   checkFollowUpReview,
@@ -33,6 +34,8 @@ import { planWorkerFollowUp } from './worker-follow-up'
 export type PreparedFollowUpReview = {
   plan: NonNullable<FollowUpReviewPlan>
   sender: FollowUpSender
+  /** The owner's records and undos on the delivery before the send went out. */
+  ownerMark: number
 }
 
 type ReviewParams = {
@@ -81,7 +84,8 @@ export function prepareFollowUpReview(
   if (!checked.ok) {
     throw new OrchestrationError(checked.code, checked.message, { effectsApplied: false })
   }
-  return checked.plan ? { plan: checked.plan, sender } : null
+  const { plan } = checked
+  return plan ? { plan, sender, ownerMark: readOwnerMark(db, plan.dispatchId) } : null
 }
 
 /** Orca's resend of unread mail never records an acceptance: it counts as not decided yet. */
@@ -90,7 +94,11 @@ export function prepareResendReview(
   dispatchId: string
 ): PreparedFollowUpReview | null {
   const checked = checkFollowUpReview(db, { dispatchId, sender: 'orca' })
-  return checked.ok && checked.plan ? { plan: checked.plan, sender: 'orca' } : null
+  if (!checked.ok || !checked.plan) {
+    return null
+  }
+  const { plan } = checked
+  return { plan, sender: 'orca', ownerMark: readOwnerMark(db, plan.dispatchId) }
 }
 
 function recorderOf(ctx: Partial<RpcContext> & Pick<RpcContext, 'runtime'>): string {
@@ -121,6 +129,7 @@ export async function recordFollowUpReview(
     const chosen = {
       followUpDispatchId,
       followUpTitle: followUp.title,
+      ownerMark: prepared.ownerMark,
       by: sender === 'person' ? 'owner' : recorderOf(ctx),
       ...(chatSessionId ? { chatSessionId } : {})
     }
@@ -160,8 +169,10 @@ export async function recordFollowUpReview(
 
 function receiptOf(
   plan: NonNullable<FollowUpReviewPlan>,
-  settled: Pick<FollowUpReviewReceipt, 'recorded' | 'error'>
+  outcome: Pick<FollowUpReviewReceipt, 'recorded' | 'error'> & { ownerActed?: true }
 ): FollowUpReviewReceipt {
+  // What the owner did stands: there is nothing left to record by hand.
+  const { ownerActed, ...settled } = outcome
   const { dispatchId, awaiting, decision } = plan
   const accept = `orca orchestration accept --dispatch ${dispatchId}`
   const acceptanceMeant =
@@ -172,7 +183,7 @@ function receiptOf(
     ...(settled.recorded === 'accepted' || settled.recorded === 'answered'
       ? { undoCommand: `${accept} --undo` }
       : {}),
-    ...(settled.error && acceptanceMeant ? { recordCommand: accept } : {})
+    ...(settled.error && acceptanceMeant && !ownerActed ? { recordCommand: accept } : {})
   }
 }
 

@@ -128,10 +128,15 @@ function followersOf(
   return followers
 }
 
-/** A later dispatch of the chain delivered and waited on the owner too, so it speaks for this one. */
+/**
+ * A later dispatch of the chain delivered and speaks for this one: it waits on review, or on the same thing. A
+ * later question does not replace a result that still waits on review.
+ */
 export function hasNewerDelivery(facts: DeliveryFacts, dispatchId: string): boolean {
+  const awaiting = facts.node(dispatchId)?.awaiting
   return followersOf(facts, dispatchId).some(
-    ({ node }) => node?.status === 'completed' && node.awaiting !== undefined
+    ({ node }) =>
+      node?.status === 'completed' && (node.awaiting === 'review' || node.awaiting === awaiting)
   )
 }
 
@@ -141,6 +146,11 @@ function hasStarted(facts: DeliveryFacts, id: string, status: string | undefined
     return false
   }
   return status === 'completed' || !facts.unconfirmed(id)
+}
+
+/** Whether some later follow-up started, so the work moved on from this dispatch. */
+export function isContinued(facts: DeliveryFacts, dispatchId: string): boolean {
+  return followersOf(facts, dispatchId).some(({ id, node }) => hasStarted(facts, id, node?.status))
 }
 
 /**
@@ -157,10 +167,5 @@ export function isOpenDelivery(facts: DeliveryFacts, dispatchId: string): boolea
   if (decision === 'changes' || hasNewerDelivery(facts, dispatchId)) {
     return false
   }
-  return (
-    decision === 'undecided' ||
-    !followersOf(facts, dispatchId).some(({ id, node: later }) =>
-      hasStarted(facts, id, later?.status)
-    )
-  )
+  return decision === 'undecided' || !isContinued(facts, dispatchId)
 }
