@@ -149,7 +149,8 @@ declare module 'orca' {
     /** 只停当时列表里的；reason 是给人看的中文。 */
     'cancelled.stop': {
       input: { taskId: string; subId: string | null; dispatchId: string }
-      output: { ok: true } | { ok: false; reason: string }
+      /** helpersKeptOpen：设了保持打开、没停的下级会话数。 */
+      output: { ok: true; helpersKeptOpen?: number } | { ok: false; reason: string }
     }
     /**
      * 实时读取 `orca bot list`；读取失败抛 code 'orca_unavailable' + 中文 message。

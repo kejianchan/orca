@@ -6,7 +6,7 @@ export const STOP_METHOD = 'orchestration.stopWorker'
 
 /** reason 是给人看的中文，detail 只进日志。 */
 export type StopAnswer =
-  | { ok: true; detail: string }
+  | { ok: true; detail: string; helpersKeptOpen?: number }
   | { ok: false; reason: string; detail: string; denied: boolean }
 
 export const STOP_OUTDATED = '当前 Orca 版本不支持停止会话，请打开会话处理'
@@ -43,7 +43,12 @@ export async function sendStop(
     }
   }
   if (isRecord(answer) && answer.ok === true) {
-    return { ok: true, detail: JSON.stringify(answer) }
+    const kept = typeof answer.helpersKeptOpen === 'number' ? answer.helpersKeptOpen : 0
+    return {
+      ok: true,
+      detail: JSON.stringify(answer),
+      ...(kept > 0 ? { helpersKeptOpen: kept } : {})
+    }
   }
   const code = isRecord(answer) && typeof answer.reason === 'string' ? answer.reason : ''
   return {

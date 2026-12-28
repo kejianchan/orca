@@ -457,3 +457,5 @@ T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人�
 - E2 重新验收：联动发现新登记在其登记时间之后通过，更新 `acceptedAs`，追加一条 `from` 等于 `to` 的 status 记录（note「重新验收通过」）。这类记录不算状态变更（联动时间、发版认定、验收同步都跳过）。同一登记后来失败的退回以 `acceptedAs` 为准。
 - E3 请求：`cancelled.sessions { taskId, subId }` → `{ stop: 'ok' | 'outdated' | 'denied', sessions, error? }`；`cancelled.stop { taskId, subId, dispatchId }` → `{ ok: true }` 或 `{ ok: false, reason }`。在跑的 = 归属本任务 / 子任务、没有 `finalState`、`worker-show` 不是结束状态；orca 查不到时仍列出。`helpers` 按派发记录的 `parent.sessionId` 逐层数没结束的。面板记住主人取消过且未收起的（`cancelWatch`，plugin 级持久化），每 10 秒及数据变化时重读。
 - E3 命令行：`bin/task-cancelled.mjs`，只执行 `worker-show` / `task-list`。
+- E3 查询（第 1 轮审查后）：`worker-show` 全局限并发 4；同一取消项上一轮没读完时，定时轮询跳过，期间的变更读完补读一次；编排里已查不到的派发记在后台内存里不再查。`cancelled.stop` 成功时可带 `helpersKeptOpen`，面板提示「有 N 个子会话设为保持打开，还在跑，请打开会话处理」，留到主人收起或重开面板。
+- 派发列表：`reviewDecision: 'undecided'`、没有验收记录、续派链上没有更新的也在等主人的交付时，保持「待你验收 / 等你答复」，不显示「已转交」。验收同步不变。

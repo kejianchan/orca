@@ -5,9 +5,10 @@ import {
   cancelWatchAtom,
   cancelledAtom,
   confirmStop,
+  dismissCancelled,
+  keptOpenAtom,
   stopArmAtom,
-  stopErrorAtom,
-  unwatchCancelled
+  stopErrorAtom
 } from './panel-cancelled-state'
 import { openDispatch, openErrorAtom } from './panel-progress-state'
 import type { CancelledSession } from './protocol'
@@ -126,27 +127,39 @@ export function CancelledSessionList({
   status: TaskStatus
   sub?: boolean
 }) {
-  const data = read(cancelledAtom)[id]
-  if (status !== 'cancelled' || !read(cancelWatchAtom)[id] || !data?.sessions.length) {
+  const loaded = read(cancelledAtom)[id]
+  const data =
+    status === 'cancelled' && read(cancelWatchAtom)[id] && loaded?.sessions.length ? loaded : null
+  const kept = read(keptOpenAtom)[id] ?? 0
+  if (!data && kept === 0) {
     return null
   }
   return (
     <Box border radius="md" padding="sm" gap="xs" background="muted">
-      <Text size="xs" weight="semibold">
-        {`${sub ? '子任务' : '任务'}已取消，还有 ${data.sessions.length} 个会话在跑`}
-      </Text>
-      {data.sessions.map((session) => (
-        <SessionRow
-          key={session.dispatchId}
-          id={id}
-          session={session}
-          canStop={data.stop === 'ok'}
-          now={data.at}
-        />
-      ))}
+      {kept > 0 ? (
+        <Text size="xs" tone="warning">
+          {`有 ${kept} 个子会话设为保持打开，还在跑，请打开会话处理`}
+        </Text>
+      ) : null}
+      {data ? (
+        <>
+          <Text size="xs" weight="semibold">
+            {`${sub ? '子任务' : '任务'}已取消，还有 ${data.sessions.length} 个会话在跑`}
+          </Text>
+          {data.sessions.map((session) => (
+            <SessionRow
+              key={session.dispatchId}
+              id={id}
+              session={session}
+              canStop={data.stop === 'ok'}
+              now={data.at}
+            />
+          ))}
+        </>
+      ) : null}
       <Box direction="row">
-        <Button size="xs" variant="ghost" onPress={() => unwatchCancelled(id)}>
-          都不停，收起
+        <Button size="xs" variant="ghost" onPress={() => dismissCancelled(id)}>
+          {data ? '都不停，收起' : '收起'}
         </Button>
       </Box>
     </Box>

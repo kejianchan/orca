@@ -1,6 +1,6 @@
 // 派发归类与状态判定。
 import { assert, test } from 'orca/testing'
-import { classifyDispatches, dispatchState, type Relation } from './dispatch-view'
+import { classifyDispatches, dispatchState, withOpenReviews, type Relation } from './dispatch-view'
 import type { SubTask, Task } from './task-model'
 
 const relation = (dispatchId: string, over: Partial<Relation> = {}): Relation => ({
@@ -109,4 +109,19 @@ test('状态：结束记录优先；缺任务信息时不把已结束当成不�
   assert.equal(state(relation('a'), { workerState: 'succeeded', awaiting: 'reply' }), 'reply')
   assert.equal(state(relation('a'), { workerState: 'ready' }), 'running')
   assert.equal(state(relation('a'), {}), 'unknown')
+})
+
+test('续派时主人还没表态：没有更新的交付时仍在等，有了才算已转交', () => {
+  const delivery = (dispatchId: string, followUpDispatchId: string): Relation =>
+    relation(dispatchId, {
+      followUpDispatchId,
+      finalState: { status: 'completed', failureReason: '', endedAt: 2, awaiting: 'review' }
+    })
+  const first: Relation = { ...delivery('ctx_1', 'ctx_2'), reviewDecision: 'undecided' }
+  const running: Relation = { ...delivery('ctx_2', ''), finalState: null }
+  const state = (next: Relation, from = first): string =>
+    dispatchState(withOpenReviews([from, next], {})[0], {}).state
+  assert.equal(state(running), 'review')
+  assert.equal(state(delivery('ctx_2', '')), 'handed_on')
+  assert.equal(state(running, { ...first, reviewDecision: 'changes' }), 'handed_on')
 })

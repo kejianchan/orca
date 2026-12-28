@@ -13,7 +13,39 @@ import type { RunOrca } from './orca-cli'
 
 const ENDED_STATES = ['succeeded', 'failed', 'circuit_broken', 'stopped', 'cancelled']
 
+const CONCURRENCY = 4
+
+/** 跨请求共用：查询限并发；编排里已查不到的派发记下，不再查。 */
+export type CancelledMemory = { gone: Set<string>; limit: <T>(job: () => Promise<T>) => Promise<T> }
+
+export function createCancelledMemory(): CancelledMemory {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return {
+    gone: new Set(),
+    limit: async (job) => {
+      if (running >= CONCURRENCY) {
+        // 名额由前一个直接交过来，不会被后来的插队。
+        await new Promise<void>((resolve) => waiting.push(resolve))
+      } else {
+        running += 1
+      }
+      try {
+        return await job()
+      } finally {
+        const next = waiting.shift()
+        if (next) {
+          next()
+        } else {
+          running -= 1
+        }
+      }
+    }
+  }
+}
+
 export async function readCancelledSessions(options: {
+  memory: CancelledMemory
   tasks: readonly Task[]
   task: Task
   subId: string | null
@@ -21,17 +53,24 @@ export async function readCancelledSessions(options: {
   dataDir: string
   log: (message: string) => void
 }): Promise<CancelledSession[]> {
-  const { tasks, task, subId, runOrca, dataDir, log } = options
+  const { tasks, task, subId, runOrca, dataDir, log, memory } = options
   const cache = await readCache(join(dataDir, CACHE_FILE))
   const relations = withKnownFollowUps(await readRelations(), cache)
   const query = createQuery(runOrca)
+  const pending = unfinishedDispatches(task, subId, relations).filter(
+    (relation) => !memory.gone.has(relation.dispatchId)
+  )
   const found = await Promise.all(
-    unfinishedDispatches(task, subId, relations).map(async (relation) => {
+    pending.map(async (relation) => {
       let facts: DispatchFacts = cache[relation.dispatchId] ?? {}
       try {
-        facts = await query(relation)
+        facts = await memory.limit(() => query(relation))
         // 查不到状态 = 编排里已经清理掉了。
-        if (!facts.workerState || ENDED_STATES.includes(facts.workerState)) {
+        if (facts.workerState === undefined) {
+          memory.gone.add(relation.dispatchId)
+          return null
+        }
+        if (ENDED_STATES.includes(facts.workerState)) {
           return null
         }
       } catch (error) {

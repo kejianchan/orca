@@ -12,6 +12,10 @@ export type Relation = {
   followUpDispatchId: string
   /** 有正式验收记录，或看板上手动标记完成。 */
   accepted: boolean
+  /** 续派时主人对这次交付的表态；没有记录时缺省。 */
+  reviewDecision?: 'changes' | 'undecided'
+  /** 有了续派但这次交付仍在等主人（withOpenReviews 算出）。 */
+  reviewOpen?: boolean
   /** 执行方会话，取不到为空串。 */
   childSession?: string
   /** 派出它的会话（执行方的会话编号），取不到为空串。 */
@@ -106,6 +110,37 @@ export function withKnownFollowUps(
   })
 }
 
+/** 这次交付成功完成且在等主人。 */
+const delivered = (relation: Relation, facts: DispatchFacts | undefined): boolean =>
+  relation.finalState
+    ? relation.finalState.status === 'completed' && relation.finalState.awaiting !== null
+    : facts?.workerState === 'succeeded' && Boolean(facts.awaiting)
+
+/** 续派时选了「还没表态」的交付：续派链上没有更新的、也在等主人的交付时，仍在等。 */
+export function withOpenReviews(
+  relations: readonly Relation[],
+  facts: Readonly<Record<string, DispatchFacts>>
+): Relation[] {
+  const byId = new Map(relations.map((relation) => [relation.dispatchId, relation]))
+  const newerDelivery = (from: Relation): boolean => {
+    const seen = new Set([from.dispatchId])
+    let next = byId.get(from.followUpDispatchId)
+    while (next && !seen.has(next.dispatchId)) {
+      if (delivered(next, facts[next.dispatchId])) {
+        return true
+      }
+      seen.add(next.dispatchId)
+      next = byId.get(next.followUpDispatchId)
+    }
+    return false
+  }
+  return relations.map((relation) =>
+    relation.reviewDecision === 'undecided' && !newerDelivery(relation)
+      ? { ...relation, reviewOpen: true }
+      : relation
+  )
+}
+
 export function dispatchState(
   relation: Relation,
   facts: DispatchFacts
@@ -128,7 +163,8 @@ export function dispatchState(
     if (awaiting === null) {
       return plain('done')
     }
-    return plain(relation.followUpDispatchId || facts.handedOnTo ? 'handed_on' : awaiting)
+    const followedUp = Boolean(relation.followUpDispatchId || facts.handedOnTo)
+    return plain(followedUp && !relation.reviewOpen ? 'handed_on' : awaiting)
   }
   if (final || worker === 'failed' || worker === 'circuit_broken') {
     return { state: 'failed', reason: final?.failureReason || facts.failureReason || '' }

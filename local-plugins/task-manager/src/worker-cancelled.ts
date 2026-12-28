@@ -1,7 +1,7 @@
 // cancelled.* 处理器：任务或子任务取消后，列出还在跑的会话，主人确认后逐个停。
 import { findSubtask, isDispatchId } from './domain/subtask-rules'
 import type { Task } from './domain/task-model'
-import { readCancelledSessions } from './integration/cancelled-reader'
+import { createCancelledMemory, readCancelledSessions } from './integration/cancelled-reader'
 import { hostCanStop, sendStop, STOP_OUTDATED } from './integration/orca-host-stop'
 import type { CancelledSessions } from './protocol'
 import { notFound, reason, type WorkerContext } from './worker-shared'
@@ -13,6 +13,7 @@ export function registerCancelledHandlers(context: WorkerContext): void {
   const { orca } = context
   /** 宿主回过「没有权限」：之后只给「打开」。 */
   let denied = false
+  const memory = createCancelledMemory()
   const stopState = (): CancelledSessions['stop'] =>
     !hostCanStop(orca) ? 'outdated' : denied ? 'denied' : 'ok'
 
@@ -29,6 +30,7 @@ export function registerCancelledHandlers(context: WorkerContext): void {
     }
     try {
       const sessions = await readCancelledSessions({
+        memory,
         tasks,
         task,
         subId,
@@ -65,7 +67,8 @@ export function registerCancelledHandlers(context: WorkerContext): void {
     const answer = await sendStop(orca, dispatchId)
     if (answer.ok) {
       log(`已停止 ${answer.detail}`)
-      return { ok: true as const }
+      const { helpersKeptOpen } = answer
+      return { ok: true as const, ...(helpersKeptOpen ? { helpersKeptOpen } : {}) }
     }
     denied ||= answer.denied
     log(`没停掉 ${answer.detail}`)

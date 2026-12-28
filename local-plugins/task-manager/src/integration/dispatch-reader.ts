@@ -5,6 +5,7 @@ import {
   classifyDispatches,
   toDispatchView,
   withKnownFollowUps,
+  withOpenReviews,
   type Awaiting,
   type Classified,
   type DispatchFacts,
@@ -50,6 +51,9 @@ function toRelation(raw: unknown): Relation | null {
     childWorkspaceId: text(raw.childWorkspaceId),
     followUpDispatchId: text(raw.followUpDispatchId),
     accepted: isRecord(raw.acceptance) || isRecord(raw.manualState),
+    ...(raw.reviewDecision === 'changes' || raw.reviewDecision === 'undecided'
+      ? { reviewDecision: raw.reviewDecision }
+      : {}),
     childSession: isRecord(raw.child) ? text(raw.child.sessionId) : '',
     parentSession: isRecord(raw.parent) ? text(raw.parent.sessionId) : '',
     ...(isRecord(raw.acceptance) ? { acceptedBy: text(raw.acceptance.by) } : {}),
@@ -263,7 +267,7 @@ export async function readDispatchProgress(options: {
   let shown: Classified[]
   // 查到续派会让新的派发归进来，查到没有新的为止。
   for (;;) {
-    shown = classifyDispatches(task, withKnownFollowUps(relations, facts))
+    shown = classifyDispatches(task, withOpenReviews(withKnownFollowUps(relations, facts), facts))
     // 只查没有结束记录或没缓存的；手动归类（含沿续派继承）且还不知道续派的要复查，每条最多每分钟一次。
     const pending = shown.filter(
       ({ relation, linked }) =>
