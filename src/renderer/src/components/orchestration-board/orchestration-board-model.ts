@@ -53,7 +53,7 @@ export {
 } from './orchestration-board-derive'
 
 /** Roots whose records are all older than this, and have no live dispatch left, read as archive-only. */
-export const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
+const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
 
 /**
  * What the board can tell about a worker's latest dispatch. `running` merges the dispatch states "dispatched" and

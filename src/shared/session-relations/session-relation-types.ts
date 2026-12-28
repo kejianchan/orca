@@ -1,4 +1,3 @@
-import type { BoardWorkspaceStatusId, BoardWorkspaceStatusMap } from './board-workspace-status'
 import type { SessionHookBlock, SessionHookBlockEntry } from './session-hook-block'
 import type {
   SessionRelationBoardFacts,
@@ -160,19 +159,12 @@ export type SessionRelationView = SessionRelation & {
 
 export type SessionRelationsResult = {
   relations: SessionRelationView[]
-  /** The board's own workspace statuses; absent from hosts that predate them. */
-  workspaceStatuses?: BoardWorkspaceStatusMap
   /** Every session with an undismissed hook block, including ones no dispatch row carries (a coordinator's own). */
   sessionHookBlocks?: SessionHookBlockEntry[]
 }
 
-/**
- * The board's manual writes share one channel: marking a dispatch completed, or picking a workspace's board status
- * (`workspaceId` + `boardStatus`), which never touches Orca's own workspace status.
- */
-export type SessionRelationManualStateArgs =
-  | { dispatchId: string; completed: boolean }
-  | { workspaceId: string; boardStatus: BoardWorkspaceStatusId }
+/** The board's manual write: marking a dispatch completed, or removing that mark. */
+export type SessionRelationManualStateArgs = { dispatchId: string; completed: boolean }
 
 /**
  * Why a dispatch cannot be marked completed: it can still change, it is completed already, or (`awaiting`) it finished
