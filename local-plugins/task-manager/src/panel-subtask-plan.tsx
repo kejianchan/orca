@@ -1,4 +1,4 @@
-// 子任务详情的方案页：已登记的各项，逐个查看、打开。
+// 子任务详情的方案页：已登记的文档和文字说明，逐个查看、打开；图片在原型页。
 import {
   Box,
   Button,
@@ -23,19 +23,17 @@ import {
   planFileKey,
   planFileVersion,
   planFilesAtom,
-  planImageView,
   planOpenErrorAtom,
   reloadPlan,
   togglePlanFile,
   type PlanFileEntry
 } from './panel-plan-state'
-import { SHOT_IMAGES } from './panel-ui'
 import type { SubPlanList } from './protocol'
 
 type PlanFileItem = SubPlanList['files'][number]
 type ItemProps = { taskId: string; subId: string; file: PlanFileItem; files: PlanFileItem[] }
 
-function Failure({
+export function Failure({
   title,
   message,
   retry
@@ -74,16 +72,9 @@ function FileBody({
   if (!content) {
     return <Skeleton shape="block" lines={3} label={`正在读取 ${name}`} />
   }
+  // 图片项不进方案页。
   if (content.kind === 'image') {
-    const image = planImageView(content, SHOT_IMAGES)
-    return 'src' in image ? (
-      // 按名字创建：旧版的类型与宿主都没有 source / zoom。
-      h('Image', { src: image.src, alt: name, source: 'data', zoom: true, size: 'md' })
-    ) : (
-      <Text size="xs" muted>
-        {hideHome(image.notice)}
-      </Text>
-    )
+    return null
   }
   return (
     <>
@@ -126,7 +117,7 @@ function PlanItem({ taskId, subId, file, files }: ItemProps) {
               </Text>
             ) : (
               <Text size="xs" weight="medium" truncate>
-                {file.kind === 'image' ? `原型图 ${name}` : name}
+                {name}
               </Text>
             )}
           </Box>
@@ -170,21 +161,26 @@ function PlanItem({ taskId, subId, file, files }: ItemProps) {
   )
 }
 
+const NoPlan = () => (
+  <Text size="xs" muted>
+    还没有登记方案
+  </Text>
+)
+
 export function PlanTab({ taskId, sub }: { taskId: string; sub: SubTask }) {
   if (!sub.plan) {
-    return (
-      <Text size="xs" muted>
-        还没有登记方案
-      </Text>
-    )
+    return <NoPlan />
   }
   const entry = read(planAtom)[sub.id]
   if (entry?.error) {
     return <Failure title="读不到方案" message={entry.error} retry={() => void reloadPlan()} />
   }
-  const files = entry?.list?.files
+  const files = entry?.list?.files.filter((file) => file.kind !== 'image')
   if (!files) {
     return <Skeleton shape="block" lines={3} label="正在读取方案" />
+  }
+  if (files.length === 0) {
+    return <NoPlan />
   }
   return (
     <Stack gap="sm">

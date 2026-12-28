@@ -1,4 +1,4 @@
-// 子任务详情：标题行（状态、指派与菜单）、描述、进展总览卡，进度 / 方案 / 用例 / 记录四个标签页。
+// 子任务详情：标题行（状态、指派与菜单）、描述、进展总览卡，进度 / 方案 / 原型 / 用例 / 记录五个标签页。
 import {
   Box,
   Button,
@@ -38,6 +38,7 @@ import { CasesTab } from './panel-subtask-cases'
 import { DispatchTab } from './panel-subtask-dispatches'
 import { SubtaskOverview } from './panel-subtask-overview'
 import { PlanTab } from './panel-subtask-plan'
+import { PrototypeTab } from './panel-subtask-prototype'
 import { SaveNotices, TaskShots } from './panel-task-shots'
 import { TitleRow } from './panel-title-row'
 
@@ -108,7 +109,7 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
         value={read(detailTabAtom)}
         onChange={(value) => {
           set(detailTabAtom, value)
-          if (value === 'plan') {
+          if (value === 'plan' || value === 'prototype') {
             void reloadPlan()
           } else if (value === 'acceptance') {
             void reloadDetailCases()
@@ -120,6 +121,9 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
         </Tab>
         <Tab value="plan" label="方案">
           <PlanTab taskId={task.id} sub={sub} />
+        </Tab>
+        <Tab value="prototype" label="原型">
+          <PrototypeTab taskId={task.id} sub={sub} />
         </Tab>
         <Tab value="acceptance" label="用例">
           <CasesTab task={task} sub={sub} />

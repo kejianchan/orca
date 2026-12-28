@@ -1,4 +1,4 @@
-// 子任务详情「方案」「用例」页的 `orca plugin check` / `shot` 场景，数据都是虚构的。
+// 子任务详情「方案」「原型」「用例」页的 `orca plugin check` / `shot` 场景，数据都是虚构的。
 import { set } from 'orca'
 import { passArmAtom } from './panel-pass-state'
 import { openErrorAtom } from './panel-progress-state'
@@ -69,7 +69,6 @@ const planScenario = () => {
       'text',
       'a-very-long-contract-file-name-that-has-to-truncate-at-the-narrowest-width.json'
     ),
-    file('f3', 'image', 'list.png'),
     file('f4', 'text', '')
   ]
   const plan = { path: files[0].path, by: 'Chen', at, files }
@@ -88,10 +87,50 @@ const planScenario = () => {
       'subtasks.plan': () => ({
         plan: { ...plan, files: files.map((item) => ({ ...item, openable: item.path !== '' })) }
       }),
+      'subtasks.planFile': () => ({ kind: 'text' as const, content: planDoc, truncated: false })
+    }
+  }
+}
+
+/** 原型页：多张图、长文件名，最后一张是显示不了的 gif。 */
+const prototypeScenario = () => {
+  const at = iso(-0.01)
+  const names = [
+    '列表-浅色.png',
+    '列表-深色.png',
+    '新建弹窗.png',
+    '详情页-很长的文件名会在格子里被截断-窄面板.png',
+    '空状态.png',
+    '加载动画.gif'
+  ]
+  const files = names.map((name, index) => ({
+    id: `p${index}`,
+    kind: 'image' as const,
+    path: `/Users/demo/Documents/workspace/demo/.plan/t-3/${name}`,
+    by: 'Chen',
+    at
+  }))
+  const plan = { path: files[0].path, by: 'Chen', at, files }
+  const tasks = withSubtasks.map((item) => ({
+    ...item,
+    ...(item.subtasks && {
+      subtasks: item.subtasks.map((sub) => (sub.id === 'sub-2' ? { ...sub, plan } : sub))
+    })
+  }))
+  const base = subtaskScenario(detailOf('sub-2'))
+  return {
+    ...base,
+    requests: {
+      ...base.requests,
+      'tasks.list': listOn('prototype', tasks),
+      'subtasks.plan': () => ({
+        plan: { ...plan, files: files.map((item) => ({ ...item, openable: true })) }
+      }),
+      // 示例数据没有真实图片文件，缩略图位置只占位。
       'subtasks.planFile': ({ fileId }: { fileId: string }) =>
-        fileId === 'f3'
-          ? { kind: 'image' as const, reason: '示例数据没有图片文件' }
-          : { kind: 'text' as const, content: planDoc, truncated: false }
+        fileId === 'p5'
+          ? { kind: 'image' as const, reason: '不是静态的 png / jpg / webp，请点「打开」查看' }
+          : { kind: 'image' as const, src: `plans/sub-2/${fileId}.png` }
     }
   }
 }
@@ -194,6 +233,7 @@ export const subtaskTabScenarios = {
   子任务可直接通过: directPassScenario(false),
   子任务直接通过确认: directPassScenario(true),
   子任务方案页: planScenario(),
+  子任务原型页: prototypeScenario(),
   子任务用例页: casesTabScenario('sub-2'),
   子任务用例页看父任务: casesTabScenario('sub-1')
 }

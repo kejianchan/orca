@@ -1,4 +1,4 @@
-// 子任务「方案」页：按当前登记读清单，展开了哪项才读哪项的内容。
+// 子任务「方案」「原型」页：按当前登记读清单；方案页展开了哪项才读哪项，原型页逐张读全部图片。
 import { atom, plugin, read, update, type PanelContext, type ReadonlyAtom } from 'orca'
 import { findSubtask } from './domain/subtask-rules'
 import { codeOf } from './panel-acceptance-reads'
@@ -61,17 +61,23 @@ const loading = new Set<string>()
 /** 每个清单 / 每项最后一次请求的序号：更早发出的回来得再晚也不写入。 */
 const latest = new Map<string, number>()
 
-type Shown = { taskId: string; subId: string; registered: string }
+type Shown = { taskId: string; subId: string; registered: string; tab: 'plan' | 'prototype' }
 
-/** 停在「方案」页时，当前要显示的登记。 */
+/** 同一时间只读一张图：单张可达 8 MB，一个子任务最多 50 张。 */
+let imageQueue: Promise<void> | null = null
+/** 切回原型页或按清单「重试」后要重读的图。 */
+const staleImages = new Set<string>()
+
+/** 停在「方案」或「原型」页时，当前要显示的登记。 */
 function shownPlan(): Shown | null {
   const detail = read(detailAtom)
-  if (!detail || read(draftAtom) || read(detailTabAtom) !== 'plan') {
+  const tab = read(detailTabAtom)
+  if (!detail || read(draftAtom) || (tab !== 'plan' && tab !== 'prototype')) {
     return null
   }
   const task = read(tasksAtom).find((t) => t.id === detail.taskId)
   const plan = task && findSubtask(task, detail.subId)?.plan
-  return plan ? { ...detail, registered: planKey(plan) } : null
+  return plan ? { ...detail, registered: planKey(plan), tab } : null
 }
 
 /** 同一请求在路上时不重发；返回的 isLatest 用来丢掉过时应答。 */
@@ -124,9 +130,10 @@ export function loadPlanFile(taskId: string, subId: string, file: PlanFileItem):
         update(planFilesAtom, (map) => ({ ...map, [key]: { version, content, error } }))
       }
     }
-    // 同一份内容重读时旧的留着，不闪占位块。
+    // 同一份内容重读时旧的留着，不闪占位块；图片换了登记也先留着旧图。
     const before = read(planFilesAtom)[key]
-    put(before?.version === version ? before.content : null, '')
+    const keep = before?.version === version || before?.content?.kind === 'image'
+    put(keep ? (before?.content ?? null) : null, '')
     try {
       put(await plugin.request('subtasks.planFile', { taskId, subId, fileId: file.id }), '')
     } catch (error) {
@@ -138,22 +145,71 @@ export function loadPlanFile(taskId: string, subId: string, file: PlanFileItem):
   })
 }
 
+/** 清单与当前登记对得上才返回。 */
+function shownFiles({ subId, registered }: Shown): PlanFileItem[] {
+  const list = read(planAtom)[subId]?.list
+  return list && planKey(list) === registered ? list.files : []
+}
+
+const isOutdated = (subId: string, file: PlanFileItem): boolean =>
+  read(planFilesAtom)[planFileKey(subId, file)]?.version !== planFileVersion(file)
+
+/** 原型页下一张要读的图；切走、隐藏或登记换了就自然停下。 */
+function nextImage(): { shown: Shown; file: PlanFileItem } | null {
+  const shown = visibility !== null && !read(visibility) ? null : shownPlan()
+  if (shown?.tab !== 'prototype') {
+    return null
+  }
+  const file = shownFiles(shown).find(
+    (item) =>
+      item.kind === 'image' &&
+      (staleImages.has(planFileKey(shown.subId, item)) || isOutdated(shown.subId, item))
+  )
+  return file ? { shown, file } : null
+}
+
+async function drainImages(): Promise<void> {
+  for (let next = nextImage(); next; next = nextImage()) {
+    const { shown, file } = next
+    staleImages.delete(planFileKey(shown.subId, file))
+    await loadPlanFile(shown.taskId, shown.subId, file)
+  }
+}
+
+function loadImages(): Promise<void> {
+  if (!imageQueue) {
+    const queue: Promise<void> = drainImages().finally(() => {
+      if (imageQueue === queue) {
+        imageQueue = null
+      }
+    })
+    imageQueue = queue
+  }
+  return imageQueue
+}
+
 /** 读正在显示的项；force 时读过的也重读。 */
 async function loadShownFiles(force: boolean): Promise<void> {
   const shown = shownPlan()
   if (!shown) {
     return
   }
-  const { taskId, subId, registered } = shown
-  const list = read(planAtom)[subId]?.list
-  if (!list || planKey(list) !== registered) {
+  const { taskId, subId, tab } = shown
+  if (tab === 'prototype') {
+    if (force) {
+      for (const file of shownFiles(shown)) {
+        staleImages.add(planFileKey(subId, file))
+      }
+    }
+    await loadImages()
     return
   }
   const choices = read(planChoiceAtom)
-  const wanted = list.files.filter(
+  const wanted = shownFiles(shown).filter(
     (file) =>
+      file.kind !== 'image' &&
       isPlanFileShown(subId, file, choices) &&
-      (force || read(planFilesAtom)[planFileKey(subId, file)]?.version !== planFileVersion(file))
+      (force || isOutdated(subId, file))
   )
   await Promise.all(wanted.map((file) => loadPlanFile(taskId, subId, file)))
 }
@@ -218,6 +274,8 @@ export function startPlan(ctx: PanelContext): void {
   visibility = ctx.visible
   loading.clear()
   latest.clear()
+  imageQueue = null
+  staleImages.clear()
   const timer = setInterval(() => void planTick(), TICK_MS)
   ctx.subscriptions.push({ dispose: () => clearInterval(timer) })
   void refresh().then(() => planTick())

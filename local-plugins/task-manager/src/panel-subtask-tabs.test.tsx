@@ -1,4 +1,4 @@
-// 子任务「方案」「用例」页里容易悄悄错掉的部分：旧请求盖新内容、登记变更作废、父任务回退。
+// 子任务「方案」「原型」「用例」页里容易悄悄错掉的部分：旧请求盖新内容、登记变更作废、父任务回退。
 import { afterEach, assert, mockHost, mount, test, type TestPanel } from 'orca/testing'
 import type { SubTask, Task } from './domain/task-model'
 import type { SubPlanFileContent } from './protocol'
@@ -179,6 +179,78 @@ test('正文截断时，只有能打开的项提示点「打开」', async () =>
     await view.unmount()
     panel = undefined
   }
+})
+
+test('原型页逐张读图，换了登记先留着旧图；方案页不列也不读图片', async () => {
+  const image = (id: string, time = at) => ({
+    id,
+    kind: 'image' as const,
+    path: `/work/${id}.png`,
+    by: 'Chen',
+    at: time
+  })
+  const files = [image('a'), image('b'), image('c')]
+  const register = (): void => {
+    sub.plan = { path: files[0].path, by: 'Chen', at, files: [...files] }
+  }
+  register()
+  const asked: string[] = []
+  const pending: (() => void)[] = []
+  const host = mockHost({
+    requests: {
+      'tasks.list': () => ({ tasks: [task] }),
+      'tasks.bots': () => ({ bots: [] }),
+      'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
+      'subtasks.plan': () => ({
+        plan: { ...sub.plan!, files: files.map((file) => ({ ...file, openable: true })) }
+      }),
+      'subtasks.planFile': ({ fileId }: { fileId: string }) => {
+        asked.push(fileId)
+        const src = `${fileId}-${asked.length}.png`
+        return new Promise<SubPlanFileContent>((resolve) =>
+          pending.push(() => resolve({ kind: 'image', src }))
+        )
+      }
+    }
+  })
+  const view = await mount(panelModule, { host, persisted: { plugin: detail } })
+  panel = view
+  const sources = (): unknown[] => view.findAll({ type: 'Image' }).map((el) => el.props.src)
+
+  await view.select({ type: 'Tabs' }, 'plan')
+  await view.settled()
+  assert.ok(view.find({ text: '还没有登记方案' }))
+  assert.deepEqual(asked, [])
+
+  const selected = view.select({ type: 'Tabs' }, 'prototype')
+  await pause()
+  // 上一张没回来前不读下一张，定时检查也不插队。
+  const ticked = planTick()
+  await pause()
+  assert.deepEqual(asked, ['a'])
+  for (let i = 0; i < 3; i += 1) {
+    pending[i]()
+    await pause()
+  }
+  await Promise.all([selected, ticked])
+  await view.settled()
+  assert.deepEqual(asked, ['a', 'b', 'c'])
+  assert.deepEqual(sources(), ['a-1.png', 'b-2.png', 'c-3.png'])
+
+  files[1] = image('b', '2026-12-02T00:00:00.000Z')
+  register()
+  const posted = view.post('tasks.changed', { count: 1 })
+  await pause()
+  const updated = planTick()
+  await pause()
+  assert.deepEqual(asked, ['a', 'b', 'c', 'b'])
+  assert.deepEqual(sources(), ['a-1.png', 'b-2.png', 'c-3.png'])
+  assert.equal(view.find({ type: 'Skeleton' }), null)
+  pending[3]()
+  await Promise.all([posted, updated])
+  await view.settled()
+  assert.deepEqual(sources(), ['a-1.png', 'b-4.png', 'c-3.png'])
+  assert.deepEqual(view.errors, [])
 })
 
 test('宿主画不了图时只给文字，原因用后台返回的', () => {
