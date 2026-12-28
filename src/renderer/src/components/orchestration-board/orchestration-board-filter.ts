@@ -1,4 +1,5 @@
-import { boardNodeTitle, type BoardNode, type BoardStatus } from './orchestration-board-model'
+import type { BoardNode, BoardStatus } from './orchestration-board-model'
+import { boardNodeTitle } from './orchestration-board-node-title'
 
 export type BoardFilter = { query: string; statuses: ReadonlySet<BoardStatus> }
 

@@ -36,6 +36,7 @@ import {
   boardNodeNeedsAttention,
   boardOpenReview
 } from './orchestration-board-delivery-review'
+import { boardNodeTitle } from './orchestration-board-node-title'
 
 export type { BoardInheritedAcceptance } from './orchestration-board-parent-settlement'
 
@@ -82,6 +83,7 @@ export {
   isBoardFilterActive,
   type BoardFilter
 } from './orchestration-board-filter'
+export { boardNodeTitle }
 
 /** One dispatch the parent sent to this conversation; a worker can be dispatched again for follow-ups. */
 export type BoardDispatch = {
@@ -180,15 +182,6 @@ function emptyCounts(): Record<BoardStatus, number> {
 
 export function boardAgentLabel(agent: string): string {
   return isAiVaultAgent(agent) ? aiVaultAgentLabel(agent) : agent
-}
-
-function shortId(sessionId: string): string {
-  return sessionId.length > 8 ? sessionId.slice(0, 8) : sessionId
-}
-
-export function boardNodeTitle(node: BoardNode): string {
-  const title = node.session?.title.trim()
-  return title ? title : shortId(node.id)
 }
 
 /**
