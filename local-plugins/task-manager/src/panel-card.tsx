@@ -17,21 +17,18 @@ import { PRIORITY_LABELS, type Task } from './domain/task-model'
 import { Acceptance } from './panel-acceptance'
 import { readExpandedCard } from './panel-acceptance-state'
 import { AssignControl, AssignError, ReassignHint, isPicking } from './panel-assign'
+import { CancelledSessionList } from './panel-cancelled'
 import { CardDispatches, dispatchTabLabel } from './panel-card-dispatches'
 import { DueBadge, MetaLine, PriorityPill, SubtaskLine } from './panel-card-lines'
 import { MenuButton, MenuRows, type MenuTarget } from './panel-card-menu'
 import { CardRecords } from './panel-card-records'
 import { formatDateTime, subtaskCounts } from './panel-format'
 import { toggleCard } from './panel-progress-state'
-import {
-  cardTabAtom,
-  changeStatus,
-  expandedAtom,
-  openEdit,
-  pressDelete,
-  releaseTask
-} from './panel-state'
+import { RegistrationNotice } from './panel-registration-notice'
+import { ReleaseSkipConfirm, dropReleaseSkip } from './panel-release-skip'
+import { cardTabAtom, expandedAtom, openEdit, pressDelete, releaseTask } from './panel-state'
 import { StatusControl } from './panel-status'
+import { requestStatus } from './panel-status-request'
 import { SubtaskSection } from './panel-subtasks'
 import { TaskShots } from './panel-task-shots'
 import { TitleRow } from './panel-title-row'
@@ -50,7 +47,7 @@ function CardTitle({ task }: { task: Task }) {
           itemKey={task.key}
           status={task.status}
           needsRelease={task.needsRelease}
-          onChange={(status) => void changeStatus(task.id, status)}
+          onChange={(status) => void requestStatus(task, status)}
         />
       )}
       <AssignControl compact task={task} />
@@ -64,6 +61,9 @@ function CardTitle({ task }: { task: Task }) {
           variant="ghost"
           size="xs"
           onPress={() => {
+            if (expanded) {
+              dropReleaseSkip(task.id)
+            }
             toggleCard(task.id)
             readExpandedCard(task.id)
           }}
@@ -181,6 +181,9 @@ export function TaskCard({ task, day }: { task: Task; day: string }) {
       <ReassignHint task={task} />
       <AssignError id={task.id} />
       <ReleaseLine task={task} />
+      <ReleaseSkipConfirm task={task} />
+      <RegistrationNotice task={task} />
+      <CancelledSessionList id={task.id} status={task.status} />
       {expanded ? (
         <Details task={task} day={day} />
       ) : (

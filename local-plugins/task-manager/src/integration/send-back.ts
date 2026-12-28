@@ -173,7 +173,7 @@ async function save(
 /** 这次请求里有那次已经发出去的用例。 */
 function alreadySent({ sendBack }: Sent, request: SendBackRequest): boolean {
   return (
-    sendBack.registered === registrationId({ ...request, by: '', at: '' }) &&
+    sendBack.registered === registrationId(request) &&
     sendBack.runId === request.runId &&
     request.caseIds.some((id) => sendBack.caseIds.includes(id))
   )

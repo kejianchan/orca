@@ -51,6 +51,7 @@ function toRelation(raw: unknown): Relation | null {
     followUpDispatchId: text(raw.followUpDispatchId),
     accepted: isRecord(raw.acceptance) || isRecord(raw.manualState),
     childSession: isRecord(raw.child) ? text(raw.child.sessionId) : '',
+    parentSession: isRecord(raw.parent) ? text(raw.parent.sessionId) : '',
     ...(isRecord(raw.acceptance) ? { acceptedBy: text(raw.acceptance.by) } : {}),
     finalState:
       final && (status === 'completed' || status === 'failed' || status === 'circuit_broken')

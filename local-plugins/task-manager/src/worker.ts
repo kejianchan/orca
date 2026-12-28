@@ -21,6 +21,7 @@ import {
 } from './storage/task-file-store'
 import { removePlans } from './storage/plan-store'
 import { registerAcceptanceHandlers } from './worker-acceptance'
+import { registerCancelledHandlers } from './worker-cancelled'
 import { registerPlanHandlers } from './worker-plan'
 import { registerProgressHandlers } from './worker-progress'
 import { createSyncedLinker, recordEnabledTimes, registerSyncHandlers } from './worker-sync'
@@ -127,6 +128,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   registerSyncHandlers(context, sync)
   registerAcceptanceHandlers(context)
   registerShotHandlers(context)
+  registerCancelledHandlers(context)
   const inflightAssign = new Set<string>()
   // 激活时不写数据目录，否则 orca plugin test / check 也会写到真实数据目录。
   // 回写脚本除指派、子任务与验收设置改动外，启动后第一次读列表时也同步一次：

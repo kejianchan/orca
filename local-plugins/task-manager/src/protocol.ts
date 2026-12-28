@@ -108,6 +108,27 @@ export type BotInfo = {
   paused: boolean
 }
 
+/** 任务或子任务取消后还在跑的一条会话。 */
+export type CancelledSession = {
+  dispatchId: string
+  /** 取不到为空串。 */
+  title: string
+  /** 工作区目录名。 */
+  workspace: string
+  startedAt: string
+  /** 它派出的、还没结束的下级会话总数（含各层）。 */
+  helpers: number
+  /** 同一会话还关联着的、没取消没完成的子任务。 */
+  alsoFor: { key: string; title: string }[]
+}
+
+/** outdated：Orca 没有停止接口；denied：没批准权限。两者都只能打开。 */
+export type CancelledSessions = {
+  stop: 'ok' | 'outdated' | 'denied'
+  sessions: CancelledSession[]
+  error?: string
+}
+
 declare module 'orca' {
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declare module 声明合并只对 interface 生效
   interface PluginRequests {
@@ -120,6 +141,16 @@ declare module 'orca' {
     'tasks.delete': { input: { id: string }; output: { ok: true } }
     /** 主人登记已发版：待发布 → 已完成。任务不存在 'not_found'；状态不是「待发布」'invalid'。 */
     'tasks.release': { input: { id: string }; output: Task }
+    /** 只读；任务或子任务不是「已取消」时 sessions 为空。 */
+    'cancelled.sessions': {
+      input: { taskId: string; subId: string | null }
+      output: CancelledSessions
+    }
+    /** 只停当时列表里的；reason 是给人看的中文。 */
+    'cancelled.stop': {
+      input: { taskId: string; subId: string | null; dispatchId: string }
+      output: { ok: true } | { ok: false; reason: string }
+    }
     /**
      * 实时读取 `orca bot list`；读取失败抛 code 'orca_unavailable' + 中文 message。
      * 本机 Orca 太旧、没有给 Bot 发消息的宿主方法（bots.handoff，Orca >= 1.4.319）时抛

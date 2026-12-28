@@ -14,6 +14,7 @@ import {
   type TaskStatus
 } from './task-model'
 import { dayNumber, isValidDate } from './task-date'
+import { isFinished, stampAccepted } from './registration-change'
 
 export { formatLocalDate, isValidDate } from './task-date'
 
@@ -151,6 +152,7 @@ export function createTask(
     assignee: null,
     assignHistory: [],
     activity: [],
+    ...(isFinished(value.status) ? { acceptedAs: null } : {}),
     createdAt: context.now,
     updatedAt: context.now
   }
@@ -189,12 +191,19 @@ export function applyPatch(
   }
   const next: Task = { ...task, ...result.value, updatedAt: now }
   if (next.status !== task.status) {
+    // 需要发版的任务没经过「待发布」就完成：面板已确认过，记录里写明。
+    const skipped =
+      actor === OWNER_NAME &&
+      next.needsRelease === true &&
+      next.status === 'done' &&
+      task.status !== 'release'
+    const note = skipped ? '未登记发版' : ''
     next.activity = [
       ...task.activity,
-      { at: now, by: actor, action: 'status', from: task.status, to: next.status, note: '' }
+      { at: now, by: actor, action: 'status', from: task.status, to: next.status, note }
     ]
   }
-  return { ok: true, task: next }
+  return { ok: true, task: stampAccepted(task.status, next, now) }
 }
 
 /** 指派成功后的任务：记 assignee、追加历史与一条 assign 操作记录；仅「待处理」自动转「进行中」（写进该记录的 note）。 */

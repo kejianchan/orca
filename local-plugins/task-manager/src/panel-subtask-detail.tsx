@@ -18,13 +18,14 @@ import type { SubTask, Task } from './domain/task-model'
 import { reloadDetailCases } from './panel-acceptance-state'
 import { AssignControl, AssignError, ReassignHint, isPicking } from './panel-assign'
 import { loadBots } from './panel-assign-state'
+import { CancelledSessionList } from './panel-cancelled'
 import { MenuButton, MenuRows, type MenuTarget } from './panel-card-menu'
 import { RecordLog } from './panel-card-records'
 import { reloadPlan } from './panel-plan-state'
 import { loadProgress } from './panel-progress-state'
+import { RegistrationNotice } from './panel-registration-notice'
 import {
   actionErrorAtom,
-  changeSubStatus,
   closeDetail,
   detailTabAtom,
   openSubEdit,
@@ -32,6 +33,7 @@ import {
   refresh
 } from './panel-state'
 import { StatusControl } from './panel-status'
+import { requestSubStatus } from './panel-status-request'
 import { CasesTab } from './panel-subtask-cases'
 import { DispatchTab } from './panel-subtask-dispatches'
 import { SubtaskOverview } from './panel-subtask-overview'
@@ -73,7 +75,7 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
             compact
             itemKey={sub.key}
             status={sub.status}
-            onChange={(status) => void changeSubStatus(task.id, sub.id, status)}
+            onChange={(status) => void requestSubStatus(task.id, sub.id, status)}
           />
         )}
         <AssignControl compact task={task} sub={sub} />
@@ -84,6 +86,8 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
       <MenuRows target={menu} />
       <ReassignHint task={task} sub={sub} />
       <AssignError id={sub.id} />
+      <RegistrationNotice task={task} sub={sub} />
+      <CancelledSessionList id={sub.id} status={sub.status} sub />
       <SaveNotices />
       {actionError ? (
         <Callout tone="danger" title="操作失败">

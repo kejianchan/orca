@@ -14,6 +14,8 @@ export type Relation = {
   accepted: boolean
   /** 执行方会话，取不到为空串。 */
   childSession?: string
+  /** 派出它的会话（执行方的会话编号），取不到为空串。 */
+  parentSession?: string
   /** 正式验收记录的记录人；没有记录时缺省。 */
   acceptedBy?: string
   finalState: {
