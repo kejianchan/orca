@@ -11,10 +11,13 @@ import { botOfCaller } from '../../../../../bots/bot-of-caller'
 import {
   checkFollowUpReview,
   reviewNotApplicable,
-  settleFollowUpReview,
   type FollowUpReviewPlan,
   type FollowUpSender
 } from '../../../../../session-relations/follow-up-review'
+import {
+  settleFollowUpReview,
+  type SettledFollowUpReview
+} from '../../../../../session-relations/follow-up-review-settle'
 import {
   deferFollowUpReview,
   recordDeferredFollowUpReview
@@ -36,6 +39,7 @@ export type PreparedFollowUpReview = {
   sender: FollowUpSender
   /** The owner's records and undos on the delivery before the send went out. */
   ownerMark: number
+  questionOwnerMark?: number
 }
 
 type ReviewParams = {
@@ -78,6 +82,7 @@ export function prepareFollowUpReview(
   const sender = senderOf(ctx)
   const checked = checkFollowUpReview(db, {
     dispatchId: followUp.latest.id,
+    ...(dispatchId ? { addressed: dispatchId } : {}),
     ...(review ? { review } : {}),
     sender
   })
@@ -85,7 +90,21 @@ export function prepareFollowUpReview(
     throw new OrchestrationError(checked.code, checked.message, { effectsApplied: false })
   }
   const { plan } = checked
-  return plan ? { plan, sender, ownerMark: readOwnerMark(db, plan.dispatchId) } : null
+  return plan ? prepared(db, plan, sender) : null
+}
+
+function prepared(
+  db: OrchestrationDb,
+  plan: NonNullable<FollowUpReviewPlan>,
+  sender: FollowUpSender
+): PreparedFollowUpReview {
+  const { question } = plan
+  return {
+    plan,
+    sender,
+    ownerMark: readOwnerMark(db, plan.dispatchId),
+    ...(question ? { questionOwnerMark: readOwnerMark(db, question.dispatchId) } : {})
+  }
 }
 
 /** Orca's resend of unread mail never records an acceptance: it counts as not decided yet. */
@@ -94,11 +113,7 @@ export function prepareResendReview(
   dispatchId: string
 ): PreparedFollowUpReview | null {
   const checked = checkFollowUpReview(db, { dispatchId, sender: 'orca' })
-  if (!checked.ok || !checked.plan) {
-    return null
-  }
-  const { plan } = checked
-  return { plan, sender: 'orca', ownerMark: readOwnerMark(db, plan.dispatchId) }
+  return checked.ok && checked.plan ? prepared(db, checked.plan, 'orca') : null
 }
 
 function recorderOf(ctx: Partial<RpcContext> & Pick<RpcContext, 'runtime'>): string {
@@ -130,6 +145,9 @@ export async function recordFollowUpReview(
       followUpDispatchId,
       followUpTitle: followUp.title,
       ownerMark: prepared.ownerMark,
+      ...(prepared.questionOwnerMark === undefined
+        ? {}
+        : { questionOwnerMark: prepared.questionOwnerMark }),
       by: sender === 'person' ? 'owner' : recorderOf(ctx),
       ...(chatSessionId ? { chatSessionId } : {})
     }
@@ -154,36 +172,58 @@ export async function recordFollowUpReview(
       })
     }
     // Nothing to record by hand: a record now would stand even if the start then failed.
-    return {
-      dispatchId: plan.dispatchId,
+    const waiting = {
       recorded: null,
       error: 'The follow-up has not confirmed that it started; Orca records this once it does.'
     }
+    return {
+      dispatchId: plan.dispatchId,
+      ...waiting,
+      ...(plan.question ? { question: { dispatchId: plan.question.dispatchId, ...waiting } } : {})
+    }
   } catch (error) {
+    const failed = { recorded: null, error: error instanceof Error ? error.message : String(error) }
     return receiptOf(plan, {
-      recorded: null,
-      error: error instanceof Error ? error.message : String(error)
+      ...failed,
+      ...(plan.question ? { question: { dispatchId: plan.question.dispatchId, ...failed } } : {})
     })
   }
 }
 
-function receiptOf(
-  plan: NonNullable<FollowUpReviewPlan>,
-  outcome: Pick<FollowUpReviewReceipt, 'recorded' | 'error'> & { ownerActed?: true }
-): FollowUpReviewReceipt {
+type RecordedDelivery = Omit<FollowUpReviewReceipt, 'question'>
+
+function deliveryReceipt(
+  delivery: { dispatchId: string; awaiting: 'review' | 'reply'; decision: DispatchReviewDecision },
+  outcome: Pick<RecordedDelivery, 'recorded' | 'error'> & { ownerActed?: true }
+): RecordedDelivery {
   // What the owner did stands: there is nothing left to record by hand.
-  const { ownerActed, ...settled } = outcome
-  const { dispatchId, awaiting, decision } = plan
+  const { ownerActed, recorded, error } = outcome
+  const { dispatchId, awaiting, decision } = delivery
   const accept = `orca orchestration accept --dispatch ${dispatchId}`
   const acceptanceMeant =
     decision === 'accepted' || (decision === 'changes' && awaiting === 'reply')
   return {
     dispatchId,
-    ...settled,
-    ...(settled.recorded === 'accepted' || settled.recorded === 'answered'
+    recorded,
+    ...(error ? { error } : {}),
+    ...(recorded === 'accepted' || recorded === 'answered'
       ? { undoCommand: `${accept} --undo` }
       : {}),
-    ...(settled.error && acceptanceMeant && !ownerActed ? { recordCommand: accept } : {})
+    ...(error && acceptanceMeant && !ownerActed ? { recordCommand: accept } : {})
+  }
+}
+
+/** Each delivery spoken about, with its own commands. */
+function receiptOf(
+  plan: NonNullable<FollowUpReviewPlan>,
+  settled: SettledFollowUpReview
+): FollowUpReviewReceipt {
+  const { question } = settled
+  return {
+    ...deliveryReceipt(plan, settled),
+    ...(plan.question && question
+      ? { question: deliveryReceipt({ ...plan.question, awaiting: 'reply' }, question) }
+      : {})
   }
 }
 

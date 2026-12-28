@@ -217,6 +217,9 @@ export function parseRelations(text: string): SessionRelation[] | null {
         ...(manualState ? { manualState } : {}),
         ...(acceptance ? { acceptance } : {}),
         ...(followUpDispatchId ? { followUpDispatchId } : {}),
+        ...('followUpFailed' in entry && entry.followUpFailed === true
+          ? { followUpFailed: true as const }
+          : {}),
         ...(reviewDecision ? { reviewDecision } : {}),
         ...(helperDecisions.length > 0 ? { helperDecisions } : {})
       })

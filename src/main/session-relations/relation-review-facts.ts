@@ -7,6 +7,7 @@ import type {
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import {
+  followUpsFailed,
   hasNewerDelivery,
   isContinued,
   isOpenDelivery,
@@ -68,6 +69,17 @@ export async function mirrorDispatchReviewFacts(
   await store.setReviewDecisions(
     [...decisions].map(([dispatchId, reviewDecision]) => ({ dispatchId, reviewDecision }))
   )
+  const facts = readDeliveryFacts(
+    db,
+    relations.map((relation) => relation.dispatchId),
+    relations
+  )
+  await store.setFollowUpFailed(
+    relations.flatMap(({ dispatchId }) => {
+      const failed = followUpsFailed(facts, dispatchId)
+      return failed === undefined ? [] : [{ dispatchId, failed }]
+    })
+  )
   await store.setHelperDecisions(
     [...liveHelperDecisions(db, relations)].map(([dispatchId, helperDecisions]) => ({
       dispatchId,
@@ -104,7 +116,10 @@ export function withReviewFacts(
     const helper = byId.get(item.dispatchId)
     // Without a record its answer could never be recorded once its row is gone.
     return Boolean(
-      helper && !helper.acceptance && !helper.followUpDispatchId && !accepted.has(item.dispatchId)
+      helper &&
+      !helper.acceptance &&
+      (!helper.followUpDispatchId || helper.followUpFailed) &&
+      !accepted.has(item.dispatchId)
     )
   }
   // Built once: without a database the records alone answer.

@@ -24,6 +24,8 @@ export type FollowUpReviewReceipt = {
   undoCommand?: string
   /** Records by hand what Orca could not. */
   recordCommand?: string
+  /** A newer question of the same chain, which waited beside the delivery above. */
+  question?: Omit<FollowUpReviewReceipt, 'question'>
 }
 
 /** A main chat's finished dispatch that still waits on the owner. */

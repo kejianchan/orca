@@ -118,6 +118,8 @@ export type SessionRelation = {
    * handed on after its row is retired; absent while no follow-up has been dispatched.
    */
   followUpDispatchId?: string
+  /** Every follow-up failed or stopped; kept for follow-ups that have no record of their own to say so. */
+  followUpFailed?: true
   /** What the follow-up said about this delivery when it was not accepted; an acceptance outranks it. */
   reviewDecision?: 'changes' | 'undecided'
   /** A follow-up exists but did not take this delivery over: it still waits on the owner. Computed on read. */

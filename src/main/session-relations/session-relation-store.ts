@@ -231,6 +231,28 @@ export class SessionRelationStore {
     return filled
   }
 
+  /** Marks or unmarks that every follow-up of a recorded dispatch failed; returns how many changed. */
+  async setFollowUpFailed(
+    entries: readonly { dispatchId: string; failed: boolean }[]
+  ): Promise<number> {
+    const map = await this.load()
+    let changed = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      if (!existing || Boolean(existing.followUpFailed) === entry.failed) {
+        continue
+      }
+      const { followUpFailed: _replaced, ...rest } = existing
+      map.set(key, entry.failed ? { ...rest, followUpFailed: true } : rest)
+      changed++
+    }
+    if (changed > 0) {
+      await this.persist(map)
+    }
+    return changed
+  }
+
   /** Keeps what a follow-up said about a recorded delivery; returns how many changed. */
   async setReviewDecisions(
     entries: readonly { dispatchId: string; reviewDecision: 'changes' | 'undecided' }[]

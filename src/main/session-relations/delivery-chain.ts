@@ -27,6 +27,8 @@ export type DeliveryFacts = {
   node: (dispatchId: string) => ChainNode | undefined
   accepted: (dispatchId: string) => boolean
   decision: (dispatchId: string) => DispatchOpenReviewDecision | undefined
+  /** The record says every follow-up failed, for when theirs can no longer be read. */
+  followUpFailed: (dispatchId: string) => boolean
   /** A follow-up whose start nobody has seen yet. */
   unconfirmed: (dispatchId: string) => boolean
 }
@@ -108,6 +110,7 @@ export function readDeliveryFacts(
     node: (id) => nodes.get(id),
     accepted: (id) => accepted.has(id) || Boolean(records.get(id)?.acceptance),
     decision: (id) => decisions.get(id) ?? records.get(id)?.reviewDecision,
+    followUpFailed: (id) => Boolean(records.get(id)?.followUpFailed),
     unconfirmed: (id) => deferred.has(id) || starting.has(id)
   }
 }
@@ -140,9 +143,12 @@ export function hasNewerDelivery(facts: DeliveryFacts, dispatchId: string): bool
   )
 }
 
+const hasFailed = (status: string | undefined): boolean =>
+  status === 'failed' || status === 'circuit_broken'
+
 /** A follow-up that started: not failed or stopped, and seen to start unless it has already finished. */
 function hasStarted(facts: DeliveryFacts, id: string, status: string | undefined): boolean {
-  if (status === 'failed' || status === 'circuit_broken') {
+  if (hasFailed(status)) {
     return false
   }
   return status === 'completed' || !facts.unconfirmed(id)
@@ -150,7 +156,22 @@ function hasStarted(facts: DeliveryFacts, id: string, status: string | undefined
 
 /** Whether some later follow-up started, so the work moved on from this dispatch. */
 export function isContinued(facts: DeliveryFacts, dispatchId: string): boolean {
-  return followersOf(facts, dispatchId).some(({ id, node }) => hasStarted(facts, id, node?.status))
+  const failed = facts.followUpFailed(dispatchId)
+  // One nothing is known of counts as started, unless the record says they all failed.
+  return followersOf(facts, dispatchId).some(
+    ({ id, node }) => (node !== undefined || !failed) && hasStarted(facts, id, node?.status)
+  )
+}
+
+/** What the follow-ups that can still be read say: undefined leaves a record's mark as it is. */
+export function followUpsFailed(facts: DeliveryFacts, dispatchId: string): boolean | undefined {
+  const followers = followersOf(facts, dispatchId)
+  if (followers.some(({ id, node }) => node && hasStarted(facts, id, node.status))) {
+    return false
+  }
+  return followers.length > 0 && followers.every(({ node }) => hasFailed(node?.status))
+    ? true
+    : undefined
 }
 
 /**

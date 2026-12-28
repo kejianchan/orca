@@ -41,6 +41,9 @@ vi.mock(
   })
 )
 
+// Kept real; watched so a test can await the record the start wait runs on its own.
+vi.mock('../../../../../session-relations/deferred-follow-up-review', { spy: true })
+
 const WORKER = testOrcaSessionId('9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d')
 const HELPER = testOrcaSessionId('1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e')
 let h: SessionCallerHarness
@@ -88,8 +91,6 @@ function finished(
   })
   return dispatch.id
 }
-
-const flush = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 const send = (dispatchId: string, more: Record<string, unknown> = {}) =>
   dispatcher.dispatch(
@@ -276,12 +277,39 @@ for (const state of ['ready', 'starting', 'outcome_unknown']) {
       receipt: { dispatchId: followUp, state },
       title: 'Round two'
     })
-    if (state !== 'ready') {
+    // Each path ends in its own way: at once, when the start wait ends, or when the follow-up is seen to start.
+    if (state === 'starting') {
+      const recording = vi.mocked(recordDeferredFollowUpReview)
+      await vi.waitFor(() => expect(recording).toHaveBeenCalled())
+      await Promise.all(recording.mock.results.map((result) => result.value))
+    } else if (state === 'outcome_unknown') {
       await recordDeferredFollowUpReview(h.db, store, followUp)
     }
-    await flush()
 
     expect(getDispatchAcceptance(h.db, dispatchId)).toBeUndefined()
     expect(review).not.toHaveProperty('recordCommand')
   })
 }
+
+it('reports both deliveries, each with its own undo command', async () => {
+  const result = finished(WORKER, 'review', { kind: 'session', orcaSessionId: SESSION_X })
+  const question = finished(HELPER, 'reply', { kind: 'session', orcaSessionId: SESSION_X })
+  h.db.db
+    .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
+    .run(result, question)
+  h.db.db
+    .prepare(
+      "INSERT INTO dispatch_review_decisions (dispatch_id, decision, decided_at) VALUES (?, 'undecided', 1)"
+    )
+    .run(result)
+
+  const receipt = resultOf(await send(question, { review: 'accepted' }))
+
+  const undo = (id: string) => `orca orchestration accept --dispatch ${id} --undo`
+  expect(receipt.review).toEqual({
+    dispatchId: result,
+    recorded: 'accepted',
+    undoCommand: undo(result),
+    question: { dispatchId: question, recorded: 'answered', undoCommand: undo(question) }
+  })
+})

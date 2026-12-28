@@ -239,13 +239,6 @@ export function readDeferredFollowUps(db: DbHandle): Set<string> {
   )
 }
 
-/** Voids every choice still waiting to be recorded on this delivery. */
-export function dropDeferredReviews(db: DbHandle, dispatchId: string): void {
-  if (hasTable(db, 'dispatch_review_deferred')) {
-    db.db.prepare('DELETE FROM dispatch_review_deferred WHERE dispatch_id = ?').run(dispatchId)
-  }
-}
-
 /** How often this delivery was recorded or undone; a follow-up compares it with what it saw when sent. */
 export function readOwnerMark(db: DbHandle, dispatchId: string): number {
   if (!hasTable(db, 'dispatch_review_owner_marks')) {

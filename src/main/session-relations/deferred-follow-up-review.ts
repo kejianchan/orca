@@ -2,23 +2,36 @@
 // waiting list, and the choice is recorded once the follow-up is seen to have started.
 import {
   keepDeferredReview,
+  readOwnerMark,
   takeDeferredReview
 } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { notifyChatReviewsChanged } from './chat-reviews'
-import { settleFollowUpReview, type FollowUpReviewPlan } from './follow-up-review'
+import type { FollowUpReviewPlan } from './follow-up-review'
+import { settleFollowUpReview, type ReviewedFollowUp } from './follow-up-review-settle'
 import { readDispatchRows, type DbHandle } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
 
-type FollowUp = Parameters<typeof settleFollowUpReview>[3]
-type Choice = { plan: NonNullable<FollowUpReviewPlan>; followUp: FollowUp }
+type Choice = { plan: NonNullable<FollowUpReviewPlan>; followUp: ReviewedFollowUp }
 
+/** The owner's marks travel with the choice: whatever they record or undo afterwards outranks it. */
 export function deferFollowUpReview(
   db: DbHandle,
   plan: NonNullable<FollowUpReviewPlan>,
-  followUp: FollowUp
+  followUp: ReviewedFollowUp
 ): void {
-  const { dispatchId } = plan
-  const choice: Choice = { plan, followUp }
+  const { dispatchId, question } = plan
+  const choice: Choice = {
+    plan,
+    followUp: {
+      ...followUp,
+      ownerMark: followUp.ownerMark ?? readOwnerMark(db, dispatchId),
+      ...(question
+        ? {
+            questionOwnerMark: followUp.questionOwnerMark ?? readOwnerMark(db, question.dispatchId)
+          }
+        : {})
+    }
+  }
   keepDeferredReview(db, {
     followUpDispatchId: followUp.followUpDispatchId,
     dispatchId,
@@ -39,9 +52,15 @@ export async function recordDeferredFollowUpReview(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `deferFollowUpReview` writes it.
   const { plan, followUp } = JSON.parse(kept) as Choice
-  const { error } = await settleFollowUpReview(db, store, plan, followUp)
-  if (error) {
-    console.warn('[session-relations] a follow-up review was not recorded:', plan.dispatchId, error)
+  const settled = await settleFollowUpReview(db, store, plan, followUp)
+  for (const error of [settled.error, settled.question?.error]) {
+    if (error) {
+      console.warn(
+        '[session-relations] a follow-up review was not recorded:',
+        plan.dispatchId,
+        error
+      )
+    }
   }
   notifyChatReviewsChanged()
 }

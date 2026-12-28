@@ -1,81 +1,39 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import {
+  createFollowUpWorld,
+  followUp,
+  MAIN,
+  type FollowUpWorld
+} from './follow-up-chain.test-fixture'
 import { deferFollowUpReview, recordDeferredFollowUpReview } from './deferred-follow-up-review'
 import { checkFollowUpReview, settleFollowUpReview } from './follow-up-review'
 import { listUnsettledHelperDecisions } from './helper-decisions'
 import { listPendingReviews } from './pending-reviews'
+import { archiveSettledDispatchOutcomes } from './session-relation-dispatch-state'
 import { withReviewFacts } from './relation-review-facts'
 import {
   acceptPluginSessionRelationDispatch,
   acceptSessionRelationDispatch
 } from './session-relation-accept'
-import { SessionRelationStore } from './session-relation-store'
+import type { SessionRelationStore } from './session-relation-store'
 
-const MAIN = '00000000-0000-4000-8000-000000000001'
-let dir: string
+let world: FollowUpWorld
 let db: OrchestrationDb
 let store: SessionRelationStore
+let dispatched: FollowUpWorld['dispatched']
+let waiting: FollowUpWorld['waiting']
 
-type Link = {
-  follows?: string
-  status?: 'completed' | 'failed' | 'dispatched'
-  awaiting?: 'review' | 'reply'
-  creator?: string
-}
-
-async function dispatched(link: Link = {}): Promise<string> {
-  const { follows = null, status = 'completed', awaiting, creator = null } = link
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: 'Export' })
-  const id = db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: `term_${task.id}`,
-    creator: { kind: 'system' },
-    maxDepth: 3
-  }).id
-  db.db
-    .prepare('UPDATE tasks SET result = ? WHERE id = ?')
-    .run(JSON.stringify(awaiting ? { awaiting } : {}), task.id)
-  db.db
-    .prepare(
-      `UPDATE dispatch_contexts SET status = ?, completed_at = '2026-12-20 08:00:00',
-       creator_orca_session_id = ?, creator_dispatch_id = ?, follow_up_of_dispatch_id = ?
-       WHERE id = ?`
-    )
-    .run(status, MAIN, creator, follows, id)
-  await store.record({
-    dispatchId: id,
-    parent: { agent: 'claude', sessionId: 'main' },
-    child: { agent: 'claude', sessionId: `child-${id}` },
-    recordedAt: 1,
-    parentOrcaSessionId: MAIN
-  })
-  return id
-}
-
-const waiting = async (): Promise<string[]> =>
-  (await listPendingReviews(db, store, { chatSessionId: MAIN, home: false, since: 0 })).own.map(
-    (item) => item.dispatchId
-  )
 const target = (dispatchId: string, review?: 'accepted') =>
   checkFollowUpReview(db, { dispatchId, sender: 'agent', ...(review ? { review } : {}) })
-const followUp = (followUpDispatchId: string) => ({
-  followUpDispatchId,
-  followUpTitle: 'Round two',
-  by: 'bot:Chen'
-})
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'follow-up-chain-'))
-  db = new OrchestrationDb(join(dir, 'orchestration.db'))
-  store = new SessionRelationStore(dir)
+  world = await createFollowUpWorld()
+  ;({ db, store, dispatched, waiting } = world)
 })
 
 afterEach(async () => {
-  db.close()
-  await rm(dir, { recursive: true, force: true, maxRetries: 5 })
+  await world.dispose()
 })
 
 it('still asks about the delivery after its follow-ups failed, and a later success takes it over', async () => {
@@ -210,3 +168,26 @@ for (const path of ['board', 'plugin'] as const) {
     expect((await store.list()).find((e) => e.dispatchId === first)?.acceptance).toBeUndefined()
   })
 }
+
+it('still lists a delivery whose recordless follow-up failed, after the rows are gone', async () => {
+  const first = await dispatched({ awaiting: 'review' })
+  const failed = await dispatched({ follows: first, status: 'failed', recorded: false })
+  await archiveSettledDispatchOutcomes(db, store)
+  db.db.prepare('DELETE FROM dispatch_contexts WHERE id IN (?, ?)').run(first, failed)
+
+  expect((await store.list())[0]?.followUpFailed).toBe(true)
+  expect(await waiting()).toEqual([first])
+  expect(withReviewFacts(db, await store.list())[0]?.stillWaiting).toBe(true)
+})
+
+it('drops the failed mark once a later follow-up starts', async () => {
+  const first = await dispatched({ awaiting: 'review' })
+  const failed = await dispatched({ follows: first, status: 'failed', recorded: false })
+  await archiveSettledDispatchOutcomes(db, store)
+
+  await dispatched({ follows: failed, status: 'dispatched' })
+  await archiveSettledDispatchOutcomes(db, store)
+
+  const record = (await store.list()).find((entry) => entry.dispatchId === first)
+  expect(record?.followUpFailed).toBeUndefined()
+})
