@@ -124,4 +124,24 @@ test('续派时主人还没表态：没有更新的交付时仍在等，有了�
   assert.equal(state(running), 'review')
   assert.equal(state(delivery('ctx_2', '')), 'handed_on')
   assert.equal(state(running, { ...first, reviewDecision: 'changes' }), 'handed_on')
+  // 旧的等验收、新的只是提问：旧的继续等验收；两条都是提问则新的取代。
+  const asks = (dispatchId: string): Relation =>
+    relation(dispatchId, {
+      finalState: { status: 'completed', failureReason: '', endedAt: 3, awaiting: 'reply' }
+    })
+  assert.equal(state(asks('ctx_2')), 'review')
+  const asked: Relation = {
+    ...asks('ctx_1'),
+    followUpDispatchId: 'ctx_2',
+    reviewDecision: 'undecided'
+  }
+  assert.equal(state(asks('ctx_2'), asked), 'handed_on')
+  // 后续都失败或停止：没表态记录也保持等待；说过「要修改」的不变。
+  const failed = relation('ctx_2', {
+    finalState: { status: 'failed', failureReason: 'stopped', endedAt: 3, awaiting: null }
+  })
+  const plainFirst = delivery('ctx_1', 'ctx_2')
+  assert.equal(state(failed, plainFirst), 'review')
+  assert.equal(state(running, plainFirst), 'handed_on')
+  assert.equal(state(failed, { ...first, reviewDecision: 'changes' }), 'handed_on')
 })

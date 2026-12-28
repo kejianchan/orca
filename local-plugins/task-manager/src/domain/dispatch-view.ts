@@ -110,34 +110,59 @@ export function withKnownFollowUps(
   })
 }
 
-/** 这次交付成功完成且在等主人。 */
-const delivered = (relation: Relation, facts: DispatchFacts | undefined): boolean =>
-  relation.finalState
-    ? relation.finalState.status === 'completed' && relation.finalState.awaiting !== null
-    : facts?.workerState === 'succeeded' && Boolean(facts.awaiting)
+/** 这次交付在等主人什么；没成功完成、不等或查不到为 null。 */
+function deliveredAwaiting(relation: Relation, facts: DispatchFacts | undefined): Awaiting | null {
+  if (relation.finalState) {
+    return relation.finalState.status === 'completed' ? relation.finalState.awaiting : null
+  }
+  return facts?.workerState === 'succeeded' ? (facts.awaiting ?? null) : null
+}
 
-/** 续派时选了「还没表态」的交付：续派链上没有更新的、也在等主人的交付时，仍在等。 */
+/** 查不到状态的按还在跑，不算失败。 */
+const failedOrStopped = (relation: Relation, facts: DispatchFacts | undefined): boolean =>
+  relation.finalState
+    ? relation.finalState.status !== 'completed'
+    : ['failed', 'circuit_broken', 'stopped'].includes(facts?.workerState ?? '')
+
+/**
+ * 有了续派但仍在等主人的交付（没选「要修改」时）：后续全都失败或停止；
+ * 或者选了「还没表态」，且没有更新的交付取代它——新的在等验收，或两条等的是同一种。
+ */
 export function withOpenReviews(
   relations: readonly Relation[],
   facts: Readonly<Record<string, DispatchFacts>>
 ): Relation[] {
   const byId = new Map(relations.map((relation) => [relation.dispatchId, relation]))
-  const newerDelivery = (from: Relation): boolean => {
+  const followUps = (from: Relation): Relation[] => {
     const seen = new Set([from.dispatchId])
+    const chain: Relation[] = []
     let next = byId.get(from.followUpDispatchId)
     while (next && !seen.has(next.dispatchId)) {
-      if (delivered(next, facts[next.dispatchId])) {
-        return true
-      }
+      chain.push(next)
       seen.add(next.dispatchId)
       next = byId.get(next.followUpDispatchId)
     }
-    return false
+    return chain
+  }
+  const stillOpen = (relation: Relation): boolean => {
+    const chain = followUps(relation)
+    if (chain.length === 0 || relation.reviewDecision === 'changes') {
+      return false
+    }
+    if (chain.every((next) => failedOrStopped(next, facts[next.dispatchId]))) {
+      return true
+    }
+    const waiting = deliveredAwaiting(relation, facts[relation.dispatchId])
+    return (
+      relation.reviewDecision === 'undecided' &&
+      !chain.some((next) => {
+        const newer = deliveredAwaiting(next, facts[next.dispatchId])
+        return newer === 'review' || (newer !== null && newer === waiting)
+      })
+    )
   }
   return relations.map((relation) =>
-    relation.reviewDecision === 'undecided' && !newerDelivery(relation)
-      ? { ...relation, reviewOpen: true }
-      : relation
+    stillOpen(relation) ? { ...relation, reviewOpen: true } : relation
   )
 }
 
