@@ -169,7 +169,7 @@ export function ExperimentalPane({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'sessionManager.settings.body',
-                    'Adds an Orchestration Board page, opened from the sidebar, the app rail or Agent Session History. It records each dispatch from a main session to its workers and shows their status (in progress, in review, ready to release, released) by dispatch or by workspace. Reply to and accept workers, see hook-blocked prompts, and dispatch review checklists from the board. Only dispatches made after this is on are recorded.'
+                    'Adds an Orchestration Board page, opened from the sidebar, the app rail or Agent Session History. It records each dispatch from a main session to its workers and shows the status of each dispatch. Reply to and accept workers, see hook-blocked prompts, and dispatch review checklists from the board. Only dispatches made after this is on are recorded.'
                   )}
                 </p>
               </div>

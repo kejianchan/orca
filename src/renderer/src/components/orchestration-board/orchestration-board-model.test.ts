@@ -10,6 +10,7 @@ import {
   boardManualBlock,
   boardNodeBot,
   boardNodeMatches,
+  boardNodeTitle,
   boardRootTitle,
   buildOrchestrationBoard,
   deriveBoardStatus,
@@ -45,6 +46,21 @@ function session(sessionId: string, title: string): AiVaultSession {
     updatedAt: new Date(NOW - HOUR).toISOString()
   } as AiVaultSession
 }
+
+describe('boardNodeTitle', () => {
+  it('replaces only the automatic follow-up name, and keeps replacing it after a normal dispatch', () => {
+    const relations = ['renamed', 'named'].flatMap((child) => [
+      rel('main', child, { recordedAt: NOW - 2 * HOUR, autoFollowUpTitle: 'ship the report' }),
+      rel('main', child, { dispatchId: `d2-${child}` })
+    ])
+    const [root] = buildOrchestrationBoard(
+      relations,
+      [session('renamed', ' New messages '), session('named', 'My own name')],
+      NOW
+    )
+    expect(root!.node.children.map(boardNodeTitle)).toEqual(['ship the report', 'My own name'])
+  })
+})
 
 describe('deriveBoardStatus', () => {
   it('reads a live dispatch, and a pending question turns an open one into waiting', () => {

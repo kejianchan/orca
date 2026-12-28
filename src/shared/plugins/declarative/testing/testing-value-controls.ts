@@ -68,7 +68,9 @@ export function createValueControls() {
       : isControlValue(seeded)
         ? seeded
         : fallbackOf(element)
-    const state = { value, sent: 0 }
+    const acked = element.props[PLUGIN_DECLARATIVE_EDIT_PROP]
+    // The guest's edit count outlives a remount, so ids continue from it or stale echoes win.
+    const state = { value, sent: typeof acked === 'number' ? acked : 0 }
     states.set(element.path, state)
     return state
   }

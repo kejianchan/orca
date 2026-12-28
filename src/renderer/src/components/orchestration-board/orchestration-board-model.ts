@@ -53,7 +53,7 @@ export {
 } from './orchestration-board-derive'
 
 /** Roots whose records are all older than this, and have no live dispatch left, read as archive-only. */
-export const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
+const ORCHESTRATION_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
 
 /**
  * What the board can tell about a worker's latest dispatch. `running` merges the dispatch states "dispatched" and
@@ -106,6 +106,8 @@ export type BoardNode = {
   agent: string
   /** Absent when Session History no longer lists the conversation. */
   session: AiVaultSession | null
+  /** Stands in for a conversation named by the automatic follow-up title; from its newest dispatch that has one. */
+  autoFollowUpTitle: string | null
   parentId: string | null
   /** The latest dispatch, whose state the node shows. */
   dispatchId: string | null
@@ -290,6 +292,8 @@ export function buildOrchestrationBoard(
       id: session.sessionId,
       agent: session.agent,
       session: session.vault,
+      autoFollowUpTitle:
+        history.findLast((entry) => entry.autoFollowUpTitle)?.autoFollowUpTitle ?? null,
       parentId,
       dispatchId: relation?.dispatchId ?? null,
       status: derived?.status ?? null,

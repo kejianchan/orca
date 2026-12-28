@@ -21,6 +21,7 @@ export type DispatchStateRow = {
   creator_pane_key: string | null
   /** The follow-up dispatch that took this dispatch's work over, when one names it. */
   follow_up_dispatch_id: string | null
+  task_title: string | null
 }
 
 // Stays well under SQLite's bound-variable limit.
@@ -77,7 +78,7 @@ export function readDispatchRows(
     const found = db.db
       .prepare(
         `SELECT d.id AS id, d.run_id AS run_id, d.status AS status, d.last_failure AS last_failure,
-                d.completed_at AS completed_at, t.result AS task_result,
+                d.completed_at AS completed_at, t.result AS task_result, t.task_title AS task_title,
                 d.assignee_orca_session_id AS assignee_orca_session_id,
                 d.creator_orca_session_id AS creator_orca_session_id,
                 d.creator_pane_key AS creator_pane_key,
@@ -95,11 +96,10 @@ export function readDispatchRows(
 }
 
 export type DispatchOriginRow = DispatchStateRow & {
-  task_title: string | null
   creator_dispatch_id: string | null
 }
 
-/** The rows with each dispatch's title and the Dispatch that sent it, for the delivery reviews. */
+/** The rows with the Dispatch that sent each one, for the delivery reviews. */
 export function readDispatchOriginRows(
   db: DbHandle,
   ids: readonly string[]
@@ -109,16 +109,14 @@ export function readDispatchOriginRows(
   for (const chunk of chunks([...rows.keys()])) {
     const origins = db.db
       .prepare(
-        `SELECT d.id AS id, d.creator_dispatch_id AS creator_dispatch_id, t.task_title AS task_title
-         FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
-         WHERE d.id IN (${chunk.map(() => '?').join(',')})`
+        `SELECT id, creator_dispatch_id FROM dispatch_contexts
+         WHERE id IN (${chunk.map(() => '?').join(',')})`
       )
       .all(...chunk)
     for (const origin of origins) {
       const row = rows.get(String(origin.id))!
       found.set(row.id, {
         ...row,
-        task_title: typeof origin.task_title === 'string' ? origin.task_title : null,
         creator_dispatch_id:
           typeof origin.creator_dispatch_id === 'string' ? origin.creator_dispatch_id : null
       })

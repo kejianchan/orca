@@ -2,7 +2,8 @@ import type {
   SessionRelation,
   SessionRelationAcceptance,
   SessionRelationLiveState,
-  SessionRelationsResult
+  SessionRelationsResult,
+  SessionRelationView
 } from '../../shared/session-relations/session-relation-types'
 import { getSessionRelationStore, type SessionRelationStore } from './session-relation-store'
 import {
@@ -11,6 +12,7 @@ import {
 } from './session-relation-parent-chat-backfill'
 import { backfillChildWorkspaces } from './session-relation-child-workspace-backfill'
 import { mirrorDispatchReviewFacts, withReviewFacts } from './relation-review-facts'
+import { withAutoFollowUpTitle } from './delivery-title'
 import { workerReportPath } from './worker-report-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
@@ -215,8 +217,13 @@ export async function listSessionRelationsWithLiveState(
     console.warn('[session-relations] could not backfill worker workspaces:', error)
   }
   const relations: SessionRelation[] = await store.list()
+  const fromRecords = (): SessionRelationsResult => ({
+    relations: withReviewFacts(null, relations).map((relation) =>
+      withAutoFollowUpTitle(null, relations, relation)
+    )
+  })
   if (!db || relations.length === 0) {
-    return { relations: withReviewFacts(null, relations) }
+    return fromRecords()
   }
   try {
     const ids = relations.map((relation) => relation.dispatchId)
@@ -235,13 +242,16 @@ export async function listSessionRelationsWithLiveState(
       console.warn('[session-relations] could not read pending questions:', error)
     }
     return {
-      relations: withReviewFacts(db, relations).map((relation) => {
+      relations: withReviewFacts(db, relations).map((relation): SessionRelationView => {
         // The database holds the acceptance while the row lives; the record's own copy covers it after.
         const accepted = acceptances.get(relation.dispatchId) ?? relation.acceptance
-        const withAcceptance: SessionRelation = accepted
-          ? { ...relation, acceptance: accepted }
-          : relation
         const row = rows.get(relation.dispatchId)
+        const withAcceptance = withAutoFollowUpTitle(
+          db,
+          relations,
+          accepted ? { ...relation, acceptance: accepted } : relation,
+          row
+        )
         if (!row) {
           return withAcceptance
         }
@@ -271,7 +281,7 @@ export async function listSessionRelationsWithLiveState(
     }
   } catch (error) {
     console.warn('[session-relations] could not read dispatch state:', error)
-    return { relations: withReviewFacts(null, relations) }
+    return fromRecords()
   }
 }
 

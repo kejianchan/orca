@@ -35963,7 +35963,7 @@
     "settings": {
       "title": "Orchestration Board",
       "description": "Track dispatched sessions on a full-screen board",
-      "body": "Adds an Orchestration Board page, opened from the sidebar, the app rail or Agent Session History. It records each dispatch from a main session to its workers and shows their status (in progress, in review, ready to release, released) by dispatch or by workspace. Reply to and accept workers, see hook-blocked prompts, and dispatch review checklists from the board. Only dispatches made after this is on are recorded.",
+      "body": "Adds an Orchestration Board page, opened from the sidebar, the app rail or Agent Session History. It records each dispatch from a main session to its workers and shows the status of each dispatch. Reply to and accept workers, see hook-blocked prompts, and dispatch review checklists from the board. Only dispatches made after this is on are recorded.",
       "keywords": {
         "experimental": "experimental",
         "session": "session",
@@ -36262,33 +36262,15 @@
     "view": {
       "label": "Group sessions",
       "dispatch": "By dispatch",
-      "workspace": "By workspace",
       "review": "Review checklists"
     },
-    "dispatcher": {
-      "label": "Dispatched by",
-      "all": "All",
-      "terminal": "Terminal main sessions"
-    },
     "workspace": {
-      "heading": "Workspaces",
-      "sessions": "{{count}} sessions",
       "removedNamed": "{{name}} (removed)",
       "removed": "Removed workspace",
       "unresolved": "Not in a workspace",
-      "unresolvedHint": "This directory is in no Orca workspace",
-      "unresolvedGroup": "Not in a workspace",
-      "unresolvedSection": "Not placed",
-      "history": "History only ({{count}})",
-      "origin": "From {{name}}",
-      "originHint": "Show in its dispatch tree",
-      "archived": "Archived",
-      "unresolvedBody": "These sessions ran in a directory outside every Orca workspace, or Session History no longer lists them.",
-      "removedBody": "This workspace is no longer in the workspace list.",
-      "empty": "No sessions match"
+      "unresolvedHint": "This directory is in no Orca workspace"
     },
     "reviewDialogs": {
-      "idsPlaceholder": "R-0093, R-0094",
       "dispatchBot": "Bot",
       "dispatchHomeChat": "Home Chat",
       "dispatchAgent": "Agent"

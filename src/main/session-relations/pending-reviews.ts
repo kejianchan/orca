@@ -7,6 +7,7 @@ import type {
 import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOpenDelivery, readDeliveryFacts } from './delivery-chain'
+import { deliveryTitleOf } from './delivery-title'
 import { isMainSessionDispatch, workerSessionsOf } from './dispatch-review-facts'
 import { isRemoteDispatch } from './session-relation-accept'
 import {
@@ -26,6 +27,7 @@ const OTHER_CHATS_LISTED = 5
 
 function itemOf(
   db: DbHandle,
+  relations: readonly SessionRelation[],
   relation: SessionRelation,
   row: DispatchOriginRow | undefined,
   chatSessionId: string
@@ -42,7 +44,7 @@ function itemOf(
   }
   return {
     dispatchId: relation.dispatchId,
-    title: (row ? row.task_title : final?.title) || relation.dispatchId,
+    title: deliveryTitleOf(db, relations, relation.dispatchId, row),
     awaiting,
     chatSessionId,
     reportPath: workerReportPath(db, relation, row ? reportOf(row).reportPath : final?.reportPath),
@@ -81,7 +83,7 @@ export async function listPendingReviews(
     ) {
       continue
     }
-    const item = itemOf(db, relation, row, rootOf(relation.parentOrcaSessionId!))
+    const item = itemOf(db, relations, relation, row, rootOf(relation.parentOrcaSessionId!))
     if (item && item.endedAt >= query.since) {
       found.push(item)
     }

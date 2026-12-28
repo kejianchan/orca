@@ -2,7 +2,9 @@
 // below, that nobody answered and no follow-up took over.
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { HelperDecision } from '../../shared/session-relations/dispatch-review-types'
+import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
 import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
+import { deliveryTitleOf } from './delivery-title'
 import {
   awaitingOf,
   parseTime,
@@ -37,7 +39,11 @@ function helpersUnder(db: DbHandle, roots: readonly string[]): string[] {
 }
 
 /** Oldest first. */
-export function listUnsettledHelperDecisions(db: DbHandle, dispatchId: string): HelperDecision[] {
+export function listUnsettledHelperDecisions(
+  db: DbHandle,
+  dispatchId: string,
+  relations: readonly SessionRelation[] = []
+): HelperDecision[] {
   // Helpers any earlier dispatch of the chain sent work for this one too.
   const helpers = helpersUnder(db, chainBackFrom(db, dispatchId))
   if (helpers.length === 0) {
@@ -53,7 +59,7 @@ export function listUnsettledHelperDecisions(db: DbHandle, dispatchId: string): 
     const report = reportOf(row)
     found.push({
       dispatchId: row.id,
-      title: row.task_title || report.subject || row.id,
+      title: deliveryTitleOf(db, relations, row.id, row),
       body: report.body,
       reportPath: report.reportPath,
       endedAt: parseTime(row.completed_at) ?? 0
