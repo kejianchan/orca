@@ -29,16 +29,16 @@ async function hideStatusBarItem(orca: OrcaWorkerApi): Promise<void> {
  */
 export function createSyncedLinker(
   orca: OrcaWorkerApi,
-  runOrca: () => RunOrca,
+  runOrca: (options?: { timeoutMs?: number }) => RunOrca,
   post: (count: number) => void
 ): { link: Linker; sync: AcceptanceSync } {
   const sync = createAcceptanceSync({
     orca,
-    runOrca,
+    runOrca: () => runOrca(),
     onChanged: () => orca.panels.post('sync.changed', {})
   })
   const log = (message: string): void => orca.log(message)
-  const notifier = createPassNotifier({ orca, log, onChanged: post })
+  const notifier = createPassNotifier({ runOrca, log, onChanged: post })
   const linker = createLinker({
     log,
     onChanged: (count) => {

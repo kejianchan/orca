@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.25.0`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.25.1`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -229,7 +229,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 ### 指派（`tasks.assign { id, bot }`）
 
 1. 读任务，生成 handoff 消息：主题 `任务 T-n：标题`；正文含编号、标题、来源、优先级、计划日期、截止日期、描述，末尾写明状态回写方法（开工 `doing`、交付 `review`〔待验收〕、`done`〔已完成〕须主人在面板跑过验收且全部通过，否则命令拒绝；并写明不要代跑、不要直接改数据文件；正文写明是否需要发版，需要的，父任务给 `release` 命令、「已完成」由主人点「发版」登记，子任务仍给 `done`），命令形如 `node '<数据目录>/bin/task.mjs' status T-n doing --note "…" --by '<Bot 名>'`。路径是固定位置而不是插件安装目录：安装目录带内容哈希（`plugins/local.task-manager/<哈希>/`），每次重装都会变，已发给 Bot 的消息会失效。每次指派前，把插件目录里的 `bin/task-data.mjs`、`bin/task-gate.mjs`、`bin/task.mjs` 复制到 `<数据目录>/bin/`（内容不同才覆盖，tmp + rename，入口 `task.mjs` 最后）；复制失败则抛 `cli_install_failed`，不发送、不改数据。此外后台启动后第一次 `tasks.list`、子任务改动、保存验收设置时也同步（失败只写日志）；worker 激活时不写数据目录。路径用单引号包裹以容纳空格。
-2. 调宿主方法 `bots.handoff { bot, title: <主题>, body: <正文> }`（需 capability `bots:handoff`），给该 Bot 新开会话并投递 handoff。**不再用 `orca orchestration send`**：命令行发送要靠调用方的终端或会话身份，worker 没有（环境变量被收窄），CLI 会隐式借用焦点工作区的活动终端，Orca 重启后直接报错。发件人由 Orca 按调用方插件确定为 `plugin:local.task-manager`，插件不传也不能传；Bot 读到的发件人是「plugin "任务管理" (local.task-manager)」，不会显示成主人的指令。先用 `orca.host.has('bots.handoff')` 判断宿主有没有该方法，没有则直接报 `orca_outdated`（不准备脚本、不改数据）。
+2. 调宿主方法 `bots.handoff { bot, title: <主题>, body: <正文> }`（需 capability `bots:handoff`），给该 Bot 新开会话并投递 handoff。**指派与打回修复不再用 `orca orchestration send`**（验收通过通知是例外，见「验收通过通知」：它要发进已有会话，而 `bots.handoff` 只会新开会话；命令显式带 `--from task-manager-plugin`，不靠终端身份）：命令行发送要靠调用方的终端或会话身份，worker 没有（环境变量被收窄），CLI 会隐式借用焦点工作区的活动终端，Orca 重启后直接报错。发件人由 Orca 按调用方插件确定为 `plugin:local.task-manager`，插件不传也不能传；Bot 读到的发件人是「plugin "任务管理" (local.task-manager)」，不会显示成主人的指令。先用 `orca.host.has('bots.handoff')` 判断宿主有没有该方法，没有则直接报 `orca_outdated`（不准备脚本、不改数据）。
    - 回复：插件不收信。投递的信里没有 `[Reply:]` 提示，并声明「插件不接收回复」；正文开头写「此消息由任务管理插件发送，插件不接收回复，进展请用下面的回写命令」。Bot 若仍对它 reply，Orca 会拒绝并说明（`plugin_no_reply`：「plugin:… is a plugin, and a plugin does not receive replies, so no reply was sent…」），不会把回复投进别人的信箱；请求结束的通知按「发件人已不在」安静处理（不给插件、也不给别人发信）。
 3. 成功后才写数据：`assignee=bot`、`assignHistory` 追加（bot、时间）、`activity` 追加一条 `assign`；状态为「待处理」时改「进行中」（写进该条记录的 note），其他状态不动；推送 `tasks.changed`。
 4. 发送失败：不改任何数据，按原因抛第 4 节列出的 code 与简短中文（原始原因写日志）。消息已发出但落盘失败时，错误文案会明说「已发给 Bot，但记录指派失败」。
@@ -462,11 +462,13 @@ T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人�
 - E3 查询（第 1 轮审查后）：`worker-show` 全局限并发 4；同一取消项上一轮没读完时，定时轮询跳过，期间的变更读完补读一次；编排里已查不到的派发记在后台内存里不再查。`cancelled.stop` 成功时可带 `helpersKeptOpen`，面板提示「有 N 个子会话设为保持打开，还在跑，请打开会话处理」，留到主人收起或重开面板。
 - 派发列表：`reviewDecision: 'undecided'`、没有验收记录、续派链上没有更新的也在等主人的交付时，保持「待你验收 / 等你答复」，不显示「已转交」。验收同步不变。
 
-## 验收通过通知（0.25.0）
+## 验收通过通知（0.25.1）
 
-- 触发：`linkTask` 把子任务改为已完成、或 `passSubtask` 直接通过时，在那条 status 记录上写可缺字段 `notice: { state, round, cases, bot?, reason?, triedAt? }`（`state`：`pending` / `sending` / `sent` / `failed` / `unsure` / `none` / `void`）。没有 `notice` 的完成记录（手动、命令、旧版）永远不发。`schemaVersion` 不变。
-- 只发一次：`round` = 引用、排序后的产品提交、登记时间（直接通过为空串，每次各算一轮）。锁内改为 `sending` 后才在锁外调用 `bots.handoff`，再记结果；`sending` 超过 5 分钟改为 `unsure`。只发子任务当前「已完成」那一条，其余待发的记为 `void`。
-- 失败重试：`send_failed` 记 `unsure` 不重发；其他错误码记 `failed`，距 `triedAt` 满 5 分钟后重试（后台自设定时器，另有联动轮次触发）。
-- 超时：`bots.handoff` 最多等 2 分钟，超时记 `unsure` 并继续发后面的；之后迟到的 `sent` 在未停用时更正记录并补 `assignHistory`。停用最多再等 5 秒，放手的条目停在 `sending`（按上面规则转 `unsure`），此后迟到的答复不写文件。
-- 发出后给子任务 `assignHistory` 追加 `{ bot, at, chatId }`，不改 `assignee`、`status`。
-- 文件：`src/domain/pass-notice.ts`（规则与正文）、`src/integration/pass-notify.ts`（发送、超时与重试定时，接在每轮联动之后，单独排队）、`src/integration/pass-notify-store.ts`（锁内占住、记结果）。
+- 触发：`linkTask` 把子任务改为已完成、或 `passSubtask` 直接通过时，在那条 status 记录上写可缺字段 `notice: { state, round, cases, bot?, reason?, home?, triedAt? }`（`state`：`pending` / `sending` / `sent` / `failed` / `unsure` / `none` / `void`；`home`：`gone` / `none`，缺少 = 发到原会话）。没有 `notice` 的完成记录（手动、命令、旧版）永远不发。`schemaVersion` 不变。
+- 只发一次：`round` = 引用、排序后的产品提交、登记时间（直接通过为空串，每次各算一轮）。锁内改为 `sending` 后才在锁外执行 orca 命令，再记结果；`sending` 超过 5 分钟改为 `unsure`。只发子任务当前「已完成」那一条，其余待发的记为 `void`。
+- 会话（`assignedChat`）：单独指派的看子任务，跟随父任务的看父任务；取最后一条给该负责人、不带 `sendBack` 的 `assign` 操作记录，用同一 `at` 找 `assignHistory` 的 `chatId`。0.25.0 的通知会话只有指派记录、没有操作记录，不会被认作原会话。
+- 通道（经 `runOrca`，均带 `--json`）：`bot list`；`bot chats --bot <名>`（有原会话时）；`orchestration send --from task-manager-plugin --to bot:<名> [--chat <编号>] --type handoff --subject … --body …`。不带 `--chat` = 主会话。任何情况不新开会话。
+- 失败重试：查 Bot / 会话失败（含找不到、已暂停）记 `failed`，距 `triedAt` 满 5 分钟后重试（后台自设定时器，另有联动轮次触发）。发送时答复 `has no chat` 改发主会话（同一次占位内）；其他错误记 `unsure` 不重发。
+- 超时：一条最多等 2 分钟（查询阶段超时记 `failed`，已发起发送记 `unsure`），继续发后面的；之后迟到的「已发出」在未停用时更正记录。停用最多再等 5 秒，放手的条目停在 `sending`（按上面规则转 `unsure`），此后迟到的答复不写文件。超时或停用后不再发起发送命令。
+- 不改 `assignee`、`status`、`assignHistory`。
+- 文件：`src/domain/pass-notice.ts`（规则与正文）、`src/integration/pass-notify.ts`（排队、超时与重试定时，接在每轮联动之后）、`pass-notify-send.ts`（orca 命令）、`pass-notify-store.ts`（锁内占住、记结果）。

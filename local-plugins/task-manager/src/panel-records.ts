@@ -69,10 +69,12 @@ function changeText(entry: Entry): string {
 }
 
 /** 验收通过通知的结果，接在那条「改为已完成」后面；待发、正在发不写。 */
-function noticeText({ state, bot, reason }: PassNotice): string {
+function noticeText({ state, bot, reason, home }: PassNotice): string {
   switch (state) {
     case 'sent':
-      return `已通知 ${bot}`
+      return home
+        ? `已通知 ${bot}，发到主会话：${home === 'gone' ? '原会话已关闭或删除' : '没有当初指派的会话'}`
+        : `已通知 ${bot}`
     case 'failed':
       return `通知 ${bot} 没发出去：${reason}，稍后自动重试`
     case 'unsure':

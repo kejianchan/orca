@@ -4,27 +4,13 @@ import type { Task } from '../domain/task-model'
 import type { TaskFileStore } from '../storage/task-file-store'
 import { foreignOrca } from './acceptance-sync-lists'
 import { readRelations } from './dispatch-reader'
-import {
-  HandoffError,
-  sendHandoff,
-  type HandoffFailureCode,
-  type HandoffHost
-} from './orca-host-handoff'
-import { claimNext, record, type Claim, type Outcome } from './pass-notify-store'
+import { sendNotice, type Delivery, type OrcaRunner } from './pass-notify-send'
+import { claimNext, record, type Claim } from './pass-notify-store'
 
 /** 一条发送最多等这么久；超时按结果不确定，让后面的照常发。 */
 export const SEND_TIMEOUT_MS = 2 * 60_000
 /** 停用时正在发的那一条最多再等这么久。 */
 export const CLOSE_WAIT_MS = 5_000
-
-/** 确定没发出去的原因（记录页用）；send_failed 可能已经送达，不在此列。 */
-const REASONS: Record<Exclude<HandoffFailureCode, 'send_failed'>, string> = {
-  orca_outdated: '当前 Orca 版本不支持发消息，请更新 Orca',
-  bot_not_found: '找不到这个 Bot',
-  bot_paused: 'Bot 已暂停',
-  bots_disabled: 'Bot 功能已关闭',
-  capability_denied: '没有权限，请在 Orca 里给插件开启「给 Bot 发消息」'
-}
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
@@ -51,11 +37,11 @@ export type PassNotifier = {
 }
 
 export function createPassNotifier(options: {
-  orca: HandoffHost
+  runOrca: OrcaRunner
   log: (message: string) => void
   onChanged: (count: number) => void
 }): PassNotifier {
-  const { orca, log, onChanged } = options
+  const { runOrca, log, onChanged } = options
   let bound: TaskFileStore | null = null
   let running: Promise<void> | null = null
   let again = false
@@ -68,24 +54,11 @@ export function createPassNotifier(options: {
     giveUp = () => resolve('abandoned')
   })
 
-  const send = async ({ key, message }: Claim): Promise<Outcome> => {
-    try {
-      return { state: 'sent', ...(await sendHandoff(orca, message)) }
-    } catch (error) {
-      const code = error instanceof HandoffError ? error.code : 'send_failed'
-      const detail = error instanceof HandoffError ? error.detail : reasonOf(error)
-      log(`通知 ${key} 给 ${message.bot} 失败（${code}）：${detail}`)
-      return code === 'send_failed'
-        ? { state: 'unsure' }
-        : { state: 'failed', reason: REASONS[code] }
-    }
-  }
-
-  /** 没等到宿主答复时更正为已通知；失败的答复不改，仍是结果不确定。 */
+  /** 超时后迟到的「已发出」更正为已通知；失败的答复不改，仍是结果不确定。 */
   const correct = async (
     store: TaskFileStore,
     claim: Claim,
-    outcome: Outcome,
+    outcome: Delivery,
     stopped: () => boolean
   ): Promise<void> => {
     if (outcome.state !== 'sent' || stopped()) {
@@ -106,8 +79,18 @@ export function createPassNotifier(options: {
     store: TaskFileStore,
     claim: Claim,
     stopped: () => boolean
-  ): Promise<Outcome | null> => {
-    const answer = send(claim)
+  ): Promise<Delivery | null> => {
+    let expired = false
+    let sending = false
+    const answer = sendNotice(claim, {
+      runOrca,
+      log,
+      // 超时或停用之后不再发起发送命令（含改发主会话的那一步）。
+      halted: () => expired || stopped(),
+      onSend: () => {
+        sending = true
+      }
+    })
     let limit: ReturnType<typeof setTimeout> | undefined
     const timedOut = new Promise<'timeout'>((resolve) => {
       limit = setTimeout(() => resolve('timeout'), SEND_TIMEOUT_MS)
@@ -121,6 +104,11 @@ export function createPassNotifier(options: {
     }
     if (first !== 'timeout') {
       return first
+    }
+    expired = true
+    if (!sending) {
+      log(`通知 ${claim.key}：查 Bot 超时，还没发出`)
+      return { state: 'failed', reason: '查 Bot 超时' }
     }
     log(`通知 ${claim.key} 给 ${claim.message.bot} 超时没有答复，结果不确定，不再重发`)
     void answer.then((outcome) => {

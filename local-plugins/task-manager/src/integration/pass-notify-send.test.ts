@@ -1,0 +1,91 @@
+// 发到哪个会话、命令失败时怎么认。orca 命令是替身。
+import { assert, test } from 'orca/testing'
+import {
+  OK,
+  commandFailed,
+  hangFirst,
+  makeTask,
+  passed,
+  round,
+  until,
+  withEnv
+} from './pass-notify-fixtures'
+import { sendNotice, type NoticeMessage, type OrcaRunner } from './pass-notify-send'
+
+const message: NoticeMessage = { bot: 'Dev Bot', chat: 'chat-1', title: 't', body: 'b' }
+const GONE = 'Dev Bot has no chat chat-1, so pick one that exists'
+
+/** 带 --chat 的发送按 error 失败，查询照常。 */
+function failing(error: Error, chats: (string | null)[]): OrcaRunner {
+  return () => async (args) => {
+    if (args[0] === 'bot') {
+      const result =
+        args[1] === 'list' ? { bots: [{ name: 'Dev Bot' }] } : { chats: [{ id: 'chat-1' }] }
+      return JSON.stringify({ ok: true, result })
+    }
+    const chat = args.includes('--chat') ? args[args.indexOf('--chat') + 1] : null
+    chats.push(chat)
+    if (chat !== null) {
+      throw error
+    }
+    return OK
+  }
+}
+
+const deliver = (runOrca: OrcaRunner, halted = (): boolean => false) =>
+  sendNotice({ key: 'T-1.1', message }, { runOrca, log: () => {}, halted, onSend: () => {} })
+
+test('has no chat 在错误说明里或只在标准输出的 JSON 里都认得出', async () => {
+  const inMessage = new Error(GONE)
+  const inStdout = Object.assign(new Error('Command failed: orca'), {
+    stdout: JSON.stringify({ ok: false, error: { message: GONE } })
+  })
+  for (const error of [inMessage, inStdout]) {
+    const chats: (string | null)[] = []
+    assert.deepEqual(await deliver(failing(error, chats)), { state: 'sent', home: 'gone' })
+    assert.deepEqual(chats, ['chat-1', null])
+  }
+})
+
+test('别的错误不改发；第一步之后已停用的不发第二步', async () => {
+  const other: (string | null)[] = []
+  const result = await deliver(failing(new Error('connection lost'), other))
+  assert.equal(result.state, 'unsure')
+  assert.deepEqual(other, ['chat-1'])
+
+  const chats: (string | null)[] = []
+  const halted = (): boolean => chats.length > 0
+  assert.equal((await deliver(failing(new Error(GONE), chats), halted)).state, 'failed')
+  assert.deepEqual(chats, ['chat-1'])
+})
+
+test('改发主会话时又出错：结果不确定，不重发', async () => {
+  await withEnv(passed(makeTask()), async (env) => {
+    env.answer((sent) => {
+      throw commandFailed(sent.chat === null ? 'connection lost' : GONE)
+    })
+    const notifier = env.notifier()
+    await round(notifier)
+    env.advance(6 * 60_000)
+    await round(notifier)
+    assert.deepEqual(
+      env.sends.map((sent) => sent.chat),
+      ['chat-1', null]
+    )
+    assert.equal((await env.notice())?.state, 'unsure')
+  })
+})
+
+test('停用后正在发的那一条答复没有会话时不发起第二步', async () => {
+  await withEnv(passed(makeTask()), async (env) => {
+    const hung = hangFirst(env)
+    const notifier = env.notifier()
+    notifier.request()
+    await until(() => env.sends.length === 1)
+    const closing = notifier.close()
+    hung.fail(commandFailed(GONE))
+    await closing
+    assert.equal(env.sends.length, 1)
+    assert.equal((await env.notice())?.state, 'failed')
+  })
+})

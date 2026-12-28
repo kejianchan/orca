@@ -1,0 +1,148 @@
+// 一条通知经 orca 命令行发出：先只读查 Bot 和会话，再发到当初指派的会话，没有就发 Bot 的主会话。
+// 不新开会话。不读写数据文件。
+import { isRecord } from '../type-guards'
+import { describeFailure, firstLine, listBots, type RunOrca } from './orca-cli'
+
+/** 每次用时取；发送命令单独给更长的超时。 */
+export type OrcaRunner = (options?: { timeoutMs?: number }) => RunOrca
+
+/** 通知模块自己 2 分钟就不等了；命令留得更久，迟到的「已发出」才能更正记录。 */
+const SEND_COMMAND_TIMEOUT_MS = 3 * 60_000
+const SENDER = 'task-manager-plugin'
+const REASON_MAX = 100
+
+export type NoticeMessage = {
+  bot: string
+  /** 当初指派的会话；null = 没有，发主会话。 */
+  chat: string | null
+  title: string
+  body: string
+}
+
+export type Delivery =
+  | { state: 'sent'; home?: 'gone' | 'none' }
+  | { state: 'unsure' }
+  /** 确定没发出去。 */
+  | { state: 'failed'; reason: string }
+
+type Options = {
+  runOrca: OrcaRunner
+  log: (message: string) => void
+  /** 为真后不再发起发送命令。 */
+  halted: () => boolean
+  /** 第一次发起发送命令前调用。 */
+  onSend: () => void
+}
+
+/** 命令失败的说明：可能在 Error 的说明里，也可能只在标准输出的 JSON 里。 */
+function failureTexts(error: unknown): string[] {
+  const stdout = isRecord(error) && typeof error.stdout === 'string' ? error.stdout : ''
+  const message = error instanceof Error ? error.message : String(error)
+  return [describeFailure(stdout), message].filter((text) => text !== '')
+}
+
+const reasonOf = (error: unknown): string =>
+  firstLine(failureTexts(error)[0] ?? 'orca 命令执行失败').slice(0, REASON_MAX)
+
+/** --json 的答复；ok 不为 true 时抛错。 */
+function resultOf(stdout: string): unknown {
+  const parsed: unknown = JSON.parse(stdout)
+  if (!isRecord(parsed) || parsed.ok !== true) {
+    throw new Error(describeFailure(stdout) || 'orca 返回失败')
+  }
+  return parsed.result
+}
+
+/** 这个会话现在还能不能收消息。 */
+async function canReceive(run: RunOrca, bot: string, chat: string): Promise<boolean> {
+  const result = resultOf(await run(['bot', 'chats', '--bot', bot, '--json']))
+  if (!isRecord(result) || !Array.isArray(result.chats)) {
+    throw new Error('orca 返回的会话列表格式不对')
+  }
+  return result.chats.some((item) => isRecord(item) && item.id === chat && item.closed !== true)
+}
+
+async function send(
+  run: RunOrca,
+  { bot, title, body }: NoticeMessage,
+  chat: string | null
+): Promise<void> {
+  const target = chat === null ? [] : ['--chat', chat]
+  resultOf(
+    await run([
+      'orchestration',
+      'send',
+      '--from',
+      SENDER,
+      '--to',
+      `bot:${bot}`,
+      ...target,
+      '--type',
+      'handoff',
+      '--subject',
+      title,
+      '--body',
+      body,
+      '--json'
+    ])
+  )
+}
+
+/** 查 Bot、定会话；查不到或命令失败抛错（这时一定还没发）。 */
+async function locate(
+  run: RunOrca,
+  { bot, chat }: NoticeMessage
+): Promise<{ chat: string | null; home?: 'gone' | 'none' }> {
+  const found = (await listBots(run)).find((item) => item.name === bot)
+  if (!found) {
+    throw new Error('找不到这个 Bot')
+  }
+  if (found.paused) {
+    throw new Error('Bot 已暂停')
+  }
+  if (chat === null) {
+    return { chat: null, home: 'none' }
+  }
+  return (await canReceive(run, bot, chat)) ? { chat } : { chat: null, home: 'gone' }
+}
+
+/** 不抛错。 */
+export async function sendNotice(
+  { key, message }: { key: string; message: NoticeMessage },
+  { runOrca, log, halted, onSend }: Options
+): Promise<Delivery> {
+  const note = (what: string, error: unknown): void =>
+    log(`通知 ${key} 给 ${message.bot} ${what}：${reasonOf(error)}`)
+  let target: Awaited<ReturnType<typeof locate>>
+  try {
+    target = await locate(runOrca(), message)
+  } catch (error) {
+    note('没发出去', error)
+    return { state: 'failed', reason: reasonOf(error) }
+  }
+  if (halted()) {
+    return { state: 'failed', reason: '插件停用，还没发出' }
+  }
+  onSend()
+  const sending = runOrca({ timeoutMs: SEND_COMMAND_TIMEOUT_MS })
+  try {
+    try {
+      await send(sending, message, target.chat)
+    } catch (error) {
+      // 查完之后会话刚被关掉：这条确定没发，改发主会话。
+      const gone = `has no chat ${target.chat}`
+      if (target.chat === null || !failureTexts(error).some((text) => text.includes(gone))) {
+        throw error
+      }
+      if (halted()) {
+        return { state: 'failed', reason: '原会话已关闭或删除' }
+      }
+      target = { chat: null, home: 'gone' }
+      await send(sending, message, null)
+    }
+  } catch (error) {
+    note('结果不确定', error)
+    return { state: 'unsure' }
+  }
+  return { state: 'sent', ...(target.home ? { home: target.home } : {}) }
+}

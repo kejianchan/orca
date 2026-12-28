@@ -1,20 +1,22 @@
 // 通知的数据读写：锁内占住一条、记下发送结果。这里不调用宿主。
 import { dispatchIdsFor, type Relation } from '../domain/dispatch-view'
-import { buildPassMessage, nextNotice, setNotice, type NoticeSlot } from '../domain/pass-notice'
+import {
+  assignedChat,
+  buildPassMessage,
+  nextNotice,
+  setNotice,
+  type NoticeSlot
+} from '../domain/pass-notice'
 import type { PassNotice, SubTask, Task } from '../domain/task-model'
 import type { TaskFileStore } from '../storage/task-file-store'
+import type { Delivery, NoticeMessage } from './pass-notify-send'
 
 export type Claim = NoticeSlot & {
   taskId: string
   key: string
   notice: PassNotice
-  message: { bot: string; title: string; body: string }
+  message: NoticeMessage
 }
-
-export type Outcome =
-  | { state: 'sent'; chatId: string }
-  | { state: 'unsure' }
-  | { state: 'failed'; reason: string }
 
 function claimOn(
   task: Task,
@@ -23,7 +25,7 @@ function claimOn(
   relations: readonly Relation[]
 ): { task: Task; claim: Claim } {
   const sub = task.subtasks!.find((item) => item.id === slot.subId)!
-  const { reason: _, ...previous } = sub.activity[slot.index].notice!
+  const { reason: _, home: __, ...previous } = sub.activity[slot.index].notice!
   const bot = (sub.assignee ?? task.assignee)!
   const notice: PassNotice = { ...previous, state: 'sending', bot, triedAt: at }
   const dispatches = dispatchIdsFor(task, sub.id, relations)
@@ -35,7 +37,7 @@ function claimOn(
       taskId: task.id,
       key: sub.key,
       notice,
-      message: { bot, title: subject, body }
+      message: { bot, chat: assignedChat(task, sub), title: subject, body }
     }
   }
 }
@@ -75,8 +77,8 @@ export function claimNext(
   })
 }
 
-/** 记下结果；发出去的另记新会话。子任务已删除、或已记成发出则不记。 */
-export function record(store: TaskFileStore, claim: Claim, outcome: Outcome): Promise<number> {
+/** 记下结果；只改 notice。子任务已删除、或已记成发出则不记。 */
+export function record(store: TaskFileStore, claim: Claim, outcome: Delivery): Promise<number> {
   return store.transact((data) => {
     const task = data.tasks.find((item) => item.id === claim.taskId)
     const sub = task?.subtasks?.find((item) => item.id === claim.subId)
@@ -90,20 +92,7 @@ export function record(store: TaskFileStore, claim: Claim, outcome: Outcome): Pr
     ) {
       return { data: null, result: data.tasks.length }
     }
-    const notice: PassNotice = {
-      ...claim.notice,
-      state: outcome.state,
-      ...(outcome.state === 'failed' ? { reason: outcome.reason } : {})
-    }
-    const at = new Date().toISOString()
-    let next = setNotice(sub, claim.index, notice)
-    let changed = replaceSub(task, next)
-    if (outcome.state === 'sent') {
-      const { chatId } = outcome
-      const history = [...next.assignHistory, { bot: claim.message.bot, at, chatId }]
-      next = { ...next, assignHistory: history, updatedAt: at }
-      changed = { ...replaceSub(task, next), updatedAt: at }
-    }
+    const changed = replaceSub(task, setNotice(sub, claim.index, { ...claim.notice, ...outcome }))
     return {
       data: { ...data, tasks: data.tasks.map((item) => (item.id === task.id ? changed : item)) },
       result: data.tasks.length
