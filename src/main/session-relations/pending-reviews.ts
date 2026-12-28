@@ -27,22 +27,24 @@ const OTHER_CHATS_LISTED = 5
 const AUTO_FOLLOW_UP_TITLE = 'New messages'
 
 /** The report's subject, else the round's Task title, looking further back past automatic follow-ups. */
-function titleOf(
+export function deliveryTitleOf(
   db: DbHandle,
   relations: readonly SessionRelation[],
-  relation: SessionRelation,
+  dispatchId: string,
   row: DispatchOriginRow | undefined
 ): string {
+  const recordedTitle = (id: string): string | undefined =>
+    relations.find((other) => other.dispatchId === id)?.finalState?.title
   const subject = row ? reportOf(row).subject?.trim() : undefined
   if (subject) {
     return subject
   }
-  const own = (row ? row.task_title : relation.finalState?.title) || relation.dispatchId
+  const own = (row ? row.task_title : recordedTitle(dispatchId)) || dispatchId
   if (own !== AUTO_FOLLOW_UP_TITLE) {
     return own
   }
   const seen = new Set<string>()
-  for (let id: string | undefined = relation.dispatchId; id && !seen.has(id);) {
+  for (let id: string | undefined = dispatchId; id && !seen.has(id);) {
     seen.add(id)
     // Cleaned rows leave only the records, where the earlier round names this one as its follow-up.
     id =
@@ -52,9 +54,7 @@ function titleOf(
       break
     }
     const earlier = readDispatchOriginRows(db, [id]).get(id)
-    const title = earlier
-      ? earlier.task_title
-      : relations.find((other) => other.dispatchId === id)?.finalState?.title
+    const title = earlier ? earlier.task_title : recordedTitle(id)
     if (title && title !== AUTO_FOLLOW_UP_TITLE) {
       return title
     }
@@ -81,7 +81,7 @@ function itemOf(
   }
   return {
     dispatchId: relation.dispatchId,
-    title: titleOf(db, relations, relation, row),
+    title: deliveryTitleOf(db, relations, relation.dispatchId, row),
     awaiting,
     chatSessionId,
     reportPath: workerReportPath(db, relation, row ? reportOf(row).reportPath : final?.reportPath),

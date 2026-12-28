@@ -8,7 +8,7 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { recordDeferredFollowUpReview, deferFollowUpReview } from './deferred-follow-up-review'
 import { settleFollowUpReview } from './follow-up-review'
 import { listPendingReviews } from './pending-reviews'
-import { noteHelperDecisions } from './review-chat-lines'
+import { noteHelperDecisions, noteReviewChange } from './review-chat-lines'
 import { SessionRelationStore } from './session-relation-store'
 
 const written = vi.hoisted((): { messageId: string; body: AgentJournalItemBody }[] => [])
@@ -31,9 +31,11 @@ let store: SessionRelationStore
 async function finished(
   awaiting: 'review' | 'reply',
   creatorDispatchId: string | null = null,
-  body = 'body'
+  body = 'body',
+  round: { title?: string; subject?: string; follows?: string } = {}
 ): Promise<string> {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: 'Export' })
+  const { title = 'Export', subject, follows = null } = round
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: title })
   const id = db.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `term_${task.id}`,
@@ -42,13 +44,13 @@ async function finished(
   }).id
   db.db
     .prepare("UPDATE tasks SET result = ?, status = 'completed' WHERE id = ?")
-    .run(JSON.stringify({ awaiting, body }), task.id)
+    .run(JSON.stringify({ awaiting, body, subject }), task.id)
   db.db
     .prepare(
       `UPDATE dispatch_contexts SET status = 'completed', completed_at = '2026-12-20 08:00:00',
-       creator_orca_session_id = ?, creator_dispatch_id = ? WHERE id = ?`
+       creator_orca_session_id = ?, creator_dispatch_id = ?, follow_up_of_dispatch_id = ? WHERE id = ?`
     )
-    .run(MAIN, creatorDispatchId, id)
+    .run(MAIN, creatorDispatchId, follows, id)
   await store.record({
     dispatchId: id,
     parent: { agent: 'claude', sessionId: 'main' },
@@ -117,4 +119,25 @@ it('keeps a delivery waiting until its unconfirmed follow-up is seen to start', 
 
   expect(await waiting()).toEqual([])
   expect((await store.list())[0]?.acceptance).toMatchObject({ kind: 'accepted', by: 'bot:Chen' })
+})
+
+it("names an accepted delivery by its report's subject, else the title before an automatic follow-up", async () => {
+  const followUpOf = async (subject?: string): Promise<string> => {
+    const first = await finished('review', null, 'body', { title: 'Owner additions' })
+    return finished('review', null, 'body', { title: 'New messages', follows: first, subject })
+  }
+  const reported = await followUpOf('Query without login')
+  const silent = await followUpOf()
+
+  for (const dispatchId of [reported, silent]) {
+    await noteReviewChange(db, store, {
+      dispatchId,
+      acceptance: { kind: 'accepted', awaiting: 'review', at: 1, by: 'board', source: 'board' }
+    })
+  }
+
+  expect(written.map((line) => dispatchReviewNoteOf(line.body)?.title)).toEqual([
+    'Query without login',
+    'Owner additions'
+  ])
 })

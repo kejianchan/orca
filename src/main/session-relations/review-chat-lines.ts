@@ -18,6 +18,7 @@ import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import { chatReviewSource } from './chat-reviews'
 import { isMainSessionDispatch, workerSessionsOf } from './dispatch-review-facts'
 import { listUnsettledHelperDecisions, oneLine } from './helper-decisions'
+import { deliveryTitleOf } from './pending-reviews'
 import { readDispatchOriginRows, type DbHandle } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
 
@@ -39,7 +40,7 @@ function factsOf(
 ): DispatchFacts {
   const relation = relations.find((entry) => entry.dispatchId === dispatchId)
   let row = readDispatchOriginRows(db, [dispatchId]).get(dispatchId)
-  const title = row?.task_title || relation?.finalState?.title || dispatchId
+  const title = deliveryTitleOf(db, relations, dispatchId, row)
   const runId = row?.run_id ?? null
   const seen = new Set([dispatchId])
   if (row) {
