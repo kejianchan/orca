@@ -7,7 +7,10 @@ import { dispatchReviewNoteOf } from '../../shared/session-relations/dispatch-re
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { recordDeferredFollowUpReview, deferFollowUpReview } from './deferred-follow-up-review'
 import { settleFollowUpReview } from './follow-up-review'
+import { archiveSettledDispatchOutcomes } from './session-relation-dispatch-state'
 import { listPendingReviews } from './pending-reviews'
+import { withReviewFacts } from './relation-review-facts'
+import { helperDecisionsNote } from '../runtime/orchestration/mailbox/formatting/helper-decisions-note'
 import { noteHelperDecisions, noteReviewChange } from './review-chat-lines'
 import { SessionRelationStore } from './session-relation-store'
 
@@ -140,4 +143,39 @@ it("names an accepted delivery by its report's subject, else the title before an
     'Query without login',
     'Owner additions'
   ])
+})
+
+it('titles requested changes by the card rule, also once the earlier round is cleaned', async () => {
+  const first = await finished('review', null, 'body', { title: 'Owner additions' })
+  const second = await finished('review', null, 'body', { title: 'New messages', follows: first })
+  await archiveSettledDispatchOutcomes(db, store)
+  db.db.prepare('DELETE FROM dispatch_contexts WHERE id = ?').run(first)
+
+  await settleFollowUpReview(
+    db,
+    store,
+    { dispatchId: second, awaiting: 'review', decision: 'changes' },
+    { followUpDispatchId: 'ctx_next', followUpTitle: 'Round two', by: 'bot:Chen' }
+  )
+
+  expect(written.map((line) => dispatchReviewNoteOf(line.body)?.title)).toEqual(['Owner additions'])
+})
+
+it("shows a helper's decision under its report's subject in chats, not on the board", async () => {
+  const parent = await finished('review')
+  const auto = { title: 'New messages', subject: 'Which export format' }
+  await finished('reply', parent, 'CSV or JSON', auto)
+
+  await noteHelperDecisions(db, parent)
+  const note = helperDecisionsNote(
+    { type: 'worker_done', payload: JSON.stringify({ dispatchId: parent }) },
+    db
+  )
+  const board = withReviewFacts(db, await store.list()).find((e) => e.dispatchId === parent)
+
+  expect(written.map((line) => dispatchReviewNoteOf(line.body)?.title)).toEqual([
+    'Which export format'
+  ])
+  expect(note).toContain('- Which export format: CSV or JSON')
+  expect(board?.helperDecisions?.map((item) => item.title)).toEqual(['New messages'])
 })

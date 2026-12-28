@@ -38,10 +38,15 @@ export type SettledFollowUpReview = Outcome & {
 }
 
 /** Loaded on call to keep the chat host out of this rule; a row that cannot be written costs only the row. */
-async function showChangesRequested(db: DbHandle, dispatchId: string, at: number): Promise<void> {
+async function showChangesRequested(
+  db: DbHandle,
+  store: SessionRelationStore,
+  dispatchId: string,
+  at: number
+): Promise<void> {
   try {
     const { noteChangesRequested } = await import('./review-chat-lines')
-    await noteChangesRequested(db, dispatchId, at)
+    await noteChangesRequested(db, store, dispatchId, at)
   } catch (error) {
     console.warn('[session-relations] could not show requested changes in their chat:', error)
   }
@@ -73,7 +78,7 @@ async function settleDelivery(
       recordReviewDecision(db, dispatchId, row.run_id, decision, now)
       await store.setReviewDecisions([{ dispatchId, reviewDecision: decision }])
       if (decision === 'changes') {
-        await showChangesRequested(db, dispatchId, now)
+        await showChangesRequested(db, store, dispatchId, now)
       }
       return { recorded: decision }
     }

@@ -17,8 +17,8 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import { chatReviewSource } from './chat-reviews'
 import { isMainSessionDispatch, workerSessionsOf } from './dispatch-review-facts'
-import { listUnsettledHelperDecisions, oneLine } from './helper-decisions'
-import { deliveryTitleOf } from './pending-reviews'
+import { deliveryTitleOf } from './delivery-title'
+import { listHelperDecisionsForChat, oneLine } from './helper-decisions'
 import { readDispatchOriginRows, type DbHandle } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
 
@@ -159,7 +159,7 @@ export async function noteHelperDecisions(db: DbHandle, dispatchId: string): Pro
     return
   }
   const main = createChatOrcaSessionIdResolver()(row.creator_orca_session_id)
-  for (const decision of listUnsettledHelperDecisions(db, dispatchId)) {
+  for (const decision of listHelperDecisionsForChat(db, dispatchId)) {
     await writeLine(db, main, row.run_id, {
       dispatchId: decision.dispatchId,
       kind: 'needs_you',
@@ -173,6 +173,7 @@ export async function noteHelperDecisions(db: DbHandle, dispatchId: string): Pro
 /** A follow-up carried the owner's wish for changes: one row in the main chat that sent the delivery. */
 export async function noteChangesRequested(
   db: DbHandle,
+  store: SessionRelationStore,
   dispatchId: string,
   at: number
 ): Promise<void> {
@@ -187,7 +188,7 @@ export async function noteChangesRequested(
   await writeLine(db, main, row.run_id, {
     dispatchId,
     kind: 'changes',
-    title: row.task_title || dispatchId,
+    title: deliveryTitleOf(db, await store.list(), dispatchId, row),
     at
   })
 }

@@ -3,6 +3,7 @@
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { HelperDecision } from '../../shared/session-relations/dispatch-review-types'
 import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
+import { deliveryTitleOf } from './delivery-title'
 import {
   awaitingOf,
   parseTime,
@@ -60,6 +61,20 @@ export function listUnsettledHelperDecisions(db: DbHandle, dispatchId: string): 
     })
   }
   return found.sort((a, b) => a.endedAt - b.endedAt)
+}
+
+/** Titled like the waiting card, for chats; the board keeps the titles above. */
+export function listHelperDecisionsForChat(db: DbHandle, dispatchId: string): HelperDecision[] {
+  const decisions = listUnsettledHelperDecisions(db, dispatchId)
+  const rows = readDispatchOriginRows(
+    db,
+    decisions.map((item) => item.dispatchId)
+  )
+  // No records: the report note is read synchronously, and the chat row must say the same.
+  return decisions.map((item) => ({
+    ...item,
+    title: deliveryTitleOf(db, [], item.dispatchId, rows.get(item.dispatchId))
+  }))
 }
 
 /** Workers wrote these words: each stays on its own line. */

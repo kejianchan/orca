@@ -1,6 +1,6 @@
 import {
   formatHelperDecisions,
-  listUnsettledHelperDecisions
+  listHelperDecisionsForChat
 } from '../../../../session-relations/helper-decisions'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
@@ -24,7 +24,7 @@ export function helperDecisionsNote(
         ? payload.dispatchId
         : undefined
     return typeof dispatchId === 'string'
-      ? formatHelperDecisions(listUnsettledHelperDecisions({ db }, dispatchId))
+      ? formatHelperDecisions(listHelperDecisionsForChat({ db }, dispatchId))
       : null
   } catch (error) {
     console.warn('[orchestration] helper decisions were not added to a report', error)
