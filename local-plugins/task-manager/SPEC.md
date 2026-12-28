@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.24.0`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.25.0`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -461,3 +461,11 @@ T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人�
 - E3 命令行：`bin/task-cancelled.mjs`，只执行 `worker-show` / `task-list`。
 - E3 查询（第 1 轮审查后）：`worker-show` 全局限并发 4；同一取消项上一轮没读完时，定时轮询跳过，期间的变更读完补读一次；编排里已查不到的派发记在后台内存里不再查。`cancelled.stop` 成功时可带 `helpersKeptOpen`，面板提示「有 N 个子会话设为保持打开，还在跑，请打开会话处理」，留到主人收起或重开面板。
 - 派发列表：`reviewDecision: 'undecided'`、没有验收记录、续派链上没有更新的也在等主人的交付时，保持「待你验收 / 等你答复」，不显示「已转交」。验收同步不变。
+
+## 验收通过通知（0.25.0）
+
+- 触发：`linkTask` 把子任务改为已完成、或 `passSubtask` 直接通过时，在那条 status 记录上写可缺字段 `notice: { state, round, cases, bot?, reason?, triedAt? }`（`state`：`pending` / `sending` / `sent` / `failed` / `unsure` / `none` / `void`）。没有 `notice` 的完成记录（手动、命令、旧版）永远不发。`schemaVersion` 不变。
+- 只发一次：`round` = 引用、排序后的产品提交、登记时间（直接通过为空串，每次各算一轮）。锁内改为 `sending` 后才在锁外调用 `bots.handoff`，再记结果；`sending` 超过 5 分钟改为 `unsure`。只发子任务当前「已完成」那一条，其余待发的记为 `void`。
+- 失败重试：`send_failed` 记 `unsure` 不重发；其他错误码记 `failed`，距 `triedAt` 满 5 分钟后重试（后台自设定时器，另有联动轮次触发）。
+- 发出后给子任务 `assignHistory` 追加 `{ bot, at, chatId }`，不改 `assignee`、`status`。
+- 文件：`src/domain/pass-notice.ts`（规则与正文）、`src/integration/pass-notify.ts`（发送，接在每轮联动之后，单独排队）。

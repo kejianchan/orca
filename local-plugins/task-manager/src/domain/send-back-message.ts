@@ -39,7 +39,7 @@ const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
 const LINE_BREAK = /\r\n|[\n\r\u000b\u000c\u0085\u2028\u2029]/
 const DISPATCH_LIMIT = 10
 
-const clean = (text: string): string => [...singleLine(text)].filter(isVisible).join('')
+export const clean = (text: string): string => [...singleLine(text)].filter(isVisible).join('')
 
 /** 超过 max 个字符时截断并注明。 */
 function cut(text: string, max: number): string {
@@ -70,7 +70,7 @@ const pathText = (path: string): string =>
     .join('')
 
 /** 标题放在「」里；标题自带的「」换掉，不能提前闭合。 */
-const titled = (text: string, max: number): string =>
+export const titled = (text: string, max: number): string =>
   `「${cut(clean(text), max).replaceAll('「', '『').replaceAll('」', '』')}」`
 
 /** 放得下时各项的上限；消息超长时逐档收紧，编号、标题、原因最后才动。 */

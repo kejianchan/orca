@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { checkAcceptance } from '../domain/acceptance'
 import { registrationId } from '../domain/acceptance-link'
 import { sameRegistration } from '../domain/acceptance-manual'
-import { classifyDispatches } from '../domain/dispatch-view'
+import { dispatchIdsFor } from '../domain/dispatch-view'
 import { sendBackState, sendBackTarget, type SendBackTarget } from '../domain/send-back'
 import { buildSendBackMessage } from '../domain/send-back-message'
 import { OWNER_NAME, type SendBackRecord, type Task } from '../domain/task-model'
@@ -86,20 +86,6 @@ async function materials(
   const shots = record ? await runShots(dataDir, record).catch(() => null) : null
   const relations = await readRelations().catch(() => [])
   return { titles: new Map(cases?.map((item) => [item.id, item.title])), shots, relations }
-}
-
-function dispatchIds(
-  task: Task,
-  target: SendBackTarget,
-  relations: Awaited<ReturnType<typeof readRelations>>
-): string[] {
-  const subtasks = (task.subtasks ?? []).filter(
-    (sub) => target.subId === null || sub.id === target.subId
-  )
-  const linked = classifyDispatches(task, relations)
-    .filter((item) => target.subId === null || item.subIds.includes(target.subId))
-    .map((item) => item.relation.dispatchId)
-  return [...new Set([...linked, ...subtasks.flatMap((sub) => sub.dispatches)])]
 }
 
 type Sent = {
@@ -261,7 +247,7 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
       cases,
       evidenceDir: status.run?.evidenceDir ?? '',
       marksPath: join(dataDir, 'acceptance-manual', `${target.item.id}.json`),
-      dispatches: dispatchIds(task, target, relations)
+      dispatches: dispatchIdsFor(task, target.subId, relations)
     })
     const { chatId } = await handoff(orca, target.item.key, {
       bot,

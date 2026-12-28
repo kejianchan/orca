@@ -105,10 +105,14 @@ async function judge(
     itemId === taskId
       ? await checkGate(dataDir, item, item, scan)
       : await checkGate(dataDir, gateTask, item, scan)
-  if (refusal === null) {
-    return { kind: 'passed', at: Math.max(runEnd, ...latestOf(marks.map(([, mark]) => mark))) }
-  }
   const manual = record?.manual ?? entry?.manual ?? []
+  if (refusal === null) {
+    return {
+      kind: 'passed',
+      at: Math.max(runEnd, ...latestOf(marks.map(([, mark]) => mark))),
+      cases: { auto: record?.cases.length ?? 0, manual: manual.length }
+    }
+  }
   const open = manual.some((id) => entry?.marks[id]?.status !== 'passed')
   return {
     kind: 'pending',

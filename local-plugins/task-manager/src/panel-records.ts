@@ -5,6 +5,7 @@ import {
   isSubStage,
   isTaskStatus,
   type ActivityEntry,
+  type PassNotice,
   type SubActivity
 } from './domain/task-model'
 import { formatDateTime } from './panel-format'
@@ -67,6 +68,25 @@ function changeText(entry: Entry): string {
   return entry.from === null ? `指派 ${entry.to}` : `指派 ${entry.from} → ${entry.to}`
 }
 
+/** 验收通过通知的结果，接在那条「改为已完成」后面；待发、正在发不写。 */
+function noticeText({ state, bot, reason }: PassNotice): string {
+  switch (state) {
+    case 'sent':
+      return `已通知 ${bot}`
+    case 'failed':
+      return `通知 ${bot} 没发出去：${reason}，稍后自动重试`
+    case 'unsure':
+      return `通知 ${bot} 结果不确定，不再重发`
+    case 'none':
+      return '没有负责人，没有通知'
+    case 'void':
+      // 作废的不会再重试；没试过的什么也不写。
+      return reason ? `通知 ${bot} 没发出去：${reason}` : ''
+    default:
+      return ''
+  }
+}
+
 /** 入参按写入先后，返回最新写入的在最前。 */
 export function recordLines(activity: readonly Entry[]): RecordLine[] {
   // from / to 是组内最早和最晚的时间，写入顺序不一定按时间。
@@ -98,10 +118,11 @@ export function recordLines(activity: readonly Entry[]): RecordLine[] {
         ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
         : // 打回条目的 note 与正文重复。
           `${changeText(last)}${last.note && !last.sendBack && last.from !== last.to ? `（${last.note}）` : ''}`
+    const notice = 'notice' in last && last.notice ? noticeText(last.notice) : ''
     return {
       key: String(index),
       time: timeRange(from, to),
-      text: `${last.by} · ${change}`
+      text: `${last.by} · ${change}${notice && ` · ${notice}`}`
     }
   })
 }
