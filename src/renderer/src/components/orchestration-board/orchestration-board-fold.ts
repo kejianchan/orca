@@ -6,9 +6,15 @@ import {
   type BoardStatus
 } from './orchestration-board-model'
 
-/** Statuses that need nothing more from anyone: what "Hide completed" folds away. */
+/** Statuses that need nothing more from anyone: what "Hide ended" folds away. */
 export function isBoardSettledStatus(status: BoardStatus | null): boolean {
-  return status === 'completed' || status === 'stopped' || status === 'handed_on'
+  return (
+    status === 'completed' ||
+    status === 'closed' ||
+    status === 'reported' ||
+    status === 'stopped' ||
+    status === 'handed_on'
+  )
 }
 
 /** A worker whose whole subtree is settled; a settled worker with an open descendant stays, so that path shows. */
@@ -32,7 +38,7 @@ function subtreeIds(node: BoardNode): string[] {
 }
 
 /**
- * Per parent, the settled child subtrees the graph shows as one "N completed" card. A parent the person unfolded,
+ * Per parent, the settled child subtrees the graph shows as one "N ended" card. A parent the person unfolded,
  * and a subtree holding a node that must stay visible (the selected one, a search hit), are left as they are.
  */
 export function boardFoldStacks(
@@ -70,6 +76,7 @@ export function isBoardFoldActive(hideCompleted: boolean, filter: BoardFilter): 
 /** A main session whose workers are all settled: nothing in it needs a person. */
 export function isBoardRootAllSettled(root: BoardRoot): boolean {
   const { counts } = root
-  const settled = counts.completed + counts.stopped + counts.handed_on
+  const settled =
+    counts.completed + counts.closed + counts.reported + counts.stopped + counts.handed_on
   return settled > 0 && settled + counts.archived === root.descendantCount
 }

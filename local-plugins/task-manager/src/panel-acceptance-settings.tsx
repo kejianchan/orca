@@ -18,6 +18,7 @@ import {
   type ProjectForm
 } from './panel-settings-state'
 import { deleteArmAtom } from './panel-state'
+import { SyncSection } from './panel-sync'
 
 const LABELS: Record<ProjectField, string> = {
   root: '项目根目录',
@@ -199,6 +200,7 @@ export function AcceptanceSettings({ form }: { form: ProjectForm | null }) {
     <Stack gap="xs">
       <Header onBack={closeSettings} add />
       <ProjectRows />
+      <SyncSection />
     </Stack>
   )
 }

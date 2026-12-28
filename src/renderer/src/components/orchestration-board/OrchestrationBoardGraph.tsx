@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { OrchestrationBoardSummary } from './OrchestrationBoardSummary'
 import { OrchestrationBoardNodeCard } from './OrchestrationBoardNodeCard'
 import { BoardFoldStackCards, BoardFoldStackEdges } from './OrchestrationBoardFoldStack'
 import type { BoardFoldStack } from './orchestration-board-fold'
@@ -25,7 +26,7 @@ import {
   layoutBoardTree
 } from './orchestration-board-layout'
 import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
-import { formatBoardAgo, formatBoardTokens } from './orchestration-board-format'
+import { formatBoardAgo } from './orchestration-board-format'
 
 const NO_STACKS: ReadonlyMap<string, BoardFoldStack> = new Map()
 const NO_WORKSPACES: ReadonlyMap<string, BoardNodeWorkspace> = new Map()
@@ -140,11 +141,13 @@ export function OrchestrationBoardGraph({
   const fit = useCallback((): void => {
     const viewport = viewportRef.current
     if (viewport) {
+      const summary = viewport.querySelector<HTMLElement>('[data-board-summary]')
       setView(
-        boardViewportFit(layoutRef.current, {
-          width: viewport.clientWidth,
-          height: viewport.clientHeight
-        })
+        boardViewportFit(
+          layoutRef.current,
+          { width: viewport.clientWidth, height: viewport.clientHeight },
+          summary ? Math.max(72, summary.offsetTop + summary.offsetHeight + 6) : undefined
+        )
       )
     }
   }, [])
@@ -179,58 +182,6 @@ export function OrchestrationBoardGraph({
 
   const zoomBy = (factor: number): void =>
     setView((current) => ({ ...current, zoom: clampZoom(current.zoom * factor) }))
-
-  const counts = root.counts
-  const stats = [
-    {
-      key: 'children',
-      value: root.descendantCount,
-      label: t('orchestrationBoard.summary.children', 'Sub-sessions'),
-      tone: ''
-    },
-    {
-      key: 'active',
-      value: counts.running + counts.pending,
-      label: t('orchestrationBoard.summary.active', 'In progress'),
-      tone: BOARD_STATUS_STYLE.running.text
-    },
-    {
-      key: 'waiting',
-      value: counts.waiting,
-      label: t('orchestrationBoard.summary.waiting', 'Waiting'),
-      tone: BOARD_STATUS_STYLE.waiting.text
-    },
-    {
-      key: 'review',
-      value: counts.review,
-      label: t('orchestrationBoard.summary.review', 'Review'),
-      tone: BOARD_STATUS_STYLE.review.text
-    },
-    {
-      key: 'handedOn',
-      value: counts.handed_on,
-      label: t('orchestrationBoard.summary.handedOn', 'Handed on'),
-      tone: BOARD_STATUS_STYLE.handed_on.text
-    },
-    {
-      key: 'stopped',
-      value: counts.stopped,
-      label: t('orchestrationBoard.summary.stopped', 'Stopped'),
-      tone: BOARD_STATUS_STYLE.stopped.text
-    },
-    {
-      key: 'failed',
-      value: counts.failed,
-      label: t('orchestrationBoard.summary.failed', 'Failed'),
-      tone: BOARD_STATUS_STYLE.failed.text
-    },
-    {
-      key: 'tokens',
-      value: formatBoardTokens(totalTokens),
-      label: t('orchestrationBoard.summary.tokens', 'Total tokens'),
-      tone: ''
-    }
-  ]
 
   return (
     <div
@@ -347,36 +298,11 @@ export function OrchestrationBoardGraph({
         })}
       </div>
 
-      <div className="pointer-events-none absolute top-3 left-3 flex gap-1.5">
-        {stats.map((stat) => (
-          <div
-            key={stat.key}
-            className="min-w-[4.75rem] rounded-lg border border-border bg-card px-2.5 py-1.5"
-          >
-            <div className={cn('text-base font-semibold tabular-nums', stat.tone)}>
-              {stat.value}
-            </div>
-            <div className="text-2xs text-muted-foreground">{stat.label}</div>
-          </div>
-        ))}
-      </div>
-
-      {root.group === 'older' ? (
-        <div
-          role="note"
-          data-board-interactive=""
-          className="absolute top-3 right-3 max-w-xs rounded-lg border border-status-warning-border bg-status-warning-background px-2.5 py-1.5 text-2xs text-status-warning-text"
-        >
-          {t(
-            'orchestrationBoard.notice.older',
-            'Live dispatch data for this orchestration has been cleaned up. Showing the permanent relation records and session history only.'
-          )}
-        </div>
-      ) : null}
+      <OrchestrationBoardSummary root={root} totalTokens={totalTokens} />
 
       <div
         data-board-interactive=""
-        className="absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-2xs text-muted-foreground"
+        className="absolute bottom-3 left-3 flex max-w-[calc(100%-9rem)] flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-2xs text-muted-foreground"
       >
         {BOARD_STATUSES.map((status) => (
           <span key={status} className="inline-flex items-center gap-1">

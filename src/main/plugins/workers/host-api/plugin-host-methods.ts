@@ -198,6 +198,9 @@ function summarizeParams(method: string, params: unknown): string {
       return `automation=${String(record.automationId)}`
     case 'orchestration.openWorker':
       return `dispatch=${String(record.dispatchId)} titleChars=${textLength(record.title)}`
+    case 'orchestration.accept':
+      // Never the note's text: only how long it is.
+      return `dispatch=${String(record.dispatchId)} accepted=${record.accepted === true} noteChars=${textLength(record.note)}`
     case 'bots.handoff':
       return `bot=${String(record.bot)} titleChars=${textLength(record.title)} bodyChars=${textLength(record.body)}`
     case 'notifications.show': {

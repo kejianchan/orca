@@ -11,7 +11,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BOARD_NODE_HEIGHT, BOARD_NODE_WIDTH } from './orchestration-board-layout'
 import { boardAgentLabel, boardNodeTitle, type BoardNode } from './orchestration-board-model'
-import { BOARD_STATUS_STYLE, boardStatusLabel } from './orchestration-board-status'
+import { BOARD_STATUS_STYLE, boardNodeNotice, boardStatusLabel } from './orchestration-board-status'
 import { formatBoardAgo, formatBoardTokens, parseBoardTime } from './orchestration-board-format'
 import {
   boardManualOffer,
@@ -68,6 +68,14 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
   const { dispatchId } = node
   const offer = dispatchId ? boardManualOffer(node, t) : null
   const workerHint = boardWorkerHint(node, now, t)
+  const notice = boardNodeNotice(node, t)
+  // The card's height is fixed, so the notice takes the branch and workspace rows; the drawer still shows both.
+  const noticeRow =
+    notice && styles ? (
+      <span className={cn('mt-1.5 line-clamp-2 w-full text-2xs', styles.text)} title={notice}>
+        {notice}
+      </span>
+    ) : null
   const cardButton = (
     <button
       type="button"
@@ -125,23 +133,27 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
       </span>
       {session ? (
         <>
-          <span className="mt-1.5 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
-            <GitBranch className="size-3 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate font-mono" title={session.branch ?? undefined}>
-              {session.branch ?? '—'}
-            </span>
-          </span>
-          {workspace ? (
-            <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
-              <BoardWorkspaceTag workspace={workspace} />
-            </span>
-          ) : (
-            <span className="mt-1 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
-              <Folder className="size-3 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate font-mono" title={session.cwd ?? undefined}>
-                {session.cwd ?? '—'}
+          {noticeRow ?? (
+            <>
+              <span className="mt-1.5 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
+                <GitBranch className="size-3 shrink-0" aria-hidden />
+                <span className="min-w-0 truncate font-mono" title={session.branch ?? undefined}>
+                  {session.branch ?? '—'}
+                </span>
               </span>
-            </span>
+              {workspace ? (
+                <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
+                  <BoardWorkspaceTag workspace={workspace} />
+                </span>
+              ) : (
+                <span className="mt-1 flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
+                  <Folder className="size-3 shrink-0" aria-hidden />
+                  <span className="min-w-0 truncate font-mono" title={session.cwd ?? undefined}>
+                    {session.cwd ?? '—'}
+                  </span>
+                </span>
+              )}
+            </>
           )}
           <span className="mt-auto flex w-full items-center justify-between gap-2 border-t border-border pt-1.5 text-2xs text-muted-foreground">
             <span className="inline-flex min-w-0 items-center gap-1 truncate">
@@ -159,11 +171,12 @@ export const OrchestrationBoardNodeCard = memo(function OrchestrationBoardNodeCa
           <span className="mt-1.5 text-2xs text-muted-foreground">
             {t('orchestrationBoard.node.notInHistory', 'Not in Session History')}
           </span>
-          {workspace ? (
-            <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
-              <BoardWorkspaceTag workspace={workspace} />
-            </span>
-          ) : null}
+          {noticeRow ??
+            (workspace ? (
+              <span className="mt-1 flex w-full items-center text-2xs text-muted-foreground">
+                <BoardWorkspaceTag workspace={workspace} />
+              </span>
+            ) : null)}
         </>
       )}
     </button>

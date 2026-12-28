@@ -16,6 +16,7 @@ import {
 } from './panel-acceptance-state'
 import { tildePath } from './panel-format'
 import { errorText, pressArmed } from './panel-state'
+import { showSync } from './panel-sync-state'
 
 export type FormError = { field: ProjectField | null; message: string }
 export type ProjectForm = {
@@ -83,12 +84,14 @@ export function openSettings(): void {
   set(casesViewAtom, null)
   set(settingsAtom, { form: null })
   void loadProjects()
+  showSync()
 }
 
 /** 用例页的「查看设置」：返回时仍回到用例页。 */
 export function viewSettings(): void {
   set(settingsAtom, { form: null })
   void loadProjects()
+  showSync()
 }
 
 export function closeSettings(): void {

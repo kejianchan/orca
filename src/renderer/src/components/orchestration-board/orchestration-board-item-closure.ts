@@ -14,26 +14,26 @@ export function boardItemClosureTagLabel(closure: BoardItemClosure, t: Translate
   }
 }
 
-/** Why the dispatch reads completed, with the state it had: for the tag's tooltip and the drawer's timeline. */
+/** Why the dispatch reads closed, with the state it had: for the tag's tooltip and the drawer's timeline. */
 export function boardItemClosureText(closure: BoardItemClosure, t: Translate): string {
   const previous = boardStatusLabel(closure.previous, t)
   switch (closure.outcome) {
     case 'done':
       return t(
         'orchestrationBoard.itemClosure.done',
-        'Shown as completed because the linked item is done (was: {{previous}})',
+        'The linked item is done; there is no acceptance record (was: {{previous}})',
         { previous }
       )
     case 'canceled':
       return t(
         'orchestrationBoard.itemClosure.canceled',
-        'Shown as completed because the linked item was canceled (was: {{previous}})',
+        'The linked item was canceled; there is no acceptance record (was: {{previous}})',
         { previous }
       )
     case 'closed':
       return t(
         'orchestrationBoard.itemClosure.closed',
-        'Shown as completed because every linked item is closed (was: {{previous}})',
+        'Every linked item is closed; there is no acceptance record (was: {{previous}})',
         { previous }
       )
   }

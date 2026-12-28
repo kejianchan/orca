@@ -14,6 +14,8 @@ import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
@@ -35,8 +37,9 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'acceptOrchestrationDispatch'
 > & {
+  getOrchestrationDb(): Pick<OrchestrationDb, 'db'>
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
 }
 
@@ -89,6 +92,20 @@ export function pluginRuntimeDelegate(
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
+    // Why loaded on call: a static import pulls the acceptance rule into the plugin startup chunk, which other
+    // lazy main chunks must not reach.
+    acceptOrchestrationDispatch: async (request) => {
+      const [{ acceptPluginSessionRelationDispatch }, { getSessionRelationStore }] =
+        await Promise.all([
+          import('../../session-relations/session-relation-accept'),
+          import('../../session-relations/session-relation-store')
+        ])
+      return acceptPluginSessionRelationDispatch(
+        runtime.getOrchestrationDb(),
+        getSessionRelationStore(getAppEnvironment().getPath('userData')),
+        request
+      )
+    },
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
   }
 }

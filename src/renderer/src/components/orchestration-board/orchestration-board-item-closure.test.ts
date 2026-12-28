@@ -64,9 +64,9 @@ describe('boardItemsClosedOutcome', () => {
 })
 
 describe('closed linked items', () => {
-  it('reads a dispatch waiting on review or a reply as completed once its items are done or canceled', () => {
+  it('reads a dispatch waiting on review or a reply as closed once its items are done or canceled', () => {
     expect(deriveBoardStatus(rel('w', review([item(13, 'done')])))).toMatchObject({
-      status: 'completed',
+      status: 'closed',
       manual: null,
       itemClosure: { outcome: 'done', previous: 'review' },
       endedAt: NOW - 10
@@ -79,7 +79,7 @@ describe('closed linked items', () => {
         })
       )
     ).toMatchObject({
-      status: 'completed',
+      status: 'closed',
       itemClosure: { outcome: 'canceled', previous: 'waiting' },
       endedAt: 7
     })
@@ -164,7 +164,7 @@ describe('closed linked items', () => {
     expect(boardManualOffer(facts, t)).toEqual({ kind: 'unmark' })
   })
 
-  it('offers no manual mark, only Accept, on a dispatch closed items already show as completed', () => {
+  it('offers no manual mark, only Accept, on a dispatch closed items already show as closed', () => {
     const relation = rel('w', review([item(1, 'done')]))
     expect(boardDispatchHandled(relation)).toEqual({
       kind: 'item',
@@ -197,17 +197,17 @@ describe('closed linked items on the board', () => {
   )
   const node = (id: string) => root.node.children.find((child) => child.id === id)!
 
-  it('moves counts and attention, and folds the node with the completed ones', () => {
-    expect(root.counts).toMatchObject({ completed: 2, review: 1, waiting: 0 })
+  it('moves counts and attention, and folds the node with the ended ones', () => {
+    expect(root.counts).toMatchObject({ closed: 2, completed: 0, review: 1, waiting: 0 })
     expect(root.attention).toBe(1)
     expect(node('closed')).toMatchObject({
-      status: 'completed',
+      status: 'closed',
       itemClosure: { outcome: 'done', previous: 'review' },
       manual: null,
       manualBlock: 'completed'
     })
     expect(node('closed').dispatches[0]).toMatchObject({
-      status: 'completed',
+      status: 'closed',
       itemClosure: { outcome: 'done' },
       manualBlock: 'completed'
     })
@@ -219,9 +219,9 @@ describe('closed linked items on the board', () => {
   })
 
   it('filters by the shown status', () => {
-    const completed = { query: '', statuses: new Set(['completed'] as const) }
+    const closed = { query: '', statuses: new Set(['closed'] as const) }
     const reviewOnly = { query: '', statuses: new Set(['review'] as const) }
-    expect(boardNodeMatches(node('closed'), completed)).toBe(true)
+    expect(boardNodeMatches(node('closed'), closed)).toBe(true)
     expect(boardNodeMatches(node('closed'), reviewOnly)).toBe(false)
     expect(boardNodeMatches(node('open'), reviewOnly)).toBe(true)
   })
@@ -230,12 +230,12 @@ describe('closed linked items on the board', () => {
     expect(boardItemClosureTagLabel(node('closed').itemClosure!, t)).toBe('Item done')
     expect(boardItemClosureTagLabel(node('canceled').itemClosure!, t)).toBe('Item canceled')
     expect(boardItemClosureText(node('closed').itemClosure!, t)).toBe(
-      'Shown as completed because the linked item is done (was: Waiting for review)'
+      'The linked item is done; there is no acceptance record (was: Waiting for review)'
     )
     const timeline = buildBoardTimeline(node('closed'), root.node, t)
     expect(timeline.map((entry) => entry.key)).toEqual(['dispatched', 'review', 'itemClosure'])
     expect(timeline.at(-1)?.text).toBe(
-      'Shown as completed because the linked item is done (was: Waiting for review)'
+      'The linked item is done; there is no acceptance record (was: Waiting for review)'
     )
     expect(buildBoardTimeline(node('canceled'), root.node, t).map((entry) => entry.key)).toEqual([
       'dispatched',

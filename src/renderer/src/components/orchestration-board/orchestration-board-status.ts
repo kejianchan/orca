@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { BoardStatus } from './orchestration-board-model'
+import type { BoardNode, BoardStatus } from './orchestration-board-model'
 
 /** Static class names per status, built only from design-system tokens so both themes stay legible. */
 export const BOARD_STATUS_STYLE: Record<
@@ -29,6 +29,18 @@ export const BOARD_STATUS_STYLE: Record<
     text: 'text-status-warning-text',
     bar: 'bg-status-warning',
     stripe: 'bg-status-warning'
+  },
+  reported: {
+    dot: 'bg-muted-foreground/75',
+    text: 'text-muted-foreground',
+    bar: 'bg-muted-foreground/75',
+    stripe: 'bg-muted-foreground/75'
+  },
+  closed: {
+    dot: 'bg-foreground/25',
+    text: 'text-muted-foreground',
+    bar: 'bg-foreground/25',
+    stripe: 'bg-foreground/25'
   },
   completed: {
     dot: 'bg-status-success',
@@ -67,9 +79,11 @@ export const BOARD_STATUSES: readonly BoardStatus[] = [
   'running',
   'waiting',
   'review',
+  'reported',
   'handed_on',
   'pending',
   'completed',
+  'closed',
   'stopped',
   'failed',
   'archived'
@@ -80,9 +94,11 @@ export const BOARD_FILTER_STATUSES: readonly BoardStatus[] = [
   'running',
   'waiting',
   'review',
+  'reported',
   'handed_on',
   'pending',
   'completed',
+  'closed',
   'stopped',
   'failed'
 ]
@@ -97,6 +113,10 @@ export function boardStatusLabel(status: BoardStatus, t: Translate): string {
       return t('orchestrationBoard.status.waiting', 'Waiting for reply')
     case 'review':
       return t('orchestrationBoard.status.review', 'Waiting for review')
+    case 'reported':
+      return t('orchestrationBoard.status.reported', 'Reported to parent')
+    case 'closed':
+      return t('orchestrationBoard.status.closed', 'Closed')
     case 'handed_on':
       return t('orchestrationBoard.status.handedOn', 'Handed on')
     case 'completed':
@@ -108,4 +128,14 @@ export function boardStatusLabel(status: BoardStatus, t: Translate): string {
     case 'archived':
       return t('orchestrationBoard.status.archived', 'Archived')
   }
+}
+
+/** Why a node needs the user when its status alone does not say: its parent session left it behind. */
+export function boardNodeNotice(node: Pick<BoardNode, 'orphaned'>, t: Translate): string | null {
+  return node.orphaned
+    ? t(
+        'orchestrationBoard.notice.orphaned',
+        'The parent session ended and nobody took this over; it needs you'
+      )
+    : null
 }

@@ -9,7 +9,7 @@ import { applyAssign, applyPatch, createTask, validateInput } from './domain/tas
 import { applyRelease } from './domain/task-release'
 import { taskDeleteRefusal } from './domain/task-delete'
 import { createRunOrca, listBots } from './integration/orca-cli'
-import { createLinker, ensureLinkSince, type Linker } from './integration/acceptance-link'
+import type { Linker } from './integration/acceptance-link'
 import { openWithSystem } from './integration/open-file'
 import { HandoffError, ORCA_UPDATE_MESSAGE, hostCanHandoff } from './integration/orca-host-handoff'
 import { createTaskFileWatcher, type TaskFileWatcher } from './storage/task-file-watcher'
@@ -23,6 +23,7 @@ import { removePlans } from './storage/plan-store'
 import { registerAcceptanceHandlers } from './worker-acceptance'
 import { registerPlanHandlers } from './worker-plan'
 import { registerProgressHandlers } from './worker-progress'
+import { createSyncedLinker, recordEnabledTimes, registerSyncHandlers } from './worker-sync'
 import {
   cleanStaleUploads,
   registerShotHandlers,
@@ -98,6 +99,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const changed = (count: number): void => {
     post(count)
     link.request()
+    sync.request()
   }
 
   // 懒读取：激活时不碰数据文件；数据目录（环境变量）变了就换 store、联动和监听。
@@ -107,6 +109,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (current?.dataDir !== dataDir) {
       current = createTaskFileStore({ dataDir })
       link.use(current)
+      sync.use(current)
       // 外部进程（bin/task.mjs）改了文件时推送刷新；自己的写入按内容比对跳过。
       watcher?.close()
       watcher = createTaskFileWatcher({ store: current, onChange: changed })
@@ -114,13 +117,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     return current
   }
-  const link = createLinker({ log: (message) => orca.log(message), onChanged: post })
+  const { link, sync } = createSyncedLinker(orca, () => resolveDeps().runOrca, post)
   linker = link
   store()
   const context: WorkerContext = { orca, store, changed, link: link.request, deps: resolveDeps }
   registerSubtaskHandlers(context)
   registerPlanHandlers(context)
   registerProgressHandlers(context)
+  registerSyncHandlers(context, sync)
   registerAcceptanceHandlers(context)
   registerShotHandlers(context)
   const inflightAssign = new Set<string>()
@@ -138,12 +142,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     await firstCleanup
     // 启用时间在第一次读列表时记下；停用后 linker 为空，不再写。
     if (linker === link) {
-      await ensureLinkSince(listed.dataDir).catch((error: unknown) =>
-        orca.log(`记录验收联动启用时间失败：${reason(error)}`)
-      )
+      await recordEnabledTimes(orca, sync, listed.dataDir)
     }
-    // 面板关着时跑完的，打开后在这里补改。
+    // 面板关着时跑完的，不等下一次定时，打开后在这里补改。
     link.request()
+    sync.request()
     return listTasks(listed)
   })
 

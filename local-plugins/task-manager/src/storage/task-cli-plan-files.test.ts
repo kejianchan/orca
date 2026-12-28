@@ -119,7 +119,7 @@ async function snapshot(folder = dir): Promise<string[]> {
   const out: string[] = []
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name)
-    if (/^(?:files$|acceptance-link)|\.bak$/.test(entry.name)) {
+    if (/^(?:files$|acceptance-link|dispatch-accept)|\.bak$/.test(entry.name)) {
       continue
     }
     if (entry.isDirectory()) {

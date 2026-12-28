@@ -70,6 +70,33 @@ export type TaskShotImage =
   | { id: string; name: string; src: string }
   | { id: string; name: string; error: string }
 
+/** 一条可补记或已补记的验收。 */
+export type SyncItem = {
+  dispatchId: string
+  /** 派发标题，取不到为空串。 */
+  title: string
+  /** 作为依据的子任务。 */
+  subtasks: { key: string; title: string }[]
+  /** 派发结束时间（ISO），取不到为 null。 */
+  endedAt: string | null
+  /** 完成方式，已是显示文字：主人 / 用例全部通过 / Bot 名。 */
+  doneBy: string
+}
+
+export type SyncStatus = {
+  /** outdated：Orca 版本没有记录验收的接口；denied：最近一次调用因没批准权限被拒。 */
+  state: 'ok' | 'outdated' | 'denied'
+  pending: SyncItem[]
+  backfilled: SyncItem[]
+  error?: string
+}
+
+/** reason 是给人看的中文。 */
+export type SyncActionResult = {
+  succeeded: string[]
+  failed: { dispatchId: string; reason: string }[]
+}
+
 /** 可指派的 Bot（来自 `orca bot list`）。 */
 export type BotInfo = {
   name: string
@@ -100,6 +127,12 @@ declare module 'orca' {
      * 面板应提示更新 Orca 并禁用指派；其余任务功能不受影响。
      */
     'tasks.bots': { output: { bots: BotInfo[] } }
+    /** 验收同步的两个列表；只读。outdated 时列表为空。 */
+    'sync.status': { output: SyncStatus }
+    /** 补记；只接受当时在待补记列表里的编号，其余在 failed 里说明。 */
+    'sync.backfill': { input: { dispatchIds: string[] }; output: SyncActionResult }
+    /** 撤销补记过的；只接受当时在已补记列表里的编号。 */
+    'sync.undo': { input: { dispatchIds: string[] }; output: SyncActionResult }
     /**
      * 给 Bot 新开会话发 handoff。成功：assignee=bot、追加 assignHistory 与 activity，
      * 「待处理」自动转「进行中」，返回更新后的 Task，并推送 tasks.changed。
@@ -277,5 +310,7 @@ declare module 'orca' {
   interface PluginPanelEvents {
     /** 数据变化后推给所有打开的面板，让它们刷新。 */
     'tasks.changed': { count: number }
+    /** 验收同步写了数据，面板据此重读 sync.status。 */
+    'sync.changed': Record<string, never>
   }
 }

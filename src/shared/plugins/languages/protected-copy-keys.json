@@ -278,6 +278,7 @@
     "auto.components.settings.PluginConsentDialog.capability.botsHandoff",
     "auto.components.settings.PluginConsentDialog.capability.historyRead",
     "auto.components.settings.PluginConsentDialog.capability.notificationsShow",
+    "auto.components.settings.PluginConsentDialog.capability.orchestrationAccept",
     "auto.components.settings.PluginConsentDialog.capability.secrets",
     "auto.components.settings.PluginConsentDialog.capability.settingsOwn",
     "auto.components.settings.PluginConsentDialog.capability.storage",

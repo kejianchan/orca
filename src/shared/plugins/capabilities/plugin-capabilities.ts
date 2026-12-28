@@ -4,6 +4,7 @@ import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
 import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
+import { PLUGIN_HOST_API_1_14_SINCE } from '../workers/plugin-host-api-1-14'
 import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
@@ -30,7 +31,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'automation:read',
   'automation:write',
   'history:read',
-  'bots:handoff'
+  'bots:handoff',
+  'orchestration:accept'
 ] as const
 
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
@@ -52,7 +54,8 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'automation:read': PLUGIN_HOST_API_1_8_SINCE,
   'automation:write': PLUGIN_HOST_API_1_8_SINCE,
   'history:read': PLUGIN_HOST_API_1_9_SINCE,
-  'bots:handoff': PLUGIN_HOST_API_1_11_SINCE
+  'bots:handoff': PLUGIN_HOST_API_1_11_SINCE,
+  'orchestration:accept': PLUGIN_HOST_API_1_14_SINCE
 }
 
 /** Format 1 capability names and what each now grants. `events:subscribe` split by event domain. */
@@ -101,7 +104,9 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)',
   'history:read':
     "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
-  'bots:handoff': 'Send messages to your bots and start new chats with them'
+  'bots:handoff': 'Send messages to your bots and start new chats with them',
+  'orchestration:accept':
+    'Record or undo your acceptance of orchestration task results on your behalf'
 }
 
 /** Canonicalize order, duplicates and field order so equivalent grants preserve consent across manifest formatting changes. */

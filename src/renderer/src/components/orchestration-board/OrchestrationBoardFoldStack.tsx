@@ -26,7 +26,7 @@ export function OrchestrationBoardFoldStack({
 }): React.JSX.Element {
   const t = useTranslate()
   const titles = stack.nodes.map(boardNodeTitle).join(', ')
-  const label = t('orchestrationBoard.fold.stack', '{{count}} completed', { count: stack.hidden })
+  const label = t('orchestrationBoard.fold.stack', '{{count}} ended', { count: stack.hidden })
   return (
     <div
       data-board-interactive=""
@@ -37,7 +37,7 @@ export function OrchestrationBoardFoldStack({
         type="button"
         onClick={() => onExpand(stack.parentId)}
         title={titles}
-        aria-label={t('orchestrationBoard.fold.expandStack', 'Show {{count}} completed sessions', {
+        aria-label={t('orchestrationBoard.fold.expandStack', 'Show {{count}} ended sessions', {
           count: stack.hidden
         })}
         className={cn(
@@ -45,7 +45,7 @@ export function OrchestrationBoardFoldStack({
           dimmed && 'opacity-30'
         )}
       >
-        <CircleCheck className="size-3.5 shrink-0 text-status-success" aria-hidden />
+        <CircleCheck className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <span className="shrink-0 font-medium">{label}</span>
         <span className="min-w-0 flex-1 truncate text-2xs">{titles}</span>
       </button>

@@ -9,6 +9,7 @@ import { settingsScenarios } from './panel-settings-fixtures'
 import { subtaskListScenarios } from './panel-subtask-list-fixtures'
 import { subtaskTabScenarios } from './panel-subtask-tabs-fixtures'
 import { subtaskScenarios } from './panel-subtasks-fixtures'
+import { syncScenarios } from './panel-sync-fixtures'
 
 const DAY = 86_400_000
 const now = Date.now()
@@ -171,6 +172,7 @@ export default defineCheck({
   ...subtaskTabScenarios,
   ...settingsScenarios,
   ...manualScenarios,
+  ...syncScenarios,
   空列表: withTasks([]),
   有数据: {
     ...withTasks(sample),

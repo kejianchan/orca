@@ -331,7 +331,7 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
                       hideCompleted && !foldActive
                         ? t(
                             'orchestrationBoard.fold.filterOverrides',
-                            'The status filter asks for completed or stopped sessions, so they are shown.'
+                            'The status filter asks for ended sessions, so they are shown.'
                           )
                         : undefined
                     }
@@ -347,7 +347,7 @@ export default function OrchestrationBoardPage(): React.JSX.Element {
                     ) : (
                       <Eye className="size-3" aria-hidden />
                     )}
-                    {t('orchestrationBoard.fold.hideCompleted', 'Hide completed')}
+                    {t('orchestrationBoard.fold.hideCompleted', 'Hide ended')}
                   </button>
                 </>
               )}

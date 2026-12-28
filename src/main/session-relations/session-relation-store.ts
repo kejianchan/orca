@@ -231,6 +231,26 @@ export class SessionRelationStore {
   }
 
   /**
+   * Removes a dispatch's acceptance copy when `decide` says so. `decide` reads the copy as it stands (undefined when
+   * there is none or no record) and runs in the same synchronous step as the removal, so no other writer lands in
+   * between.
+   */
+  async removeAcceptanceIf(
+    dispatchId: string,
+    decide: (copy: SessionRelationAcceptance | undefined) => boolean
+  ): Promise<void> {
+    const map = await this.load()
+    const key = sessionRelationKey({ dispatchId })
+    const existing = map.get(key)
+    if (!decide(existing?.acceptance) || !existing?.acceptance) {
+      return
+    }
+    const { acceptance: _removed, ...rest } = existing
+    map.set(key, rest)
+    await this.persist(map)
+  }
+
+  /**
    * Sets, or with null removes, a recorded dispatch's acceptance copy. An existing acceptance is kept rather than
    * replaced, so a repeated accept keeps the first time. False when the dispatch is not recorded.
    */
