@@ -251,8 +251,8 @@ test('展开的卡片为自己登记了用例的子任务读执行状态，细�
       'tasks.list': () => ({ tasks: [task] }),
       'tasks.bots': () => ({ bots: [] }),
       'tasks.progress': () => progress,
-      'acceptance.status': (input) => {
-        const own = (input as { subId: string | null }).subId === 's1'
+      'acceptance.status': (input: { subId: string | null }) => {
+        const own = input.subId === 's1'
         const manual: Record<string, AcceptanceManualMark> = own
           ? { M01: { status: 'failed', reason: '', at } }
           : {}
