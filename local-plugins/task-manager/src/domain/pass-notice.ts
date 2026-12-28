@@ -1,7 +1,15 @@
 // 子任务验收通过后通知负责人：什么时候记、哪条该发、消息写什么。纯函数。
 import { subjectOf } from './assign-message'
 import { clean, titled } from './send-back-message'
-import type { AcceptanceRef, PassNotice, SubActivity, SubTask, Task } from './task-model'
+import {
+  STATUS_LABELS,
+  isClosed,
+  type AcceptanceRef,
+  type PassNotice,
+  type SubActivity,
+  type SubTask,
+  type Task
+} from './task-model'
 
 /** 两次尝试至少隔这么久；占住超过它还没记结果的按结果不确定。 */
 export const NOTICE_RETRY_MS = 5 * 60_000
@@ -153,6 +161,9 @@ function dispatchLine(dispatches: readonly string[]): string {
 function nextStepLine(task: Task): string {
   if (!task.needsRelease) {
     return '主人已在面板验收通过，请让原 worker 提交、合并、推送、同步 Gitee 并清理分支目录'
+  }
+  if (isClosed(task.status)) {
+    return `父任务需要发版，目前是「${STATUS_LABELS[task.status]}」；只通知、不合并，由主人决定`
   }
   return task.status === 'release'
     ? '已进入待发布，只通知、不合并，等主人点发版'

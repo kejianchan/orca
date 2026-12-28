@@ -1,19 +1,21 @@
 // 发「验收通过」通知：锁内占住，锁外发送，再记结果。宿主调用从不在锁内。
-import type { OrcaWorkerApi } from 'orca/worker'
-import { dispatchIdsFor, type Relation } from '../domain/dispatch-view'
-import {
-  NOTICE_RETRY_MS,
-  buildPassMessage,
-  nextNotice,
-  retryAt,
-  setNotice,
-  type NoticeSlot
-} from '../domain/pass-notice'
-import type { PassNotice, SubTask, Task } from '../domain/task-model'
+import { NOTICE_RETRY_MS, nextNotice, retryAt } from '../domain/pass-notice'
+import type { Task } from '../domain/task-model'
 import type { TaskFileStore } from '../storage/task-file-store'
 import { foreignOrca } from './acceptance-sync-lists'
 import { readRelations } from './dispatch-reader'
-import { HandoffError, sendHandoff, type HandoffFailureCode } from './orca-host-handoff'
+import {
+  HandoffError,
+  sendHandoff,
+  type HandoffFailureCode,
+  type HandoffHost
+} from './orca-host-handoff'
+import { claimNext, record, type Claim, type Outcome } from './pass-notify-store'
+
+/** 一条发送最多等这么久；超时按结果不确定，让后面的照常发。 */
+export const SEND_TIMEOUT_MS = 2 * 60_000
+/** 停用时正在发的那一条最多再等这么久。 */
+export const CLOSE_WAIT_MS = 5_000
 
 /** 确定没发出去的原因（记录页用）；send_failed 可能已经送达，不在此列。 */
 const REASONS: Record<Exclude<HandoffFailureCode, 'send_failed'>, string> = {
@@ -24,103 +26,19 @@ const REASONS: Record<Exclude<HandoffFailureCode, 'send_failed'>, string> = {
   capability_denied: '没有权限，请在 Orca 里给插件开启「给 Bot 发消息」'
 }
 
-type Claim = NoticeSlot & {
-  taskId: string
-  key: string
-  notice: PassNotice
-  message: { bot: string; title: string; body: string }
-}
-
-type Outcome =
-  | { state: 'sent'; chatId: string }
-  | { state: 'unsure' }
-  | { state: 'failed'; reason: string }
-
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-function claimOn(
-  task: Task,
-  slot: NoticeSlot,
-  at: string,
-  relations: readonly Relation[]
-): { task: Task; claim: Claim } {
-  const sub = task.subtasks!.find((item) => item.id === slot.subId)!
-  const { reason: _, ...previous } = sub.activity[slot.index].notice!
-  const bot = (sub.assignee ?? task.assignee)!
-  const notice: PassNotice = { ...previous, state: 'sending', bot, triedAt: at }
-  const dispatches = dispatchIdsFor(task, sub.id, relations)
-  const { subject, body } = buildPassMessage(task, sub, { cases: notice.cases, dispatches })
-  return {
-    task: replaceSub(task, setNotice(sub, slot.index, notice)),
-    claim: {
-      ...slot,
-      taskId: task.id,
-      key: sub.key,
-      notice,
-      message: { bot, title: subject, body }
-    }
+/** 后台定时器不该让进程退不出来。插件类型把定时器当数字；Node 里是带 unref 的对象。 */
+function unref(timer: unknown): void {
+  if (
+    typeof timer === 'object' &&
+    timer !== null &&
+    'unref' in timer &&
+    typeof timer.unref === 'function'
+  ) {
+    timer.unref()
   }
-}
-
-const replaceSub = (task: Task, next: SubTask): Task => ({
-  ...task,
-  subtasks: task.subtasks!.map((sub) => (sub.id === next.id ? next : sub))
-})
-
-/** 在锁内整理全部通知并占住一条；没什么可改时不写文件。 */
-function claimNext(store: TaskFileStore, stopped: () => boolean, relations: readonly Relation[]) {
-  return store.transact((data) => {
-    const now = Date.now()
-    let claim: Claim | null = null
-    let changed = false
-    const tasks = stopped()
-      ? data.tasks
-      : data.tasks.map((task) => {
-          const step = nextNotice(task, now)
-          let next = step.task
-          if (!claim && step.due) {
-            const claimed = claimOn(next, step.due, new Date(now).toISOString(), relations)
-            next = claimed.task
-            claim = claimed.claim
-          }
-          changed ||= next !== task
-          return next
-        })
-    return {
-      data: changed ? { ...data, tasks } : null,
-      result: { claim: claim as Claim | null, changed, count: tasks.length }
-    }
-  })
-}
-
-/** 记下结果；发出去的另记新会话。子任务已删除则不记。 */
-function record(store: TaskFileStore, claim: Claim, outcome: Outcome): Promise<number> {
-  return store.transact((data) => {
-    const task = data.tasks.find((item) => item.id === claim.taskId)
-    const sub = task?.subtasks?.find((item) => item.id === claim.subId)
-    if (!task || !sub || sub.activity[claim.index]?.notice?.triedAt !== claim.notice.triedAt) {
-      return { data: null, result: data.tasks.length }
-    }
-    const notice: PassNotice = {
-      ...claim.notice,
-      state: outcome.state,
-      ...(outcome.state === 'failed' ? { reason: outcome.reason } : {})
-    }
-    const at = new Date().toISOString()
-    let next = setNotice(sub, claim.index, notice)
-    let changed = replaceSub(task, next)
-    if (outcome.state === 'sent') {
-      const { chatId } = outcome
-      const history = [...next.assignHistory, { bot: claim.message.bot, at, chatId }]
-      next = { ...next, assignHistory: history, updatedAt: at }
-      changed = { ...replaceSub(task, next), updatedAt: at }
-    }
-    return {
-      data: { ...data, tasks: data.tasks.map((item) => (item.id === task.id ? changed : item)) },
-      result: data.tasks.length
-    }
-  })
 }
 
 export type PassNotifier = {
@@ -128,12 +46,12 @@ export type PassNotifier = {
   /** 后台发一轮；正在发时结束后补一次。 */
   request: () => void
   settled: () => Promise<void>
-  /** 此后不再开始新的发送；正在发的那一条记完结果才算结束。 */
+  /** 此后不再开始新的发送；正在发的那一条记完结果、或等满 CLOSE_WAIT_MS 放手才算结束。 */
   close: () => Promise<void>
 }
 
 export function createPassNotifier(options: {
-  orca: Pick<OrcaWorkerApi, 'host'>
+  orca: HandoffHost
   log: (message: string) => void
   onChanged: (count: number) => void
 }): PassNotifier {
@@ -143,6 +61,12 @@ export function createPassNotifier(options: {
   let again = false
   let closed = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** 超时之后迟到答复的补记，按先后排队。 */
+  let late: Promise<void> = Promise.resolve()
+  let giveUp = (): void => {}
+  const abandoned = new Promise<'abandoned'>((resolve) => {
+    giveUp = () => resolve('abandoned')
+  })
 
   const send = async ({ key, message }: Claim): Promise<Outcome> => {
     try {
@@ -157,6 +81,54 @@ export function createPassNotifier(options: {
     }
   }
 
+  /** 没等到宿主答复时更正为已通知；失败的答复不改，仍是结果不确定。 */
+  const correct = async (
+    store: TaskFileStore,
+    claim: Claim,
+    outcome: Outcome,
+    stopped: () => boolean
+  ): Promise<void> => {
+    if (outcome.state !== 'sent' || stopped()) {
+      return
+    }
+    try {
+      const count = await record(store, claim, outcome)
+      if (!stopped()) {
+        onChanged(count)
+      }
+    } catch (error) {
+      log(`通知 ${claim.key} 的迟到答复没记下：${reasonOf(error)}`)
+    }
+  }
+
+  /** 发一条，限时等答复。返回 null = 停用时没等到：占位已落盘，以后按结果不确定处理。 */
+  const attempt = async (
+    store: TaskFileStore,
+    claim: Claim,
+    stopped: () => boolean
+  ): Promise<Outcome | null> => {
+    const answer = send(claim)
+    let limit: ReturnType<typeof setTimeout> | undefined
+    const timedOut = new Promise<'timeout'>((resolve) => {
+      limit = setTimeout(() => resolve('timeout'), SEND_TIMEOUT_MS)
+      unref(limit)
+    })
+    const first = await Promise.race([answer, timedOut, abandoned])
+    clearTimeout(limit)
+    if (first === 'abandoned') {
+      log(`停用时通知 ${claim.key} 还没有答复，不再等`)
+      return null
+    }
+    if (first !== 'timeout') {
+      return first
+    }
+    log(`通知 ${claim.key} 给 ${claim.message.bot} 超时没有答复，结果不确定，不再重发`)
+    void answer.then((outcome) => {
+      late = late.then(() => correct(store, claim, outcome, stopped))
+    })
+    return { state: 'unsure' }
+  }
+
   /** 不停在后台时也要到点重试，不只靠 5 分钟一次的定时联动。 */
   const schedule = (tasks: readonly Task[]): void => {
     clearTimeout(timer)
@@ -166,16 +138,7 @@ export function createPassNotifier(options: {
     }
     // 时钟被往回拨过时，最多也只等一个间隔。
     timer = setTimeout(request, Math.min(wait, NOTICE_RETRY_MS))
-    // 插件类型把定时器当数字；Node 里是带 unref 的对象，没有就跳过。
-    const handle: unknown = timer
-    if (
-      typeof handle === 'object' &&
-      handle !== null &&
-      'unref' in handle &&
-      typeof handle.unref === 'function'
-    ) {
-      handle.unref()
-    }
+    unref(timer)
   }
 
   const deliver = async (store: TaskFileStore, stopped: () => boolean): Promise<void> => {
@@ -198,18 +161,25 @@ export function createPassNotifier(options: {
       if (stopped()) {
         return
       }
-      const { claim, changed, count } = await claimNext(store, stopped, relations)
+      const { claim, changed, tasks: latest } = await claimNext(store, stopped, relations)
       if (claim) {
-        // 已经占住：即使这时停用，也发完并记下结果。
-        const recorded = await record(store, claim, await send(claim))
-        if (!stopped()) {
-          onChanged(recorded)
+        // 已经占住：即使这时停用，也发出去并限时等结果。
+        const outcome = await attempt(store, claim, stopped)
+        if (!outcome) {
+          return
         }
-      } else if (changed) {
+        const count = await record(store, claim, outcome)
         if (!stopped()) {
           onChanged(count)
         }
+      } else if (changed) {
+        if (!stopped()) {
+          onChanged(latest.length)
+        }
       } else {
+        if (!stopped()) {
+          schedule(latest)
+        }
         return
       }
     }
@@ -238,6 +208,7 @@ export function createPassNotifier(options: {
   }
   const settled = async (): Promise<void> => {
     await running
+    await late
   }
   return {
     use: (store) => {
@@ -250,7 +221,8 @@ export function createPassNotifier(options: {
     close: () => {
       closed = true
       clearTimeout(timer)
-      return settled()
+      const wait = setTimeout(giveUp, CLOSE_WAIT_MS)
+      return settled().finally(() => clearTimeout(wait))
     }
   }
 }

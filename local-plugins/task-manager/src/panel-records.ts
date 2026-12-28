@@ -82,6 +82,8 @@ function noticeText({ state, bot, reason }: PassNotice): string {
     case 'void':
       // 作废的不会再重试；没试过的什么也不写。
       return reason ? `通知 ${bot} 没发出去：${reason}` : ''
+    case 'pending':
+    case 'sending':
     default:
       return ''
   }

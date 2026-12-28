@@ -1,7 +1,6 @@
 // 给 Bot 新开会话发 handoff：走 Orca 宿主方法 bots.handoff（需要 capability bots:handoff，Orca >= 1.4.319）。
 // 发件人由 Orca 按「调用方插件」确定（plugin:local.task-manager），插件不传、也不能传发件人；
 // 不依赖终端或会话身份，所以 Orca 重启、没有焦点终端时也能发。
-import type { OrcaWorkerApi } from 'orca/worker'
 
 export const HANDOFF_METHOD = 'bots.handoff'
 
@@ -37,7 +36,7 @@ export class HandoffError extends Error {
 }
 
 /** 本机 Orca 是否有 bots.handoff（旧版 Orca 没有，插件其余功能照常）。 */
-export function hostCanHandoff(orca: Pick<OrcaWorkerApi, 'host'>): boolean {
+export function hostCanHandoff(orca: { host: { has: (method: string) => boolean } }): boolean {
   return orca.host.has(HANDOFF_METHOD)
 }
 
@@ -56,9 +55,20 @@ const REASON_CODES: Record<string, HandoffFailureCode> = {
   'bots-disabled': 'bots_disabled'
 }
 
+/** sendHandoff 实际用到的宿主接口。 */
+export type HandoffHost = {
+  host: {
+    has: (method: string) => boolean
+    call: (
+      method: typeof HANDOFF_METHOD,
+      input: { bot: string; title: string; body: string }
+    ) => Promise<{ sent: boolean; chatId?: string; reason?: string; message?: string }>
+  }
+}
+
 /** 发送；任何失败都抛 HandoffError（调用方负责写日志）。成功返回新会话 id。 */
 export async function sendHandoff(
-  orca: Pick<OrcaWorkerApi, 'host'>,
+  orca: HandoffHost,
   input: { bot: string; title: string; body: string }
 ): Promise<{ chatId: string }> {
   if (!hostCanHandoff(orca)) {
@@ -87,9 +97,6 @@ export async function sendHandoff(
   return { chatId: answer.chatId ?? '' }
 }
 
-function callHost(
-  orca: Pick<OrcaWorkerApi, 'host'>,
-  input: { bot: string; title: string; body: string }
-) {
+function callHost(orca: HandoffHost, input: { bot: string; title: string; body: string }) {
   return orca.host.call(HANDOFF_METHOD, input)
 }

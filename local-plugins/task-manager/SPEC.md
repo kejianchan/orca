@@ -467,5 +467,6 @@ T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人�
 - 触发：`linkTask` 把子任务改为已完成、或 `passSubtask` 直接通过时，在那条 status 记录上写可缺字段 `notice: { state, round, cases, bot?, reason?, triedAt? }`（`state`：`pending` / `sending` / `sent` / `failed` / `unsure` / `none` / `void`）。没有 `notice` 的完成记录（手动、命令、旧版）永远不发。`schemaVersion` 不变。
 - 只发一次：`round` = 引用、排序后的产品提交、登记时间（直接通过为空串，每次各算一轮）。锁内改为 `sending` 后才在锁外调用 `bots.handoff`，再记结果；`sending` 超过 5 分钟改为 `unsure`。只发子任务当前「已完成」那一条，其余待发的记为 `void`。
 - 失败重试：`send_failed` 记 `unsure` 不重发；其他错误码记 `failed`，距 `triedAt` 满 5 分钟后重试（后台自设定时器，另有联动轮次触发）。
+- 超时：`bots.handoff` 最多等 2 分钟，超时记 `unsure` 并继续发后面的；之后迟到的 `sent` 在未停用时更正记录并补 `assignHistory`。停用最多再等 5 秒，放手的条目停在 `sending`（按上面规则转 `unsure`），此后迟到的答复不写文件。
 - 发出后给子任务 `assignHistory` 追加 `{ bot, at, chatId }`，不改 `assignee`、`status`。
-- 文件：`src/domain/pass-notice.ts`（规则与正文）、`src/integration/pass-notify.ts`（发送，接在每轮联动之后，单独排队）。
+- 文件：`src/domain/pass-notice.ts`（规则与正文）、`src/integration/pass-notify.ts`（发送、超时与重试定时，接在每轮联动之后，单独排队）、`src/integration/pass-notify-store.ts`（锁内占住、记结果）。
