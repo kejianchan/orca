@@ -33,7 +33,7 @@ export function reviewNotApplicable(dispatchId: string): string {
 }
 
 function reviewRequired(dispatchId: string): string {
-  return `Dispatch ${dispatchId} still waits for your owner's acceptance, so say what they made of it. Nothing was sent. Send again with one of: --review accepted (they accepted it), --review changes (they want changes), --review undecided (they have not decided). Never infer approval.`
+  return `Dispatch ${dispatchId} still waits for your owner's acceptance, so say what they made of it. Nothing was sent. Send again with one of: --review accepted (they accepted it), --review changes (they want changes), --review undecided (they have not decided). Never infer approval. If a later question of its chain also waits, --review records only the one you send to.`
 }
 
 type OpenDelivery = { dispatchId: string; awaiting: SessionRelationAwaiting }
@@ -59,7 +59,7 @@ function openDeliveries(db: DbHandle, latestDispatchId: string): OpenDelivery[] 
 /**
  * Read only, before anything is sent. `dispatchId` is the latest dispatch of the chain being continued and
  * `addressed` the one the sender named. What is said lands on the newest result of that chain that still waits on
- * review, past failed follow-ups and silent ones; with none, on the newest question.
+ * review, past failed follow-ups and silent ones; with none, on the newest question. With both, `addressed` picks.
  */
 export function checkFollowUpReview(
   db: DbHandle,
@@ -82,27 +82,20 @@ export function checkFollowUpReview(
     return { ok: false, code: 'review_required', message: reviewRequired(dispatchId) }
   }
   // Work that goes on after a question means the owner answered it, unless the sender says otherwise.
-  const decision = review ?? (sender === 'agent' ? 'accepted' : 'undecided')
-  // Beside a result, a question counts as answered only when the follow-up is sent to the question itself.
+  const said = review ?? (sender === 'agent' ? 'accepted' : 'undecided')
+  // A result and a newer question both waiting: what is said belongs to the one the follow-up is sent to (any
+  // other dispatch of the chain counts as the result), and the other keeps waiting.
   const asked = open.slice(0, open.indexOf(target)).find((item) => item.awaiting === 'reply')
-  const answers =
-    sender === 'agent' &&
-    decision !== 'undecided' &&
-    asked?.dispatchId === (input.addressed ?? input.dispatchId)
+  const toQuestion = asked?.dispatchId === (input.addressed ?? input.dispatchId)
+  const decision = toQuestion ? 'undecided' : said
+  const answer = toQuestion && said !== 'undecided' ? 'accepted' : 'undecided'
   return {
     ok: true,
     plan: {
       dispatchId,
       awaiting,
       decision,
-      ...(asked
-        ? {
-            question: {
-              dispatchId: asked.dispatchId,
-              decision: answers ? 'accepted' : 'undecided'
-            }
-          }
-        : {})
+      ...(asked ? { question: { dispatchId: asked.dispatchId, decision: answer } } : {})
     }
   }
 }

@@ -163,6 +163,28 @@ export function isContinued(facts: DeliveryFacts, dispatchId: string): boolean {
   )
 }
 
+/**
+ * The recorded dispatch to link this one to, past follow-ups that have no record: once the rows are gone, the
+ * records alone must still walk the chain. Undefined keeps the link: the next one is recorded, or nothing later
+ * is, or skipping would lose a follow-up that started.
+ */
+export function recordedSuccessor(
+  facts: DeliveryFacts,
+  dispatchId: string,
+  isRecorded: (dispatchId: string) => boolean
+): string | undefined {
+  const followers = followersOf(facts, dispatchId)
+  const at = followers.findIndex(({ id }) => isRecorded(id))
+  if (at <= 0) {
+    return undefined
+  }
+  const target = followers[at]!
+  const nothingLost =
+    followers.slice(0, at).every(({ node }) => hasFailed(node?.status)) ||
+    hasStarted(facts, target.id, target.node?.status)
+  return nothingLost ? target.id : undefined
+}
+
 /** What the follow-ups that can still be read say: undefined leaves a record's mark as it is. */
 export function followUpsFailed(facts: DeliveryFacts, dispatchId: string): boolean | undefined {
   const followers = followersOf(facts, dispatchId)

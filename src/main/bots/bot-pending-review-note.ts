@@ -51,7 +51,9 @@ export function botPendingReviewNote(list: PendingReviewList): string | null {
     "If your owner's message decides one, record it before you reply: send its follow-up",
     'with --review accepted|changes, or with no more work to do, run',
     "orca orchestration accept --dispatch <id> --note '<their words>'. If they did not",
-    'decide, leave it. If it is unclear which one they mean, ask. Never infer approval.]'
+    'decide, leave it. If it is unclear which one they mean, ask. Never infer approval.',
+    'If a result and a later question of one chain both wait, --review records only the item you send',
+    'the follow-up to; the other keeps waiting.]'
   ].join('\n')
 }
 

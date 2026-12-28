@@ -25,7 +25,9 @@ export type FollowUpReviewReceipt = {
   /** Records by hand what Orca could not. */
   recordCommand?: string
   /** A newer question of the same chain, which waited beside the delivery above. */
-  question?: Omit<FollowUpReviewReceipt, 'question'>
+  question?: Omit<FollowUpReviewReceipt, 'question' | 'note'>
+  /** With `question`: which of the two the follow-up recorded. */
+  note?: string
 }
 
 /** A main chat's finished dispatch that still waits on the owner. */

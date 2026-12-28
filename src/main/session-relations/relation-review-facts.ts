@@ -12,6 +12,7 @@ import {
   isContinued,
   isOpenDelivery,
   readDeliveryFacts,
+  recordedSuccessor,
   type DeliveryFacts
 } from './delivery-chain'
 import { listUnsettledHelperDecisions } from './helper-decisions'
@@ -73,6 +74,13 @@ export async function mirrorDispatchReviewFacts(
     db,
     relations.map((relation) => relation.dispatchId),
     relations
+  )
+  const recorded = new Set(relations.map((relation) => relation.dispatchId))
+  await store.bridgeFollowUps(
+    relations.flatMap(({ dispatchId }) => {
+      const followUpDispatchId = recordedSuccessor(facts, dispatchId, (id) => recorded.has(id))
+      return followUpDispatchId ? [{ dispatchId, followUpDispatchId }] : []
+    })
   )
   await store.setFollowUpFailed(
     relations.flatMap(({ dispatchId }) => {

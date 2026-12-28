@@ -231,70 +231,70 @@ export class SessionRelationStore {
     return filled
   }
 
-  /** Marks or unmarks that every follow-up of a recorded dispatch failed; returns how many changed. */
-  async setFollowUpFailed(
-    entries: readonly { dispatchId: string; failed: boolean }[]
+  /** One write for many records; `change` returns undefined to leave one as it is. */
+  private async updateEach<Entry extends { dispatchId: string }>(
+    entries: readonly Entry[],
+    change: (existing: SessionRelation, entry: Entry) => SessionRelation | undefined
   ): Promise<number> {
     const map = await this.load()
     let changed = 0
     for (const entry of entries) {
       const key = sessionRelationKey(entry)
       const existing = map.get(key)
-      if (!existing || Boolean(existing.followUpFailed) === entry.failed) {
-        continue
+      const next = existing && change(existing, entry)
+      if (next) {
+        map.set(key, next)
+        changed++
       }
-      const { followUpFailed: _replaced, ...rest } = existing
-      map.set(key, entry.failed ? { ...rest, followUpFailed: true } : rest)
-      changed++
     }
     if (changed > 0) {
       await this.persist(map)
     }
     return changed
+  }
+
+  /** Replaces a record's follow-up link with a later recorded one; returns how many changed. */
+  bridgeFollowUps(
+    entries: readonly { dispatchId: string; followUpDispatchId: string }[]
+  ): Promise<number> {
+    return this.updateEach(entries, (existing, { followUpDispatchId }) =>
+      existing.followUpDispatchId === followUpDispatchId
+        ? undefined
+        : { ...existing, followUpDispatchId }
+    )
+  }
+
+  /** Marks or unmarks that every follow-up of a recorded dispatch failed; returns how many changed. */
+  setFollowUpFailed(entries: readonly { dispatchId: string; failed: boolean }[]): Promise<number> {
+    return this.updateEach(entries, (existing, { failed }) => {
+      const { followUpFailed, ...rest } = existing
+      if (Boolean(followUpFailed) === failed) {
+        return undefined
+      }
+      return failed ? { ...rest, followUpFailed: true } : rest
+    })
   }
 
   /** Keeps what a follow-up said about a recorded delivery; returns how many changed. */
-  async setReviewDecisions(
+  setReviewDecisions(
     entries: readonly { dispatchId: string; reviewDecision: 'changes' | 'undecided' }[]
   ): Promise<number> {
-    const map = await this.load()
-    let changed = 0
-    for (const entry of entries) {
-      const key = sessionRelationKey(entry)
-      const existing = map.get(key)
-      if (!existing || existing.reviewDecision === entry.reviewDecision) {
-        continue
-      }
-      map.set(key, { ...existing, reviewDecision: entry.reviewDecision })
-      changed++
-    }
-    if (changed > 0) {
-      await this.persist(map)
-    }
-    return changed
+    return this.updateEach(entries, (existing, { reviewDecision }) =>
+      existing.reviewDecision === reviewDecision ? undefined : { ...existing, reviewDecision }
+    )
   }
 
   /** Replaces the open helper decisions kept with each recorded dispatch; an empty list removes them. */
-  async setHelperDecisions(
+  setHelperDecisions(
     entries: readonly { dispatchId: string; helperDecisions: SessionRelationHelperDecision[] }[]
   ): Promise<number> {
-    const map = await this.load()
-    let changed = 0
-    for (const entry of entries) {
-      const key = sessionRelationKey(entry)
-      const existing = map.get(key)
-      const next = entry.helperDecisions
-      if (!existing || JSON.stringify(existing.helperDecisions ?? []) === JSON.stringify(next)) {
-        continue
+    return this.updateEach(entries, (existing, { helperDecisions }) => {
+      if (JSON.stringify(existing.helperDecisions ?? []) === JSON.stringify(helperDecisions)) {
+        return undefined
       }
       const { helperDecisions: _replaced, ...rest } = existing
-      map.set(key, next.length > 0 ? { ...rest, helperDecisions: next } : rest)
-      changed++
-    }
-    if (changed > 0) {
-      await this.persist(map)
-    }
-    return changed
+      return helperDecisions.length > 0 ? { ...rest, helperDecisions } : rest
+    })
   }
 
   /**

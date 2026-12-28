@@ -190,6 +190,7 @@ beforeEach(async () => {
 afterEach(() => {
   h.close()
   vi.restoreAllMocks()
+  vi.mocked(recordDeferredFollowUpReview).mockClear()
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 })
 
@@ -291,7 +292,8 @@ for (const state of ['ready', 'starting', 'outcome_unknown']) {
   })
 }
 
-it('reports both deliveries, each with its own undo command', async () => {
+/** A result still waiting and a newer question of the same chain. */
+function bothWaiting(): { result: string; question: string } {
   const result = finished(WORKER, 'review', { kind: 'session', orcaSessionId: SESSION_X })
   const question = finished(HELPER, 'reply', { kind: 'session', orcaSessionId: SESSION_X })
   h.db.db
@@ -302,14 +304,54 @@ it('reports both deliveries, each with its own undo command', async () => {
       "INSERT INTO dispatch_review_decisions (dispatch_id, decision, decided_at) VALUES (?, 'undecided', 1)"
     )
     .run(result)
+  return { result, question }
+}
+
+it('records the one a follow-up was sent to, and reports both with their own commands', async () => {
+  const { result, question } = bothWaiting()
 
   const receipt = resultOf(await send(question, { review: 'accepted' }))
 
-  const undo = (id: string) => `orca orchestration accept --dispatch ${id} --undo`
   expect(receipt.review).toEqual({
     dispatchId: result,
-    recorded: 'accepted',
-    undoCommand: undo(result),
-    question: { dispatchId: question, recorded: 'answered', undoCommand: undo(question) }
+    recorded: 'undecided',
+    note: expect.stringContaining('only the one this follow-up was sent to'),
+    question: {
+      dispatchId: question,
+      recorded: 'answered',
+      undoCommand: `orca orchestration accept --dispatch ${question} --undo`
+    }
   })
+  expect(getDispatchAcceptance(h.db, result)).toBeUndefined()
 })
+
+for (const state of ['starting', 'outcome_unknown']) {
+  it(`never accepts the result when a follow-up to the question is confirmed later (${state})`, async () => {
+    const { result, question } = bothWaiting()
+    const followUp = finished(testOrcaSessionId('2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f'), 'reply', {
+      kind: 'session',
+      orcaSessionId: SESSION_X
+    })
+    const prepared = prepareFollowUpReview(
+      { runtime: h.runtime },
+      { review: 'accepted' },
+      `dispatch:${question}`
+    )!
+    registerWorkerStartWait(followUp, async () => {})
+
+    await recordFollowUpReview({ runtime: h.runtime }, prepared, {
+      receipt: { dispatchId: followUp, state },
+      title: 'Round two'
+    })
+    if (state === 'starting') {
+      const recording = vi.mocked(recordDeferredFollowUpReview)
+      await vi.waitFor(() => expect(recording).toHaveBeenCalled())
+      await Promise.all(recording.mock.results.map((entry) => entry.value))
+    } else {
+      await recordDeferredFollowUpReview(h.db, getSessionRelationStore(userData), followUp)
+    }
+
+    expect(getDispatchAcceptance(h.db, result)).toBeUndefined()
+    expect(getDispatchAcceptance(h.db, question)?.kind).toBe('answered')
+  })
+}

@@ -73,14 +73,30 @@ it('keeps requested changes on the result, not on the question', async () => {
   expect(await world.waiting()).toEqual([question])
 })
 
-it('answers the question too when the follow-up is sent to it', async () => {
-  expect(await settle({ sender: 'agent', review: 'accepted', addressed: question })).toEqual({
-    recorded: 'accepted',
-    question: { dispatchId: question, recorded: 'answered' }
-  })
-  expect(kinds()).toEqual(['accepted', 'answered'])
-  expect(await world.waiting()).toEqual([])
-})
+for (const [review, recorded] of [
+  ['accepted', 'answered'],
+  ['changes', 'answered'],
+  ['undecided', 'undecided']
+] as const) {
+  for (const confirmed of ['at once', 'later'] as const) {
+    it(`never accepts the result from a ${review} follow-up sent to the question (${confirmed})`, async () => {
+      const input = { sender: 'agent', review, addressed: question } as const
+      if (confirmed === 'at once') {
+        expect(await settle(input)).toEqual({
+          recorded: 'undecided',
+          question: { dispatchId: question, recorded }
+        })
+      } else {
+        const plan = planFor(input)
+        world.unseen(await start())
+        deferFollowUpReview(world.db, plan, followUp(next))
+        await recordDeferredFollowUpReview(world.db, world.store, next)
+      }
+
+      expect(kinds()).toEqual([null, recorded === 'answered' ? 'answered' : null])
+    })
+  }
+}
 
 it('leaves both waiting for undecided, a person in the app and an Orca resend', async () => {
   for (const input of [
@@ -97,7 +113,7 @@ it('leaves both waiting for undecided, a person in the app and an Orca resend', 
 })
 
 it('records the acceptance even when the question cannot be recorded', async () => {
-  const plan = planFor({ sender: 'agent', review: 'accepted' })
+  const plan = planFor({ sender: 'agent', review: 'accepted', addressed: result })
   const outcome = await settleFollowUpReview(
     world.db,
     world.store,
@@ -126,6 +142,6 @@ for (const acted of ['result', 'question'] as const) {
 
     await recordDeferredFollowUpReview(world.db, world.store, next)
 
-    expect(kinds()).toEqual(acted === 'result' ? [null, 'answered'] : ['accepted', null])
+    expect(kinds()).toEqual(acted === 'result' ? [null, 'answered'] : [null, null])
   })
 }

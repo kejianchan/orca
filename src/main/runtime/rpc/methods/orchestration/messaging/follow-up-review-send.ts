@@ -179,7 +179,9 @@ export async function recordFollowUpReview(
     return {
       dispatchId: plan.dispatchId,
       ...waiting,
-      ...(plan.question ? { question: { dispatchId: plan.question.dispatchId, ...waiting } } : {})
+      ...(plan.question
+        ? { question: { dispatchId: plan.question.dispatchId, ...waiting }, note: BOTH_WAITING }
+        : {})
     }
   } catch (error) {
     const failed = { recorded: null, error: error instanceof Error ? error.message : String(error) }
@@ -190,7 +192,10 @@ export async function recordFollowUpReview(
   }
 }
 
-type RecordedDelivery = Omit<FollowUpReviewReceipt, 'question'>
+const BOTH_WAITING =
+  'Two dispatches of this chain were waiting: this records only the one this follow-up was sent to, and the other keeps waiting.'
+
+type RecordedDelivery = Omit<FollowUpReviewReceipt, 'question' | 'note'>
 
 function deliveryReceipt(
   delivery: { dispatchId: string; awaiting: 'review' | 'reply'; decision: DispatchReviewDecision },
@@ -222,7 +227,10 @@ function receiptOf(
   return {
     ...deliveryReceipt(plan, settled),
     ...(plan.question && question
-      ? { question: deliveryReceipt({ ...plan.question, awaiting: 'reply' }, question) }
+      ? {
+          question: deliveryReceipt({ ...plan.question, awaiting: 'reply' }, question),
+          note: BOTH_WAITING
+        }
       : {})
   }
 }
