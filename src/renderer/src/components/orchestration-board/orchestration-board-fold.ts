@@ -5,6 +5,7 @@ import {
   type BoardRoot,
   type BoardStatus
 } from './orchestration-board-model'
+import { boardNodeNeedsAttention } from './orchestration-board-delivery-review'
 
 /** Statuses that need nothing more from anyone: what "Hide ended" folds away. */
 export function isBoardSettledStatus(status: BoardStatus | null): boolean {
@@ -19,7 +20,11 @@ export function isBoardSettledStatus(status: BoardStatus | null): boolean {
 
 /** A worker whose whole subtree is settled; a settled worker with an open descendant stays, so that path shows. */
 export function isBoardSubtreeSettled(node: BoardNode): boolean {
-  return isBoardSettledStatus(node.status) && node.children.every(isBoardSubtreeSettled)
+  return (
+    isBoardSettledStatus(node.status) &&
+    !boardNodeNeedsAttention(node) &&
+    node.children.every(isBoardSubtreeSettled)
+  )
 }
 
 /** The settled workers folded into one placeholder card under their parent. */
@@ -78,5 +83,5 @@ export function isBoardRootAllSettled(root: BoardRoot): boolean {
   const { counts } = root
   const settled =
     counts.completed + counts.closed + counts.reported + counts.stopped + counts.handed_on
-  return settled > 0 && settled + counts.archived === root.descendantCount
+  return root.attention === 0 && settled > 0 && settled + counts.archived === root.descendantCount
 }

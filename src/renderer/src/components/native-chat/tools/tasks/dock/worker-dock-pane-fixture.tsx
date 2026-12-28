@@ -250,6 +250,8 @@ export function workerDockFixturePane(
   more: {
     goal?: React.ReactNode
     mcp?: React.ReactNode
+    /** The delivery-review rows, first in the tray stack as the chat renders them. */
+    reviews?: React.ReactNode
     find?: FixtureOverlay
     queued?: number
     promptReplacesComposer?: boolean
@@ -295,6 +297,7 @@ export function workerDockFixturePane(
         <NativeChatDock>
           {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
           <NativeChatComposerTrayStack>
+            {more.reviews}
             {prompt ? null : more.goal}
             {prompt ? null : more.mcp}
             {sections === 'queue' || sections === 'both' ? (

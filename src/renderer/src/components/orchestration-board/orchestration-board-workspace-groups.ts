@@ -13,6 +13,7 @@ import {
 } from './orchestration-board-model'
 import type { BoardWorkspaceStatusId } from '../../../../shared/session-relations/board-workspace-status'
 import { isBoardSettledStatus } from './orchestration-board-fold'
+import { boardNodeNeedsAttention } from './orchestration-board-delivery-review'
 import { parseBoardTime } from './orchestration-board-format'
 import type { BoardNodeWorkspace } from './orchestration-board-workspace'
 
@@ -156,7 +157,7 @@ export function buildBoardWorkspaceGroups(
       }
       group.entries.push(entry)
       group.counts[node.status] = (group.counts[node.status] ?? 0) + 1
-      if (node.status === 'waiting' || node.status === 'review' || node.status === 'failed') {
+      if (boardNodeNeedsAttention(node)) {
         group.attention++
       }
       group.lastActivityAt = Math.max(group.lastActivityAt, lastActivityAt)
@@ -168,7 +169,9 @@ export function buildBoardWorkspaceGroups(
     if (group.section !== 'active') {
       continue
     }
-    const allQuiet = group.entries.every((entry) => isQuietStatus(entry.node.status))
+    const allQuiet = group.entries.every(
+      (entry) => isQuietStatus(entry.node.status) && !boardNodeNeedsAttention(entry.node)
+    )
     // Why only once quiet: a released workspace whose worker still runs or waits keeps that work in sight.
     const statusKey = group.workspace?.info?.key
     if (allQuiet && statusKey && options.statusOf?.(statusKey) === 'released') {
@@ -199,7 +202,11 @@ export function splitBoardWorkspaceEntries(
   const shown: BoardWorkspaceEntry[] = []
   const folded: BoardWorkspaceEntry[] = []
   for (const entry of entries) {
-    if (isBoardSettledStatus(entry.node.status) && entry.node.id !== options.keepVisible) {
+    if (
+      isBoardSettledStatus(entry.node.status) &&
+      !boardNodeNeedsAttention(entry.node) &&
+      entry.node.id !== options.keepVisible
+    ) {
       folded.push(entry)
     } else {
       shown.push(entry)

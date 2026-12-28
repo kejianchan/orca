@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   SessionRelationEnd,
+  SessionRelationHelperDecision,
   SessionRelationView
 } from '../../../../shared/session-relations/session-relation-types'
 import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
@@ -30,6 +31,11 @@ import {
   createBoardParentSettlement,
   type BoardInheritedAcceptance
 } from './orchestration-board-parent-settlement'
+import {
+  boardNodeNeedsAttention,
+  boardOpenReview,
+  boardPendingHelperCount
+} from './orchestration-board-delivery-review'
 
 export type { BoardInheritedAcceptance } from './orchestration-board-parent-settlement'
 
@@ -71,6 +77,11 @@ export type BoardStatus =
   | 'archived'
 
 export { BOARD_FILTER_STATUSES, BOARD_STATUSES } from './orchestration-board-status'
+export {
+  boardNodeMatches,
+  isBoardFilterActive,
+  type BoardFilter
+} from './orchestration-board-filter'
 
 /** One dispatch the parent sent to this conversation; a worker can be dispatched again for follow-ups. */
 export type BoardDispatch = {
@@ -83,6 +94,8 @@ export type BoardDispatch = {
   manualBlock: BoardManualBlock
   inherited: BoardInheritedAcceptance | null
   orphaned: boolean
+  /** What the follow-up said about this delivery without accepting it; absent once accepted. */
+  reviewDecision?: SessionRelationView['reviewDecision']
 } & BoardAcceptFacts
 
 export type BoardNode = {
@@ -110,6 +123,12 @@ export type BoardNode = {
   inherited: BoardInheritedAcceptance | null
   /** The latest dispatch needs the user because its parent session ended and nobody took over. */
   orphaned: boolean
+  /** A dispatch of this conversation that a follow-up continued before the owner said anything. */
+  openReview: string | null
+  /** Open decisions of the helpers under the latest dispatch. */
+  helperDecisions: SessionRelationHelperDecision[]
+  /** How many of them need the owner now: the latest dispatch delivered and left them open. */
+  pendingHelperCount: number
   /** Whether the latest dispatch can be marked completed; null for a root too, which has no dispatch. */
   manualBlock: BoardManualBlock
   /** A hook blocked an input of this session and nobody has dismissed it; roots and coordinators can carry one too. */
@@ -130,7 +149,7 @@ export type BoardRoot = {
   group: BoardRootGroup
   descendantCount: number
   counts: Record<BoardStatus, number>
-  /** Workers waiting on an answer or a review, or failed: what a person should look at. A stopped worker is not. */
+  /** Workers with something for a person to look at (`boardNodeNeedsAttention`). A stopped worker is not one. */
   attention: number
   lastActivityAt: number
 }
@@ -270,6 +289,7 @@ export function buildOrchestrationBoard(
         manualBlock: boardManualBlock(entry),
         inherited: state.inherited,
         orphaned: state.orphaned,
+        reviewDecision: entry.acceptance ? undefined : entry.reviewDecision,
         ...boardAcceptFacts(entry, state)
       }
     })
@@ -289,6 +309,9 @@ export function buildOrchestrationBoard(
       itemClosure: derived?.itemClosure ?? null,
       inherited: derived?.inherited ?? null,
       orphaned: derived?.orphaned ?? false,
+      openReview: boardOpenReview(dispatches),
+      helperDecisions: relation?.helperDecisions ?? [],
+      pendingHelperCount: boardPendingHelperCount(relation),
       manualBlock: relation ? boardManualBlock(relation) : null,
       ...boardAcceptFacts(relation, derived),
       hookBlock: hookBlocks.get(session.sessionId) ?? relation?.hookBlock ?? null,
@@ -306,6 +329,7 @@ export function buildOrchestrationBoard(
     let descendantCount = 0
     let recent = false
     let lastActivityAt = 0
+    let attention = 0
     walkBoardNode(node, (visited) => {
       lastActivityAt = Math.max(
         lastActivityAt,
@@ -318,6 +342,7 @@ export function buildOrchestrationBoard(
       }
       descendantCount++
       counts[visited.status]++
+      attention += boardNodeNeedsAttention(visited) ? 1 : 0
       const history = dispatchesByChild.get(visited.id) ?? []
       if (history.some((relation) => relation.live) || (visited.dispatchedAt ?? 0) >= recentSince) {
         recent = true
@@ -328,27 +353,9 @@ export function buildOrchestrationBoard(
       group: recent ? 'recent' : 'older',
       descendantCount,
       counts,
-      attention: counts.waiting + counts.review + counts.failed,
+      attention,
       lastActivityAt
     }
   })
   return roots.sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-}
-
-export type BoardFilter = { query: string; statuses: ReadonlySet<BoardStatus> }
-
-export function isBoardFilterActive(filter: BoardFilter): boolean {
-  return filter.query.trim() !== '' || filter.statuses.size > 0
-}
-
-export function boardNodeMatches(node: BoardNode, filter: BoardFilter): boolean {
-  const query = filter.query.trim().toLowerCase()
-  const queryMatches =
-    query === '' ||
-    [boardNodeTitle(node), node.session?.branch, node.session?.cwd, node.id].some((value) =>
-      value?.toLowerCase().includes(query)
-    )
-  const statusMatches =
-    filter.statuses.size === 0 || (node.status !== null && filter.statuses.has(node.status))
-  return queryMatches && statusMatches
 }

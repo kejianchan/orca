@@ -24327,6 +24327,31 @@
       "generatedScreens": {
         "open": "在 Stitch 打开",
         "openProject": "在 Stitch 打开 · {{title}}"
+      },
+      "dispatchReview": {
+        "accepted": "已记验收",
+        "answered": "已答复",
+        "undone": "已撤销",
+        "undo": "撤销",
+        "inHome": "在 Home 里",
+        "reminder": "Orca 提醒",
+        "reminderText": "主人好像表了态，还没有记录",
+        "waitingReview": "等你验收",
+        "waitingReply": "等你答复",
+        "countReview_one": "{{count}} 项等你验收",
+        "countReview_other": "{{count}} 项等你验收",
+        "countReply_one": "{{count}} 项等你答复",
+        "countReply_other": "{{count}} 项等你答复",
+        "markAccepted": "记为已验收",
+        "markAnswered": "记为已答复",
+        "openReport": "看交付报告",
+        "fromChat": "来自「{{name}}」的对话",
+        "fromOtherChat": "来自其他对话",
+        "more_one": "其他对话里还有 {{count}} 项",
+        "more_other": "其他对话里还有 {{count}} 项",
+        "countReply": "{{count}} 项等你答复",
+        "countReview": "{{count}} 项等你验收",
+        "more": "其他对话里还有 {{count}} 项"
       }
     },
     "tab": {
@@ -35797,7 +35822,11 @@
     },
     "notice": {
       "older": "该编排已超过 24 小时，实时派发数据已清理；此处仅展示永久的父子关系记录与会话历史。",
-      "orphaned": "父会话已结束，没有人接手，需要你处理"
+      "orphaned": "父会话已结束，没有人接手，需要你处理",
+      "openReview": "上次交付还在等你验收",
+      "helperDecisions_one": "子会话有 {{count}} 件待决",
+      "helperDecisions_other": "子会话有 {{count}} 件待决",
+      "helperDecisions": "子会话有 {{count}} 件待决"
     },
     "empty": {
       "title": "暂无编排记录",
@@ -36043,6 +36072,11 @@
       "dispatchBot": "Bot",
       "dispatchHomeChat": "Home Chat",
       "dispatchAgent": "Agent"
+    },
+    "changesTag": "要修改",
+    "helperDecisions": {
+      "title": "子会话待决（{{count}}）",
+      "note": "这些子会话标了「等待回复」，父会话交付前没有处理。在和 Bot 的对话里答复就行，Bot 记下答复后这里自动消失。"
     }
   },
   "files": {

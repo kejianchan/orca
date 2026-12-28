@@ -244,7 +244,11 @@ export function boardManualBlock(relation: SessionRelationView): BoardManualBloc
 function deriveRealStatus(relation: SessionRelationView): DerivedStatus {
   const live = relation.live
   // The live row names the follow-up while it exists; the record keeps it for after the row is retired.
-  const followUpDispatchId = live?.followUpDispatchId ?? relation.followUpDispatchId
+  // A follow-up sent before the owner said anything leaves the delivery waiting on them.
+  const followUpDispatchId =
+    relation.reviewDecision === 'undecided'
+      ? undefined
+      : (live?.followUpDispatchId ?? relation.followUpDispatchId)
   if (live) {
     const pendingQuestion = live.pendingQuestion ?? null
     switch (live.status) {

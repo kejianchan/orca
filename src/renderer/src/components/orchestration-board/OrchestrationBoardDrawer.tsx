@@ -25,6 +25,8 @@ import { boardStopReason } from './orchestration-board-stop-reason'
 import { BoardDrawerItems, BoardDrawerWorkerStatus } from './OrchestrationBoardDrawerFacts'
 import { OrchestrationBoardReplyPanel } from './OrchestrationBoardReplyPanel'
 import { boardNodeOpenable } from './orchestration-board-open'
+import { OrchestrationBoardHelperDecisions } from './OrchestrationBoardHelperDecisions'
+import { BoardChangesTag } from './OrchestrationBoardChangesTag'
 
 function Section({
   title,
@@ -142,6 +144,12 @@ export function OrchestrationBoardDrawer({
         {session?.model ? <span className="text-muted-foreground">{session.model}</span> : null}
       </div>
 
+      <OrchestrationBoardHelperDecisions
+        node={node}
+        now={now}
+        actions={actions}
+        manualActions={manualActions}
+      />
       <BoardDrawerHookBlock node={node} onCleared={onHookBlockCleared} />
       <BoardDrawerWorkerStatus node={node} now={now} />
       <BoardDrawerItems node={node} />
@@ -295,6 +303,7 @@ export function OrchestrationBoardDrawer({
                   {dispatch.acceptance ? (
                     <BoardAcceptanceTag acceptance={dispatch.acceptance} />
                   ) : null}
+                  {dispatch.reviewDecision === 'changes' ? <BoardChangesTag /> : null}
                   {dispatch.manual ? <BoardManualTag manual={dispatch.manual} /> : null}
                   {dispatch.itemClosure ? (
                     <BoardItemClosureTag closure={dispatch.itemClosure} />

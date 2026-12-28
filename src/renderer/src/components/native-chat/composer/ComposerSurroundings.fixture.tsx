@@ -18,6 +18,12 @@ import {
   usageLimitFixtureMessages,
   type UsageLimitFixtureState
 } from '../usage/native-chat-usage-limit-fixture-state'
+import { NativeChatPendingReviews } from '../dispatch-review/NativeChatPendingReviews'
+import {
+  FIXTURE_FILE_OPENER,
+  stubFixtureChatReviews
+} from '../dispatch-review/dispatch-review-fixture-state'
+import { NativeChatFileOpenContext } from '../links/actions/native-chat-link-click-context'
 
 // Dev-only: everything drawn around the message box, every neighbour on, in main's order.
 // Read composer/AGENTS.md before changing the composer or anything above or below it.
@@ -37,6 +43,8 @@ type Scene = {
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
   trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  /** How many deliveries wait on the owner above the message box; `open` unfolds them. */
+  reviews?: { count: number; open?: boolean }
 }
 
 const mcpRow = (
@@ -159,7 +167,8 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
-    trayRows
+    trayRows,
+    reviews
   }: Scene
 ) {
   const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
@@ -167,6 +176,7 @@ function scene(
   const showMcp = trayRows ? Boolean(trayRows.mcp) : false
   const showQueue = trayRows ? Boolean(trayRows.queue) : !bare
   return defineFixture({
+    setup: reviews ? () => stubFixtureChatReviews('fixture-chat', reviews.count) : undefined,
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>
@@ -189,6 +199,15 @@ function scene(
                 {
                   goal: showGoal ? goal : undefined,
                   mcp: showMcp ? mcpRow : undefined,
+                  reviews: reviews ? (
+                    <NativeChatFileOpenContext value={FIXTURE_FILE_OPENER}>
+                      <NativeChatPendingReviews
+                        target={{ kind: 'local' }}
+                        sessionId="fixture-chat"
+                        bot={null}
+                      />
+                    </NativeChatFileOpenContext>
+                  ) : undefined,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
                   queued: 2,
                   tasks: showTasks,
@@ -207,6 +226,12 @@ function scene(
     interact: async (frame) => {
       await setRendererUiLanguage(zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
       await (prompt === 'folded' ? foldQuestion(frame) : bare ? undefined : showJumpToLatest(frame))
+      if (reviews?.open) {
+        frame.querySelector<HTMLElement>('[data-native-chat-pending-reviews] button')?.click()
+      }
+      if (reviews) {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
     }
   })
 }
@@ -271,3 +296,15 @@ export const trayFourRows720 = scene(720, {
   stopped: false,
   trayRows: { tasks: true, goal: true, mcp: true, queue: true }
 })
+
+const reviewScene = (width: number, count: number, open = false) =>
+  scene(width, { usage: back, stopped: false, zh: true, reviews: { count, open } })
+export const reviewsTwo320 = reviewScene(320, 2)
+export const reviewsFolded320 = reviewScene(320, 3)
+export const reviewsOpen320 = reviewScene(320, 3, true)
+export const reviewsTwo390 = reviewScene(390, 2)
+export const reviewsFolded390 = reviewScene(390, 3)
+export const reviewsOpen390 = reviewScene(390, 3, true)
+export const reviewsTwo720 = reviewScene(720, 2)
+export const reviewsFolded720 = reviewScene(720, 3)
+export const reviewsOpen720 = reviewScene(720, 3, true)

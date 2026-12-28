@@ -10,6 +10,7 @@ import {
   nativeChatBotMessageCardOf,
   type NativeChatBotCardKind
 } from '../../bot-cards/native-chat-bot-card-kind'
+import { nativeChatDispatchReviewOf } from '../../native-chat-orca-card'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../agent-session/journal/codex-browser-completion'
@@ -44,6 +45,8 @@ export function nativeChatMessageDrawsOneLineRow(message: NativeChatMessage): bo
     message.automationSaved ||
     message.automationRunNotStarted ||
     message.waitEnded ||
+    message.orcaNotice === 'review-reminder' ||
+    nativeChatDispatchReviewOf(message) ||
     (message.role === 'user' && message.automationRun)
   ) {
     return true

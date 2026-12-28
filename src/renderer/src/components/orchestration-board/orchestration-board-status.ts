@@ -130,12 +130,33 @@ export function boardStatusLabel(status: BoardStatus, t: Translate): string {
   }
 }
 
-/** Why a node needs the user when its status alone does not say: its parent session left it behind. */
-export function boardNodeNotice(node: Pick<BoardNode, 'orphaned'>, t: Translate): string | null {
-  return node.orphaned
+/**
+ * Why a node needs the user when its status alone does not say, the most pressing first: its parent session left it
+ * behind, an earlier delivery still waits, or it delivered with its helpers' decisions open.
+ */
+export function boardNodeNotice(
+  node: Pick<BoardNode, 'orphaned' | 'openReview' | 'pendingHelperCount'>,
+  t: Translate
+): string | null {
+  if (node.orphaned) {
+    return t(
+      'orchestrationBoard.notice.orphaned',
+      'The parent session ended and nobody took this over; it needs you'
+    )
+  }
+  if (node.openReview) {
+    return t(
+      'orchestrationBoard.notice.openReview',
+      'The last delivery still waits for your review'
+    )
+  }
+  return node.pendingHelperCount > 0
     ? t(
-        'orchestrationBoard.notice.orphaned',
-        'The parent session ended and nobody took this over; it needs you'
+        'orchestrationBoard.notice.helperDecisions',
+        '{{count}} decisions pending from sub-sessions',
+        {
+          count: node.pendingHelperCount
+        }
       )
     : null
 }

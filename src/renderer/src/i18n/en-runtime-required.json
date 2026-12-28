@@ -2652,6 +2652,14 @@
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread"
       },
+      "dispatchReview": {
+        "countReply_one": "{{count}} waiting for your reply",
+        "countReply_other": "{{count}} waiting for your reply",
+        "countReview_one": "{{count}} waiting for your review",
+        "countReview_other": "{{count}} waiting for your review",
+        "more_one": "{{count}} more in other chats",
+        "more_other": "{{count}} more in other chats"
+      },
       "failureWords": {
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
@@ -3522,6 +3530,12 @@
     "memberBaseBranches": {
       "selected_one": "{{count}} of {{total}}",
       "selected_other": "{{count}} of {{total}}"
+    }
+  },
+  "orchestrationBoard": {
+    "notice": {
+      "helperDecisions_one": "{{count}} decision pending from sub-sessions",
+      "helperDecisions_other": "{{count}} decisions pending from sub-sessions"
     }
   },
   "perfNotices": {
