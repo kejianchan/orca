@@ -66,3 +66,34 @@ test('超过上限时少列几张并写明所在文件夹', () => {
     total: 140
   })
 })
+
+test('子任务指派消息不列其他子任务，父任务指派消息仍列全部', () => {
+  let task = taskWithShots(0)
+  for (const [index, title] of ['甲项', '乙项', '丙项', '丁项'].entries()) {
+    const added = addSubtask(task, { title }, { id: `s${index}`, now: at, by: 'x' })
+    assert.ok(added.ok)
+    task = added.task
+  }
+  const [first, sub, ...rest] = task.subtasks ?? []
+  assert.ok(first && sub)
+
+  const { body } = buildSubtaskMessage(task, sub, context('/d'))
+  const scope = body.split('—— 范围 ——\n')[1]?.split('\n\n—— 状态回写方法 ——')[0]
+  assert.deepEqual(scope?.split('\n'), [
+    `只做子任务 ${sub.key}。其他子任务由各自负责人处理，需要配合时先查看：`,
+    `node '/s' show ${task.key}`
+  ])
+  for (const other of [first, ...rest]) {
+    assert.ok(!body.includes(other.key))
+    assert.ok(!body.includes(other.title))
+  }
+
+  const only = buildSubtaskMessage({ ...task, subtasks: [sub] }, sub, context('/d')).body
+  assert.equal(only, body)
+
+  const parent = buildAssignMessage(task, context('/d')).body
+  for (const item of task.subtasks ?? []) {
+    assert.ok(parent.includes(`- ${item.key} [`))
+    assert.ok(parent.includes(item.title))
+  }
+})
