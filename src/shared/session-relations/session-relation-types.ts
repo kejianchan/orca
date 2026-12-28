@@ -154,6 +154,8 @@ export type SessionRelationView = SessionRelation & {
   live?: SessionRelationLiveState
   /** A hook blocked an input of this dispatch's worker session and nobody has dismissed it. */
   hookBlock?: SessionHookBlock
+  /** What to call a worker chat named by the automatic follow-up title. Computed on read. */
+  autoFollowUpTitle?: string
 } & SessionRelationBoardFacts
 
 export type SessionRelationsResult = {

@@ -24,11 +24,11 @@ beforeAll(async () => {
   setAppEnvironment({ getPath: () => dir } as unknown as AppEnvironment)
   sql = new SyncDatabase(join(dir, 'orchestration.db'))
   sql.exec(`
-    CREATE TABLE tasks(id TEXT PRIMARY KEY, result TEXT);
+    CREATE TABLE tasks(id TEXT PRIMARY KEY, task_title TEXT, result TEXT);
     CREATE TABLE dispatch_contexts(id TEXT PRIMARY KEY, run_id TEXT, task_id TEXT, status TEXT, last_failure TEXT,
       completed_at TEXT, assignee_orca_session_id TEXT, creator_orca_session_id TEXT, creator_pane_key TEXT,
       follow_up_of_dispatch_id TEXT);
-    INSERT INTO tasks VALUES ('task_1', '{"awaiting":"review"}');
+    INSERT INTO tasks(id, result) VALUES ('task_1', '{"awaiting":"review"}');
     INSERT INTO dispatch_contexts(id, task_id, status) VALUES ('ctx_1', 'task_1', 'completed');
   `)
 })

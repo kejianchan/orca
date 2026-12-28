@@ -161,7 +161,7 @@ it('titles requested changes by the card rule, also once the earlier round is cl
   expect(written.map((line) => dispatchReviewNoteOf(line.body)?.title)).toEqual(['Owner additions'])
 })
 
-it("shows a helper's decision under its report's subject in chats, not on the board", async () => {
+it("shows a helper's decision under its report's subject, in chats and on the board", async () => {
   const parent = await finished('review')
   const auto = { title: 'New messages', subject: 'Which export format' }
   await finished('reply', parent, 'CSV or JSON', auto)
@@ -177,5 +177,5 @@ it("shows a helper's decision under its report's subject in chats, not on the bo
     'Which export format'
   ])
   expect(note).toContain('- Which export format: CSV or JSON')
-  expect(board?.helperDecisions?.map((item) => item.title)).toEqual(['New messages'])
+  expect(board?.helperDecisions?.map((item) => item.title)).toEqual(['Which export format'])
 })

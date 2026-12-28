@@ -2,6 +2,7 @@
 // below, that nobody answered and no follow-up took over.
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { HelperDecision } from '../../shared/session-relations/dispatch-review-types'
+import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
 import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
 import { deliveryTitleOf } from './delivery-title'
 import {
@@ -38,7 +39,11 @@ function helpersUnder(db: DbHandle, roots: readonly string[]): string[] {
 }
 
 /** Oldest first. */
-export function listUnsettledHelperDecisions(db: DbHandle, dispatchId: string): HelperDecision[] {
+export function listUnsettledHelperDecisions(
+  db: DbHandle,
+  dispatchId: string,
+  relations: readonly SessionRelation[] = []
+): HelperDecision[] {
   // Helpers any earlier dispatch of the chain sent work for this one too.
   const helpers = helpersUnder(db, chainBackFrom(db, dispatchId))
   if (helpers.length === 0) {
@@ -54,27 +59,13 @@ export function listUnsettledHelperDecisions(db: DbHandle, dispatchId: string): 
     const report = reportOf(row)
     found.push({
       dispatchId: row.id,
-      title: row.task_title || report.subject || row.id,
+      title: deliveryTitleOf(db, relations, row.id, row),
       body: report.body,
       reportPath: report.reportPath,
       endedAt: parseTime(row.completed_at) ?? 0
     })
   }
   return found.sort((a, b) => a.endedAt - b.endedAt)
-}
-
-/** Titled like the waiting card, for chats; the board keeps the titles above. */
-export function listHelperDecisionsForChat(db: DbHandle, dispatchId: string): HelperDecision[] {
-  const decisions = listUnsettledHelperDecisions(db, dispatchId)
-  const rows = readDispatchOriginRows(
-    db,
-    decisions.map((item) => item.dispatchId)
-  )
-  // No records: the report note is read synchronously, and the chat row must say the same.
-  return decisions.map((item) => ({
-    ...item,
-    title: deliveryTitleOf(db, [], item.dispatchId, rows.get(item.dispatchId))
-  }))
 }
 
 /** Workers wrote these words: each stays on its own line. */

@@ -1,22 +1,23 @@
 // The one title a delivery goes by, shared by the waiting card and the rows and notes about it in chats.
-import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
+import { AUTO_FOLLOW_UP_TITLE } from '../../shared/session-relations/auto-follow-up-title'
+import type {
+  SessionRelation,
+  SessionRelationView
+} from '../../shared/session-relations/session-relation-types'
 import { chainBackFrom } from './delivery-chain'
 import {
-  readDispatchOriginRows,
+  readDispatchRows,
   reportOf,
   type DbHandle,
-  type DispatchOriginRow
+  type DispatchStateRow
 } from './session-relation-dispatch-rows'
-
-// The Task title upstream writes on every automatic follow-up.
-const AUTO_FOLLOW_UP_TITLE = 'New messages'
 
 /** The report's subject, else the round's Task title, looking further back past automatic follow-ups. */
 export function deliveryTitleOf(
-  db: DbHandle,
+  db: DbHandle | null,
   relations: readonly SessionRelation[],
   dispatchId: string,
-  row: DispatchOriginRow | undefined
+  row: DispatchStateRow | undefined
 ): string {
   const recordedTitle = (id: string): string | undefined =>
     relations.find((other) => other.dispatchId === id)?.finalState?.title
@@ -33,16 +34,30 @@ export function deliveryTitleOf(
     seen.add(id)
     // Cleaned rows leave only the records, where the earlier round names this one as its follow-up.
     id =
-      chainBackFrom(db, id)[1] ??
+      (db ? chainBackFrom(db, id)[1] : undefined) ??
       relations.find((other) => other.followUpDispatchId === id)?.dispatchId
     if (!id) {
       break
     }
-    const earlier = readDispatchOriginRows(db, [id]).get(id)
+    const earlier = db ? readDispatchRows(db, [id]).get(id) : undefined
     const title = earlier ? earlier.task_title : recordedTitle(id)
     if (title && title !== AUTO_FOLLOW_UP_TITLE) {
       return title
     }
   }
   return own
+}
+
+/** A stand-in name for a worker chat the board would otherwise call by the automatic follow-up title. */
+export function withAutoFollowUpTitle(
+  db: DbHandle | null,
+  relations: readonly SessionRelation[],
+  view: SessionRelationView,
+  row?: DispatchStateRow
+): SessionRelationView {
+  if ((row ? row.task_title : view.finalState?.title) !== AUTO_FOLLOW_UP_TITLE) {
+    return view
+  }
+  const title = deliveryTitleOf(db, relations, view.dispatchId, row)
+  return title === AUTO_FOLLOW_UP_TITLE ? view : { ...view, autoFollowUpTitle: title }
 }
