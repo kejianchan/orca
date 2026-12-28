@@ -274,7 +274,8 @@ test('展开的卡片为自己登记了用例的子任务读执行状态，点�
   assert.ok(read.includes('s1'))
   assert.equal(panel.find({ type: 'Progress', label: /^T-1\.1 / }), null)
   await panel.press({ type: 'ListItem', text: /T-1\.1/ })
-  const steps = panel.find({ type: 'Steps' })?.props.steps as { label: string; status: string }[]
+  const steps = panel.find({ type: 'Steps' })?.props.steps
+  assert.ok(Array.isArray(steps))
   assert.equal(steps.find((step) => step.label === '验收')?.status, 'current')
   sub.status = 'doing'
   sub.acceptance = null
