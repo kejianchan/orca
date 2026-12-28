@@ -204,6 +204,16 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       return services.acceptOrchestrationDispatch({ ...params, pluginKey: pluginId })
     }
   ),
+  'orchestration.stopWorker': bind(
+    api['orchestration.stopWorker'],
+    async ({ dispatchId }, { services, scope }) => {
+      if (!services.stopOrchestrationWorker) {
+        throw new PluginHostCallError('unavailable', 'this Orca host has no orchestration')
+      }
+      scope.assertActive()
+      return services.stopOrchestrationWorker(dispatchId)
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

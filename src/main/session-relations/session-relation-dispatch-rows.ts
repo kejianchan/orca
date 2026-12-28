@@ -94,6 +94,39 @@ export function readDispatchRows(
   return rows
 }
 
+export type DispatchOriginRow = DispatchStateRow & {
+  task_title: string | null
+  creator_dispatch_id: string | null
+}
+
+/** The rows with each dispatch's title and the Dispatch that sent it, for the delivery reviews. */
+export function readDispatchOriginRows(
+  db: DbHandle,
+  ids: readonly string[]
+): Map<string, DispatchOriginRow> {
+  const rows = readDispatchRows(db, ids)
+  const found = new Map<string, DispatchOriginRow>()
+  for (const chunk of chunks([...rows.keys()])) {
+    const origins = db.db
+      .prepare(
+        `SELECT d.id AS id, d.creator_dispatch_id AS creator_dispatch_id, t.task_title AS task_title
+         FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
+         WHERE d.id IN (${chunk.map(() => '?').join(',')})`
+      )
+      .all(...chunk)
+    for (const origin of origins) {
+      const row = rows.get(String(origin.id))!
+      found.set(row.id, {
+        ...row,
+        task_title: typeof origin.task_title === 'string' ? origin.task_title : null,
+        creator_dispatch_id:
+          typeof origin.creator_dispatch_id === 'string' ? origin.creator_dispatch_id : null
+      })
+    }
+  }
+  return found
+}
+
 export type PendingQuestion = { id: string; body: string }
 
 /** The oldest question nobody answered yet, per dispatch: a question asked after the dispatch settled still waits. */
@@ -120,4 +153,26 @@ export function readPendingQuestions(
     }
   }
   return questions
+}
+
+/** The report's own words and file, from the Task result its worker_done wrote. */
+export function reportOf(row: DispatchStateRow): {
+  subject: string | null
+  body: string
+  reportPath: string | null
+} {
+  let parsed: unknown
+  try {
+    parsed = row.task_result ? JSON.parse(row.task_result) : null
+  } catch {
+    parsed = null
+  }
+  const field = (name: string): string | null => {
+    if (typeof parsed !== 'object' || parsed === null) {
+      return null
+    }
+    const value: unknown = Reflect.get(parsed, name)
+    return typeof value === 'string' && value ? value : null
+  }
+  return { subject: field('subject'), body: field('body') ?? '', reportPath: field('reportPath') }
 }

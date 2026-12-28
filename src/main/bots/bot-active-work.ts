@@ -71,7 +71,7 @@ export type BotTurnNote = { text: string; idleKey?: string; turns?: string; give
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
-  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun' | 'from' | 'command'>,
+  message?: Partial<AgentJournalMessageItem>,
   clientMessageId?: string,
   recorded?: { idleItems?: string | null; personTurns?: string | null }
 ) => Promise<BotTurnNote | null>

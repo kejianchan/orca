@@ -4,7 +4,8 @@ import { isPluginPlainLine } from './plugin-host-api-workspace-methods'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** Host API 1.13: showing the session of an orchestration dispatch, as the board does.
- *  Host API 1.14: recording the person's acceptance of a dispatch. */
+ *  Host API 1.14: recording the person's acceptance of a dispatch.
+ *  Host API 1.15: stopping a dispatch's session. */
 
 export const PLUGIN_DISPATCH_ID_MAX = 128
 export const PLUGIN_DISPATCH_TITLE_MAX = 512
@@ -80,7 +81,40 @@ const acceptResult = lazyZodSchema(() =>
   ])
 )
 
+const stopWorkerParams = lazyZodSchema(() =>
+  z.strictObject({
+    /** A dispatch of this computer's orchestration, `ctx_…`. */
+    dispatchId: dispatchIdSchema
+  })
+)
+const stopWorkerResult = lazyZodSchema(() =>
+  z.union([
+    z.object({
+      ok: z.literal(true),
+      /** It had ended before this call. */
+      alreadyFinished: z.boolean(),
+      /** Helper sessions under it that this call stopped. */
+      helpersStopped: z.number().int().nonnegative()
+    }),
+    z.object({
+      ok: z.literal(false),
+      reason: z.enum(['kept_open', 'remote', 'unknown', 'unconfirmed'])
+    })
+  ])
+)
+
 export const PLUGIN_ORCHESTRATION_API = {
+  'orchestration.stopWorker': spec({
+    summary:
+      'Stops the session of a running dispatch and every helper under it, as `orca orchestration worker-stop` does. Call it only when the person asks for that session to stop. A session set to stay open is refused (`kept_open`); `unconfirmed` means Orca could not prove it stopped. Only dispatches of this computer.',
+    since: 15,
+    scope: 'any-workspace',
+    capability: 'orchestration:stop',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: stopWorkerParams,
+    result: stopWorkerResult
+  }),
   'orchestration.accept': spec({
     summary:
       'Records (`accepted: true`) or removes (`accepted: false`) the acceptance of a finished dispatch that waits on review, on behalf of the person. Orca records it as `plugin:<plugin key>`, never as a param says. A dispatch waiting on a reply is refused (`awaits_reply`); an acceptance someone else recorded is kept, and removing it is refused (`not_own`). Only dispatches of this computer.',

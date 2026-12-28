@@ -37,6 +37,8 @@ export type PreambleParams = {
   workerKind?: 'prompt-returning-agent' | 'bare-shell'
   // Do not advertise delegation when depth enforcement will reject it.
   canDispatchSubWorkers?: boolean
+  // The session that dispatched this worker is itself a dispatched worker: the report goes there, not to the user.
+  reportsToWorker?: boolean
   // Federated workers have no local Dispatch row to parent helpers.
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
@@ -119,6 +121,24 @@ function checkLines({
 `
 }
 
+/** What the report may say it waits on. A worker reporting to another worker leaves acceptance to that one. */
+function waitingRules(reportsToWorker: boolean | undefined): string {
+  return reportsToWorker
+    ? `  # Add --files-modified or --report-path only with real values.
+  # You report to another worker, not to the user. That worker checks your
+  # result and answers for it to the user, so do not add --awaiting review:
+  # your report already waits for that worker.
+  # Add --awaiting reply only when something needs the user's own decision. Put
+  # each decision in --body as one sentence with the options and your suggestion.
+  # Orca passes unsettled ones on to the user with that worker's report.
+  # You are done when it confirms; if it fails, follow the recovery it prints.`
+    : `  # Add --files-modified or --report-path only with real values. Add
+  # --awaiting review when the result waits on the user's acceptance (e.g.
+  # changes left uncommitted for review), or --awaiting reply when the user
+  # must answer or decide before work goes on. You are
+  # done when it confirms; if it fails, follow the recovery it prints.`
+}
+
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
@@ -159,11 +179,7 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # you found, what is left. --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
   # results are bad (e.g. tests found bugs); list the problems in --body.
-  # Add --files-modified or --report-path only with real values. Add
-  # --awaiting review when the result waits on the user's acceptance (e.g.
-  # changes left uncommitted for review), or --awaiting reply when the user
-  # must answer or decide before work goes on. You are
-  # done when it confirms; if it fails, follow the recovery it prints.
+${waitingRules(params.reportsToWorker)}
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note '<status>'

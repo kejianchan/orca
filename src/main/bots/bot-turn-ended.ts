@@ -161,11 +161,22 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
         : undefined
     },
+    pendingReviews: (botId, sessionId, ownerText, clientMessageId) =>
+      import('./bot-pending-review-turn').then(({ readPendingReviewTurn }) =>
+        readPendingReviewTurn(runtime, botId, sessionId, ownerText, clientMessageId)
+      ),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })
   return {
-    turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
+    turnEnded: (sessionId, turnId, ended) => {
+      botTurnEnded(runtime, sessionId, turnId, ended)
+      void import('./bot-pending-review-turn')
+        .then(({ askAboutMissedReview }) => askAboutMissedReview(runtime, sessionId, ended))
+        .catch((error: unknown) =>
+          console.warn('[bots] could not ask about an unrecorded decision', error)
+        )
+    },
     turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')

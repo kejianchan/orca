@@ -124,6 +124,8 @@ export type PluginHostServices = {
   runtimeRpc?: PluginRuntimeRpc | null
   /** Records or removes a dispatch acceptance as a plugin; absent without a runtime. */
   acceptOrchestrationDispatch?: PluginRuntimeDelegate['acceptOrchestrationDispatch'] | null
+  /** Stops a dispatch's session and its helpers; absent without a runtime. */
+  stopOrchestrationWorker?: PluginRuntimeDelegate['stopOrchestrationWorker'] | null
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).

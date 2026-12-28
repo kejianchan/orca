@@ -137,11 +137,19 @@ export function bindPluginRuntime(
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
     'methods' in methodsOrConfig ? methodsOrConfig : { methods: methodsOrConfig, lazyGroups }
-  const delegate = pluginRuntimeDelegate(
-    runtime,
-    statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
-  )
+  const delegate: PluginRuntimeDelegate = {
+    ...pluginRuntimeDelegate(
+      runtime,
+      statuses,
+      pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    ),
+    // Why loaded on call: worker-stop stays out of the plugin startup chunk.
+    stopOrchestrationWorker: async (dispatchId) => {
+      const { stopPluginOrchestrationWorker } =
+        await import('../../session-relations/plugin-stop-worker')
+      return stopPluginOrchestrationWorker(runtime, dispatchId)
+    }
+  }
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)

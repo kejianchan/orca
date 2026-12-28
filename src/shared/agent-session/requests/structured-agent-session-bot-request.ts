@@ -15,7 +15,8 @@ const ORCA_ORIGINS: ReadonlySet<string> = new Set([
   'bot-created',
   'card-answer',
   'took-over',
-  'restart-continuation'
+  'restart-continuation',
+  'review-reminder'
 ])
 
 /** The newest request a person or an automation sent, reading user messages newest first. */

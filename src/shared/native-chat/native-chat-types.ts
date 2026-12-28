@@ -2,10 +2,7 @@ import type { BotTidyUpNote } from '../bots/bot-tidy-up'
 import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
-import type {
-  NativeChatBotCardFields,
-  NativeChatBotMessageCardFields
-} from './bot-cards/native-chat-bot-card-fields'
+import type { NativeChatBotMessageCardFields } from './bot-cards/native-chat-bot-card-fields'
 import type { AgentSessionForkedFromMark } from '../agent-session/conversation-naming/agent-session-fork-name'
 import type { AgentSessionHarnessSwitchRow } from '../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionProviderContextBoundary } from '../agent-session/conversation-context/agent-session-provider-context'
@@ -42,6 +39,7 @@ import type { AgentMessageSource } from '../agent-session/journal/agent-session-
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import type { PersonTypist } from '../agent-session/journal/agent-journal-typed-by'
 import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
+import type { NativeChatTextCardFields } from '../session-relations/dispatch-review-types'
 import type { BotContextNote } from '../bots/bot-context-note'
 import type { AutomationResultNote } from '../bots/bot-automation-result-note'
 
@@ -98,7 +96,7 @@ export type NativeChatTextBlock = {
   lookAroundOff?: LookAroundOffNote
   /** Failed tidy-ups turned Tidy-up off: the line says how many and the last error. */
   tidyUpOff?: TidyUpOffNote
-} & NativeChatBotCardFields
+} & NativeChatTextCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */
 export type NativeChatToolCallBlock = NativeChatToolCallBlockMetadata & {
@@ -302,7 +300,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   /** On Orca's own turn to a bot it just created: a notice row, never the person's bubble. On an
    *  owner's card answer: nothing, since the card shows its receipt. On Orca's turn handing the bot a
    *  workspace: a divider, and the owner's goal as their words. */
-  orcaNotice?: 'bot-created' | 'card-answer' | 'took-over'
+  orcaNotice?: 'bot-created' | 'card-answer' | 'took-over' | 'review-reminder'
   restartContinuation?: true
   /** Beside `took-over`: what its divider and goal show. */
   tookOver?: TookOverNotice

@@ -5,6 +5,7 @@ import type {
   SessionRelation,
   SessionRelationAcceptance,
   SessionRelationFinalState,
+  SessionRelationHelperDecision,
   SessionRelationManualState
 } from '../../shared/session-relations/session-relation-types'
 import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
@@ -228,6 +229,50 @@ export class SessionRelationStore {
       await this.persist(map)
     }
     return filled
+  }
+
+  /** Keeps what a follow-up said about a recorded delivery; returns how many changed. */
+  async setReviewDecisions(
+    entries: readonly { dispatchId: string; reviewDecision: 'changes' | 'undecided' }[]
+  ): Promise<number> {
+    const map = await this.load()
+    let changed = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      if (!existing || existing.reviewDecision === entry.reviewDecision) {
+        continue
+      }
+      map.set(key, { ...existing, reviewDecision: entry.reviewDecision })
+      changed++
+    }
+    if (changed > 0) {
+      await this.persist(map)
+    }
+    return changed
+  }
+
+  /** Replaces the open helper decisions kept with each recorded dispatch; an empty list removes them. */
+  async setHelperDecisions(
+    entries: readonly { dispatchId: string; helperDecisions: SessionRelationHelperDecision[] }[]
+  ): Promise<number> {
+    const map = await this.load()
+    let changed = 0
+    for (const entry of entries) {
+      const key = sessionRelationKey(entry)
+      const existing = map.get(key)
+      const next = entry.helperDecisions
+      if (!existing || JSON.stringify(existing.helperDecisions ?? []) === JSON.stringify(next)) {
+        continue
+      }
+      const { helperDecisions: _replaced, ...rest } = existing
+      map.set(key, next.length > 0 ? { ...rest, helperDecisions: next } : rest)
+      changed++
+    }
+    if (changed > 0) {
+      await this.persist(map)
+    }
+    return changed
   }
 
   /**

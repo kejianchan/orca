@@ -15,6 +15,7 @@ import {
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
+import { DISPATCH_REVIEW_DECISIONS } from '../../../../../../shared/session-relations/dispatch-review-types'
 import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 
 const SEND_MESSAGE_TYPE_ERROR = [
@@ -59,6 +60,13 @@ export const SendParams = lazyZodSchema(() =>
       forQuestion: z.string().trim().min(1, SEND_FOR_QUESTION_EMPTY_ERROR).optional(),
       /** Stop a busy worker's current turn (its chat interrupt or terminal Stop key) so this message delivers as its next turn. */
       interrupt: OptionalBoolean,
+      /** With `to: dispatch:<id>` of a finished worker whose delivery still waits on the owner: what
+       *  they made of it, recorded once the follow-up starts. */
+      review: z
+        .enum(DISPATCH_REVIEW_DECISIONS, {
+          error: 'Invalid --review. Expected one of: accepted, changes, undecided.'
+        })
+        .optional(),
       /** Delivery mode: `queue` (default) queues when busy/held; `immediate` refuses busy, held, or settled workers. */
       delivery: z.enum(['queue', 'immediate']).optional(),
       waitForLifecycleSettlement: OptionalBoolean,

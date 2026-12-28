@@ -1,3 +1,4 @@
+import { dispatchReportsToWorker } from '../../workers/launch/dispatch-reports-to-worker'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
@@ -107,6 +108,7 @@ export async function dispatchTaskToWorker(params: {
     taskId: task.id,
     dispatchId: dispatch.id,
     canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,
+    reportsToWorker: dispatchReportsToWorker(db, dispatch.id),
     taskSpec: strippedSpec,
     coordinatorHandle: params.coordinatorHandle,
     workerHandle: targetHandle,

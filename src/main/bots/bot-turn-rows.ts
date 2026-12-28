@@ -35,6 +35,7 @@ export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: s
     body.role === 'user' &&
     body.origin !== 'bot-created' &&
     body.origin !== 'restart-continuation' &&
+    body.origin !== 'review-reminder' &&
     body.command === undefined &&
     body.sentAs === undefined
   )

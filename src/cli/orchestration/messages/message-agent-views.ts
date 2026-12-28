@@ -56,7 +56,11 @@ export function toMessageView(
     ...(message.for_item && !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
       ? { forItem: formatBotItemReportHint(message.for_item, orchestrationCliName()) }
       : {}),
-    ...payloadView(message)
+    ...payloadView(message),
+    ...(message.helper_decisions &&
+    !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
+      ? { helperDecisions: message.helper_decisions }
+      : {})
   }
 }
 

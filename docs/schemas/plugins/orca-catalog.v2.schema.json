@@ -349,7 +349,7 @@
               "notifications:show"
             ]
           ],
-          "maxItems": 17,
+          "maxItems": 18,
           "type": "array",
           "items": {
             "type": "string",
@@ -370,7 +370,8 @@
               "automation:write",
               "history:read",
               "bots:handoff",
-              "orchestration:accept"
+              "orchestration:accept",
+              "orchestration:stop"
             ]
           }
         },

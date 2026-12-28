@@ -121,6 +121,9 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'dispatch_inactive',
   // Names the send that reaches the sender instead.
   'bot_reply_not_yours',
+  // A follow-up to a delivery that waits on the owner must say what they made of it.
+  'review_required',
+  'review_not_applicable',
   // Its start failed before an agent ran, so there is no output to read.
   'worker_never_started',
   'worker_identity_changed',

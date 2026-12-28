@@ -37,7 +37,11 @@ export function nativeChatMessageSenderFields(
   if (automationRun) {
     return { automationRun }
   }
-  if (body.origin === 'bot-created' || body.origin === 'card-answer') {
+  if (
+    body.origin === 'bot-created' ||
+    body.origin === 'card-answer' ||
+    body.origin === 'review-reminder'
+  ) {
     return { orcaNotice: body.origin }
   }
   if (body.origin === 'took-over') {

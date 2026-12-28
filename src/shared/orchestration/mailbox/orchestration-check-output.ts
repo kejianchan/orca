@@ -22,6 +22,8 @@ export type OrchestrationMessageSummary = {
   follow_up?: ReportFollowUpAction
   /** The open item a finished worker was started for, as the host read it for this check. */
   for_item?: BotItemReportFact
+  /** A report's helpers' decisions nobody answered yet, as the host read them for this check. */
+  helper_decisions?: string
 }
 
 export type LegacyCompatibilityResult = {
@@ -180,6 +182,9 @@ function formatLegacyAwareCheckMessages(
       }
       if (message.payload) {
         lines.push(formatQuotedMessageField('payload', message.payload))
+      }
+      if (!legacyReadOnly && message.helper_decisions) {
+        lines.push(formatQuotedMessageField('helper decisions', message.helper_decisions))
       }
       if (!legacyReadOnly && message.follow_up) {
         lines.push(`[${formatReportFollowUpLine(message.follow_up)}]`)

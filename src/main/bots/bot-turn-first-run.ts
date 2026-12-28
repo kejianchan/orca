@@ -16,7 +16,8 @@ export function carriesBotFirstRunRules(
     !message.memorySource &&
     message.origin !== 'connector' &&
     message.origin !== 'automation-run' &&
-    message.origin !== 'restart-continuation'
+    message.origin !== 'restart-continuation' &&
+    message.origin !== 'review-reminder'
   )
 }
 

@@ -6,8 +6,7 @@ import {
   markUnreadFollowUpMail,
   getFollowUpDispatch,
   hasNewUnreadFollowUpMail,
-  listDispatchesWithFollowUpMail,
-  receivesMailWhole
+  listDispatchesWithFollowUpMail
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { FOLLOW_UP_MESSAGE_TYPES } from '../../../../orchestration/db/dispatch-context/worker-follow-up-plan'
 import {
@@ -22,11 +21,9 @@ import { escalateWorkerFailure } from '../../../../orchestration/workers/reports
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import { armRestoredHeldDispatchMail } from './send-delivery-hold'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
-import {
-  planWorkerFollowUp,
-  startWorkerFollowUp,
-  type WorkerFollowUpOutcome
-} from './worker-follow-up'
+import { planWorkerFollowUp, type WorkerFollowUpOutcome } from './worker-follow-up'
+import { showReportInChats } from './report-in-chats'
+import { startResendFollowUp } from './resend-follow-up'
 import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
 import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
@@ -42,6 +39,7 @@ export function followThroughWorkerReport(
     return
   }
   captureReportedWorkerResumeSession(runtime, db, dispatchId)
+  showReportInChats(db, dispatchId)
   continueUnreadWorkerMail(runtime, db, dispatchId)
 }
 
@@ -55,18 +53,6 @@ export function continueUnreadWorkerMail(
   void continueUnreadMail(runtime, db, dispatchId).catch((error: unknown) => {
     console.warn('[orchestration] unread worker mail was not continued', dispatchId, error)
   })
-}
-
-// The Task only points at the mail, which the follow-up's mailbox holds however much there is.
-const FOLLOW_UP_TASK = {
-  subject: 'New messages',
-  body: 'You have new orchestration messages. Read them with the `check` command above, then continue.'
-}
-
-// A chat is handed each message whole right after this Task, one at a time.
-const CHAT_FOLLOW_UP_TASK = {
-  subject: 'New messages',
-  body: 'You have new orchestration messages. They arrive next, one at a time; act on each.'
 }
 
 async function continueUnreadMail(
@@ -118,14 +104,11 @@ async function continueUnreadMail(
     plan = planWorkerFollowUp(db, dispatchId, first.type)
     outcome =
       plan?.kind === 'start'
-        ? await startWorkerFollowUp({
+        ? await startResendFollowUp({
             ctx: { runtime, orchestrationCaller: senderCaller(db, first) },
             db,
             plan,
             from: first.from_handle,
-            message: receivesMailWhole(plan.latest.assignee_handle)
-              ? CHAT_FOLLOW_UP_TASK
-              : FOLLOW_UP_TASK,
             takesMailOf: dispatchId
           })
         : plan

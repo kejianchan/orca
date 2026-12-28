@@ -8,6 +8,7 @@ import type {
   PluginAcceptRequest,
   PluginAcceptResult
 } from '../../../session-relations/session-relation-accept'
+import type { PluginStopResult } from '../../../session-relations/plugin-stop-worker'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import {
   pluginSettingValueIssue,
@@ -56,6 +57,8 @@ export type PluginRuntimeDelegate = {
   callRuntime?: PluginRuntimeRpc
   /** `orchestration.accept`; absent where no runtime keeps orchestration. */
   acceptOrchestrationDispatch?(input: PluginAcceptRequest): Promise<PluginAcceptResult>
+  /** `orchestration.stopWorker`; absent where no runtime keeps orchestration. */
+  stopOrchestrationWorker?(dispatchId: string): Promise<PluginStopResult>
 }
 
 export function bindPluginHostServices(input: {
@@ -87,6 +90,9 @@ export function bindPluginHostServices(input: {
     runtimeRpc: delegate.callRuntime ?? null,
     acceptOrchestrationDispatch: delegate.acceptOrchestrationDispatch
       ? (request) => delegate.acceptOrchestrationDispatch!(request)
+      : null,
+    stopOrchestrationWorker: delegate.stopOrchestrationWorker
+      ? (dispatchId) => delegate.stopOrchestrationWorker!(dispatchId)
       : null,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {

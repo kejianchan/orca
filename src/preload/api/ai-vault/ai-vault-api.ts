@@ -1,3 +1,7 @@
+import type {
+  ChatReviews,
+  ChatReviewsArgs
+} from '../../../shared/session-relations/dispatch-review-types'
 import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
 import type {
   SessionRelationAcceptArgs,
@@ -86,6 +90,10 @@ export type AiVaultApi = {
   acceptSessionRelationDispatch: (
     args: SessionRelationAcceptArgs
   ) => Promise<SessionRelationAcceptResult>
+  /** One chat's waiting list and the state of its delivery rows; local machine only. */
+  readChatReviews: (args: ChatReviewsArgs) => Promise<ChatReviews>
+  /** Fires when a delivery ends, is followed up, recorded or undone; read again. */
+  onChatReviewsChanged: (callback: () => void) => () => void
   /** Dismisses a session's hook block on the Orchestration Board (board store only); a new block shows again. */
   clearSessionHookBlock: (sessionId: string) => Promise<SessionHookBlockClearResult>
   /** Fires when a session's hook block appears, merges or is dismissed; re-read the relations. */

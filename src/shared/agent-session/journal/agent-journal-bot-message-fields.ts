@@ -37,7 +37,8 @@ export type AgentJournalBotMessageFields = {
    *  chat read its labelled form. `bot-created` is Orca's own first turn to a new bot, drawn as a
    *  notice row. `card-answer` is an owner's click on a setup card: the card's receipt is its only
    *  visible part. `took-over` is Orca's turn handing the bot a workspace, drawn from `tookOver`.
-   *  `automation-run` is a bot automation's run, drawn from `automationRun` as the automation's row.
+   *  `review-reminder` is Orca asking once whether the owner decided on a delivery, drawn as an
+   *  Orca reminder line. `automation-run` is a bot automation's run, drawn from `automationRun` as the automation's row.
    *  Host-written, like `from`. */
   origin?:
     | 'connector'
@@ -46,6 +47,7 @@ export type AgentJournalBotMessageFields = {
     | 'took-over'
     | 'automation-run'
     | 'restart-continuation'
+    | 'review-reminder'
   /** Beside `automation-run`: the run as delivered. Host-written, never sent to the agent. */
   automationRun?: AutomationRunMessage
   /** Beside `took-over`: the workspace and the owner's goal, for the chat's divider. Host-written. */

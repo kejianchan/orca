@@ -5,6 +5,7 @@ import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
   type BotActiveWorkSection,
   botIdleItemsNote,
+  type BotTurnNote,
   type BotTurnNoteRead,
   NOTHING_LIVE_KEY
 } from './bot-active-work'
@@ -41,6 +42,14 @@ export type BotTurnNoteSources = {
     sessionId: string,
     items: NonNullable<BotActiveWorkSection['idle']>
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
+  /** The deliveries waiting on the owner and the records they undid, for a turn of an owner chat.
+   *  `ownerText` is null unless the owner sent this message themselves. */
+  pendingReviews?: (
+    botId: string,
+    sessionId: string,
+    ownerText: string | null,
+    clientMessageId: string | undefined
+  ) => Promise<BotTurnNote | null>
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -109,7 +118,28 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const unanswered = scope.ownerAsks
         ? botUnansweredQuestionNote(personTurns, sessionId, personTurn, recorded?.personTurns)
         : null
+      // The list rides only on the owner's own words; a slow or failed read leaves it off this turn.
+      const typist = botMessageTypist(sources.bot(botId), message?.typedBy)
+      const ownerWords =
+        personTurn &&
+        typist === 'owner' &&
+        !message?.origin &&
+        !message?.memorySource &&
+        !message?.asker &&
+        message?.typedBy?.by !== 'agent'
+          ? (message?.blocks ?? []).flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
+          : null
+      // Started beside the work read, so the two bounds never add up.
+      const reading =
+        !automationRun && scope.ownerAsks && sources.pendingReviews
+          ? withTimeout<BotTurnNote | null>(
+              sources.pendingReviews(botId, sessionId, ownerWords, clientMessageId),
+              BOT_WORK_NOTE_TIMEOUT_MS,
+              null
+            )
+          : null
       const work = await activeWorkSlot(botId, audience, agent)
+      const reviews = await reading
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou)
@@ -139,11 +169,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
           : null
-      if (!unanswered && !needsYou && !idle && !lookFacts && !asker) {
+      if (!unanswered && !needsYou && !reviews && !idle && !lookFacts && !asker) {
         return null
       }
       return {
-        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
+        text: [unanswered?.text, needsYou?.text, reviews?.text, idle?.text, lookFacts, asker]
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
@@ -151,6 +181,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         given: () => {
           unanswered?.given()
           needsYou?.given()
+          reviews?.given()
           idle?.given()
         }
       }

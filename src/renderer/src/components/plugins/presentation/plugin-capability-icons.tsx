@@ -13,6 +13,7 @@ import {
   History,
   KeyRound,
   MessageSquarePlus,
+  CircleStop,
   SquareCheck,
   Palette,
   ScrollText,
@@ -42,7 +43,8 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'automation:write': Workflow,
   'history:read': History,
   'bots:handoff': MessageSquarePlus,
-  'orchestration:accept': SquareCheck
+  'orchestration:accept': SquareCheck,
+  'orchestration:stop': CircleStop
 }
 
 export const PLUGIN_EDITOR_ICON = FilePen
@@ -67,6 +69,7 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'history:read': 'history',
   'bots:handoff': 'agents',
   'orchestration:accept': 'agents',
+  'orchestration:stop': 'agents',
   'appearance:write': 'appearance',
   'notifications:show': 'notifications',
   'storage:own': 'data',

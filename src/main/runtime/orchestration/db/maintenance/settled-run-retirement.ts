@@ -74,6 +74,9 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   { table: 'question_threads', where: 'run_id = ?1' },
   // The session relation record keeps its own copy of each acceptance.
   { table: 'dispatch_acceptances', where: 'run_id = ?1' },
+  // Likewise the record keeps what a follow-up said about a delivery.
+  { table: 'dispatch_review_decisions', where: 'run_id = ?1' },
+  { table: 'dispatch_review_chats', where: 'run_id = ?1' },
   { table: 'decision_gates', where: 'run_id = ?1' },
   { table: 'deliveries', where: 'run_id = ?1' },
   // Retired atomically with worker_dispatches and federated_dispatches per 32-row page,

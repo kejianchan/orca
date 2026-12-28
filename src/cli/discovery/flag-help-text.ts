@@ -99,6 +99,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   phase: '--phase <text>        Worker phase to include in orchestration payload JSON',
   awaiting:
     '--awaiting review|reply What a finished worker still waits on: user acceptance or a user answer',
+  review:
+    "--review accepted|changes|undecided With --to dispatch:<id>: what your owner made of that worker's waiting delivery",
   'timeout-ms': '--timeout-ms <ms>     Maximum wait time before timing out',
   'to-element-index': '--to-element-index <n> Destination element index from get-app-state',
   'to-x': '--to-x <x>             Destination window-local x coordinate',

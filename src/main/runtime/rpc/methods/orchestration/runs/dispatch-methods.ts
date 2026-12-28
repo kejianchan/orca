@@ -2,6 +2,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import { dispatchReportsToWorker } from '../../../../orchestration/workers/launch/dispatch-reports-to-worker'
 import {
   buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
@@ -78,6 +79,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           taskId: task.id,
           dispatchId: 'ctx_dryrun',
           canDispatchSubWorkers: previewDepth < maxDepth,
+          reportsToWorker: previewDepth > 1,
           taskSpec: task.spec,
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
@@ -181,6 +183,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         taskId: task.id,
         dispatchId: ctx.id,
         canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
+        reportsToWorker: dispatchReportsToWorker(db, ctx.id),
         taskSpec: task.spec,
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
@@ -285,6 +288,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           // Use the real Dispatch id for matching previews; use a placeholder before dispatch.
           dispatchId: ctx?.id ?? 'ctx_preview',
           canDispatchSubWorkers: (ctx?.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
+          reportsToWorker: ctx ? dispatchReportsToWorker(db, ctx.id) : false,
           taskSpec: task.spec,
           coordinatorHandle,
           workerHandle: orcaSessionIdOrHandle(workerHandle, db),

@@ -16,6 +16,8 @@ import {
   type ReportFollowUpAction
 } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { withHomeAsTilde } from './message-home-path'
+import { helperDecisionsNote } from './helper-decisions-note'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   formatBotItemReportHint,
   type BotItemReportFact
@@ -82,6 +84,8 @@ export type MessageFormattingOptions = {
   peerMail?: {
     getPeerMailMessage(id: string): { sender_label: string } | undefined
     getBotRequest(id: string): { record: string } | undefined
+    /** With it, a report also carries its helpers' open decisions. */
+    db?: OrchestrationDb['db']
   }
   supportedActionHints?: readonly string[]
   /** The CLI name the recipient runs; a chat's reply line must name the one it has. */
@@ -171,6 +175,10 @@ export function formatMessageBannerWithContent(
 
   const body = msg.body ? appendField(msg.body) : undefined
   const payload = msg.payload ? appendField(msg.payload, '[Payload: ', ']') : undefined
+  const decisions = authority === 'current' ? helperDecisionsNote(msg, options.peerMail) : null
+  if (decisions) {
+    lines.push(decisions)
+  }
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)

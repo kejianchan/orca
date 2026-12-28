@@ -10,14 +10,17 @@ import {
   type SessionRelationChatWorkspace
 } from './session-relation-parent-chat-backfill'
 import { backfillChildWorkspaces } from './session-relation-child-workspace-backfill'
+import { mirrorDispatchReviewFacts, withReviewFacts } from './relation-review-facts'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import {
   awaitingOf,
   isSettled,
   parseTime,
+  readDispatchOriginRows,
   readDispatchRows,
   readPendingQuestions,
+  reportOf,
   type DbHandle,
   type PendingQuestion
 } from './session-relation-dispatch-rows'
@@ -116,6 +119,20 @@ async function mirrorDispatchFollowUps(db: DbHandle, store: SessionRelationStore
   await store.setFollowUps(entries)
 }
 
+/** The titles to keep with final states; the outcome is kept even when they cannot be read. */
+function readTitles(db: DbHandle, ids: readonly string[]): Map<string, string> {
+  try {
+    return new Map(
+      [...readDispatchOriginRows(db, ids).values()].flatMap((row) =>
+        row.task_title ? [[row.id, row.task_title] as const] : []
+      )
+    )
+  } catch (error) {
+    console.warn('[session-relations] could not read dispatch titles:', error)
+    return new Map()
+  }
+}
+
 /** Copies the outcome of finished dispatches into the permanent relation records, ahead of the dispatch rows' retirement. */
 export async function archiveSettledDispatchOutcomes(
   db: DbHandle,
@@ -136,6 +153,11 @@ export async function archiveSettledDispatchOutcomes(
   } catch (error) {
     console.warn('[session-relations] could not keep dispatch follow-ups:', error)
   }
+  try {
+    await mirrorDispatchReviewFacts(db, store)
+  } catch (error) {
+    console.warn('[session-relations] could not keep dispatch reviews:', error)
+  }
   const pending = (await store.list()).filter((relation) => !relation.finalState)
   if (pending.length === 0) {
     return 0
@@ -144,6 +166,7 @@ export async function archiveSettledDispatchOutcomes(
     db,
     pending.map((relation) => relation.dispatchId)
   )
+  const titles = readTitles(db, [...rows.keys()])
   const entries: Parameters<SessionRelationStore['setFinalStates']>[0][number][] = []
   for (const relation of pending) {
     const row = rows.get(relation.dispatchId)
@@ -151,13 +174,16 @@ export async function archiveSettledDispatchOutcomes(
       continue
     }
     const awaiting = awaitingOf(row)
+    const { reportPath } = reportOf(row)
     entries.push({
       dispatchId: relation.dispatchId,
       finalState: {
         status: row.status,
         endedAt: parseTime(row.completed_at) ?? Date.now(),
         ...(row.last_failure ? { failureReason: row.last_failure } : {}),
-        ...(awaiting ? { awaiting } : {})
+        ...(awaiting ? { awaiting } : {}),
+        ...(titles.get(row.id) ? { title: titles.get(row.id)! } : {}),
+        ...(reportPath ? { reportPath } : {})
       }
     })
   }
@@ -189,7 +215,7 @@ export async function listSessionRelationsWithLiveState(
   }
   const relations: SessionRelation[] = await store.list()
   if (!db || relations.length === 0) {
-    return { relations }
+    return { relations: withReviewFacts(null, relations) }
   }
   try {
     const ids = relations.map((relation) => relation.dispatchId)
@@ -208,7 +234,7 @@ export async function listSessionRelationsWithLiveState(
       console.warn('[session-relations] could not read pending questions:', error)
     }
     return {
-      relations: relations.map((relation) => {
+      relations: withReviewFacts(db, relations).map((relation) => {
         // The database holds the acceptance while the row lives; the record's own copy covers it after.
         const accepted = acceptances.get(relation.dispatchId) ?? relation.acceptance
         const withAcceptance: SessionRelation = accepted
@@ -244,7 +270,7 @@ export async function listSessionRelationsWithLiveState(
     }
   } catch (error) {
     console.warn('[session-relations] could not read dispatch state:', error)
-    return { relations }
+    return { relations: withReviewFacts(null, relations) }
   }
 }
 

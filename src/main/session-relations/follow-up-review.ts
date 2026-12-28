@@ -1,0 +1,127 @@
+// A follow-up to a finished worker that still waits on the owner says what the owner made of that delivery, and
+// Orca records it once the follow-up has started.
+import type {
+  DispatchReviewDecision,
+  FollowUpReviewReceipt
+} from '../../shared/session-relations/dispatch-review-types'
+import type { SessionRelationAwaiting } from '../../shared/session-relations/session-relation-types'
+import { getDispatchAcceptance } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
+import { recordReviewDecision } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
+import { isMainSessionDispatch } from './dispatch-review-facts'
+import { acceptSessionRelationDispatch, isRemoteDispatch } from './session-relation-accept'
+import {
+  awaitingOf,
+  readDispatchOriginRows,
+  readDispatchRows,
+  type DbHandle
+} from './session-relation-dispatch-rows'
+import type { SessionRelationStore } from './session-relation-store'
+
+export { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
+
+export type ReviewDecision = DispatchReviewDecision
+
+export type FollowUpReviewPlan = {
+  dispatchId: string
+  awaiting: SessionRelationAwaiting
+  decision: ReviewDecision
+} | null
+
+/** `agent` must state a decision; a person's message and Orca's own resend count as not decided yet. */
+export type FollowUpSender = 'agent' | 'person' | 'orca'
+
+export type FollowUpReviewCheck =
+  | { ok: true; plan: FollowUpReviewPlan }
+  | { ok: false; code: 'review_required' | 'review_not_applicable'; message: string }
+
+export function reviewNotApplicable(dispatchId: string): string {
+  return `--review says what your owner made of a delivery that waits on them, and dispatch ${dispatchId} has none (it is not your owner's finished, waiting delivery). Nothing was sent; send again without --review.`
+}
+
+function reviewRequired(dispatchId: string): string {
+  return `Dispatch ${dispatchId} still waits for your owner's acceptance, so say what they made of it. Nothing was sent. Send again with one of: --review accepted (they accepted it), --review changes (they want changes), --review undecided (they have not decided). Never infer approval.`
+}
+
+/** Read only, before anything is sent. `dispatchId` is the latest dispatch of the chain being continued. */
+export function checkFollowUpReview(
+  db: DbHandle,
+  input: { dispatchId: string; review?: ReviewDecision; sender: FollowUpSender }
+): FollowUpReviewCheck {
+  const { dispatchId, review, sender } = input
+  const row = readDispatchOriginRows(db, [dispatchId]).get(dispatchId)
+  const awaiting = row ? awaitingOf(row) : undefined
+  if (
+    !row ||
+    !awaiting ||
+    getDispatchAcceptance(db, dispatchId) ||
+    isRemoteDispatch(db, dispatchId, row.run_id) ||
+    !isMainSessionDispatch(db, row)
+  ) {
+    return review
+      ? { ok: false, code: 'review_not_applicable', message: reviewNotApplicable(dispatchId) }
+      : { ok: true, plan: null }
+  }
+  if (!review && sender === 'agent' && awaiting === 'review') {
+    return { ok: false, code: 'review_required', message: reviewRequired(dispatchId) }
+  }
+  // Work that goes on after a question means the owner answered it, unless the sender says otherwise.
+  const decision = review ?? (sender === 'agent' ? 'accepted' : 'undecided')
+  return { ok: true, plan: { dispatchId, awaiting, decision } }
+}
+
+/** After the follow-up started. A failed record never throws: the follow-up stands. */
+export async function settleFollowUpReview(
+  db: DbHandle,
+  store: SessionRelationStore,
+  plan: FollowUpReviewPlan,
+  followUp: {
+    followUpDispatchId: string
+    followUpTitle: string
+    by: string
+    /** The chat that sent the follow-up, where the record is also shown. */
+    chatSessionId?: string
+  },
+  now: number = Date.now()
+): Promise<{ recorded: FollowUpReviewReceipt['recorded']; error?: string }> {
+  if (!plan) {
+    return { recorded: null }
+  }
+  const { dispatchId, awaiting, decision } = plan
+  try {
+    if (decision === 'undecided' || (decision === 'changes' && awaiting === 'review')) {
+      const row = readDispatchRows(db, [dispatchId]).get(dispatchId)
+      if (!row) {
+        return { recorded: null, error: `Dispatch ${dispatchId} was not found.` }
+      }
+      recordReviewDecision(db, dispatchId, row.run_id, decision, now)
+      await store.setReviewDecisions([{ dispatchId, reviewDecision: decision }])
+      return { recorded: decision }
+    }
+    const note =
+      awaiting === 'review'
+        ? `随续派「${followUp.followUpTitle}」记录`
+        : `随续派「${followUp.followUpTitle}」自动记录`
+    const result = await acceptSessionRelationDispatch(
+      db,
+      store,
+      {
+        dispatchId,
+        accepted: true,
+        note,
+        by: followUp.by,
+        source: 'cli',
+        ...(followUp.chatSessionId
+          ? { chat: { sessionId: followUp.chatSessionId, agent: true } }
+          : {})
+      },
+      now
+    )
+    if (!result.ok) {
+      return { recorded: null, error: `It could not be recorded (${result.reason}).` }
+    }
+    // Someone else's record stays as it is.
+    return result.duplicate ? { recorded: null } : { recorded: result.acceptance?.kind ?? null }
+  } catch (error) {
+    return { recorded: null, error: error instanceof Error ? error.message : String(error) }
+  }
+}
