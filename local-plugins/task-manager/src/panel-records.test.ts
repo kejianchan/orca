@@ -66,3 +66,12 @@ test('换人、带备注、隔着指派都断开', () => {
     single('12-20 10:00')
   ])
 })
+
+test('发到主会话的通知写明原因，发到原会话的不写', () => {
+  const notice = { state: 'sent' as const, round: '', cases: null, bot: 'Dev Bot' }
+  const text = (home?: 'gone' | 'none'): string =>
+    recordLines([{ ...status(at(20, 10, 0), '主人', '通过'), notice: { ...notice, home } }])[0].text
+  assert.ok(text().endsWith('· 已通知 Dev Bot'))
+  assert.ok(text('gone').endsWith('· 已通知 Dev Bot，发到主会话：原会话已关闭或删除'))
+  assert.ok(text('none').endsWith('· 已通知 Dev Bot，发到主会话：没有当初指派的会话'))
+})

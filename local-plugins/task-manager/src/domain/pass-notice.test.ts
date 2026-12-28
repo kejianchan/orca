@@ -60,6 +60,27 @@ test('会话只认最近一次指派的：打回修复、只有指派记录的�
   assert.equal(assignedChat(old, sub), null)
 })
 
+test('改派 X→Y→X 认最后一次给 X 的会话；跟随父任务的看父任务', () => {
+  const steps = [
+    ['X Bot', 'chat-x1'],
+    ['Y Bot', 'chat-y'],
+    ['X Bot', 'chat-x2']
+  ].map(([bot, chatId], index) => {
+    const at = `2026-12-2${index + 1}T00:00:00.000Z`
+    const entry = { at, by: '主人', action: 'assign' as const, from: null, to: bot, note: '' }
+    return { entry, record: { bot, at, chatId } }
+  })
+  const history = {
+    assignee: 'X Bot',
+    activity: steps.map((step) => step.entry),
+    assignHistory: steps.map((step) => step.record)
+  }
+  const task = makeTask()
+  const sub = task.subtasks![0]
+  assert.equal(assignedChat(task, { ...sub, ...history }), 'chat-x2')
+  assert.equal(assignedChat({ ...task, ...history }, sub), 'chat-x2')
+})
+
 test('下一步按父任务是否需要发版和当前状态写', () => {
   const step = (status: TaskStatus, needsRelease: boolean): string => {
     const task = { ...makeTask(), status, needsRelease }

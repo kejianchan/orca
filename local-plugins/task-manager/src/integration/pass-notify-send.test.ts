@@ -89,3 +89,49 @@ test('停用后正在发的那一条答复没有会话时不发起第二步', as
     assert.equal((await env.notice())?.state, 'failed')
   })
 })
+
+/** 原会话不在可收消息的列表里，--all 里是给定的这一行。 */
+function closedChat(row: Record<string, unknown> | null, calls: string[][]): OrcaRunner {
+  return () => async (args) => {
+    calls.push(args)
+    if (args[0] !== 'bot') {
+      return OK
+    }
+    const chats = args.includes('--all') && row ? [row] : []
+    const result = args[1] === 'list' ? { bots: [{ name: 'Dev Bot' }] } : { chats }
+    return JSON.stringify({ ok: true, result })
+  }
+}
+
+const sendArgs = (calls: string[][]): string[][] => calls.filter((args) => args[1] === 'send')
+
+test('原会话暂时查不清的算确定没发出去，不改发主会话', async () => {
+  const calls: string[][] = []
+  const row = { id: 'chat-1', closed: true, reason: 'unverifiable' }
+  assert.deepEqual(await deliver(closedChat(row, calls)), {
+    state: 'failed',
+    reason: '暂时查不到原会话的状态'
+  })
+  assert.equal(sendArgs(calls).length, 0)
+})
+
+test('已结束、在别的主机、旧宿主没给原因、列表里没有的改发主会话', async () => {
+  const closed = { id: 'chat-1', closed: true }
+  const rows = [{ ...closed, reason: 'ended' }, { ...closed, reason: 'other-host' }, closed, null]
+  for (const row of rows) {
+    const calls: string[][] = []
+    assert.deepEqual(await deliver(closedChat(row, calls)), { state: 'sent', home: 'gone' })
+    assert.equal(sendArgs(calls).length, 1)
+    assert.ok(!sendArgs(calls)[0].includes('--chat'))
+  }
+})
+
+test('没有当初指派的会话：不查会话列表，发主会话', async () => {
+  const calls: string[][] = []
+  const result = await sendNotice(
+    { key: 'T-1.1', message: { ...message, chat: null } },
+    { runOrca: closedChat(null, calls), log: () => {}, halted: () => false, onSend: () => {} }
+  )
+  assert.deepEqual(result, { state: 'sent', home: 'none' })
+  assert.ok(calls.every((args) => args[1] !== 'chats' && !args.includes('--chat')))
+})

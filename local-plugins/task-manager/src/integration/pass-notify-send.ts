@@ -53,13 +53,33 @@ function resultOf(stdout: string): unknown {
   return parsed.result
 }
 
-/** 这个会话现在还能不能收消息。 */
-async function canReceive(run: RunOrca, bot: string, chat: string): Promise<boolean> {
-  const result = resultOf(await run(['bot', 'chats', '--bot', bot, '--json']))
+/** `bot chats` 的行；不带 --all 时只列能收消息的。 */
+async function chatRow(
+  run: RunOrca,
+  bot: string,
+  chat: string,
+  all: boolean
+): Promise<Record<string, unknown> | undefined> {
+  const args = ['bot', 'chats', '--bot', bot, ...(all ? ['--all'] : []), '--json']
+  const result = resultOf(await run(args))
   if (!isRecord(result) || !Array.isArray(result.chats)) {
     throw new Error('orca 返回的会话列表格式不对')
   }
-  return result.chats.some((item) => isRecord(item) && item.id === chat && item.closed !== true)
+  return result.chats.filter(isRecord).find((item) => item.id === chat)
+}
+
+/** 原会话现在能不能收消息；暂时查不清时抛错（还没发，稍后重试），不能当成已关闭。 */
+async function canReceive(run: RunOrca, bot: string, chat: string): Promise<boolean> {
+  const open = await chatRow(run, bot, chat, false)
+  if (open && open.closed !== true) {
+    return true
+  }
+  const row = await chatRow(run, bot, chat, true)
+  if (row?.reason === 'unverifiable') {
+    throw new Error('暂时查不到原会话的状态')
+  }
+  // 两次查询之间又能收了的也算；ended、other-host、旧宿主没给原因、列表里没有都改发主会话。
+  return row !== undefined && row.closed !== true
 }
 
 async function send(

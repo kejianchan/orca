@@ -467,7 +467,7 @@ T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人�
 - 触发：`linkTask` 把子任务改为已完成、或 `passSubtask` 直接通过时，在那条 status 记录上写可缺字段 `notice: { state, round, cases, bot?, reason?, home?, triedAt? }`（`state`：`pending` / `sending` / `sent` / `failed` / `unsure` / `none` / `void`；`home`：`gone` / `none`，缺少 = 发到原会话）。没有 `notice` 的完成记录（手动、命令、旧版）永远不发。`schemaVersion` 不变。
 - 只发一次：`round` = 引用、排序后的产品提交、登记时间（直接通过为空串，每次各算一轮）。锁内改为 `sending` 后才在锁外执行 orca 命令，再记结果；`sending` 超过 5 分钟改为 `unsure`。只发子任务当前「已完成」那一条，其余待发的记为 `void`。
 - 会话（`assignedChat`）：单独指派的看子任务，跟随父任务的看父任务；取最后一条给该负责人、不带 `sendBack` 的 `assign` 操作记录，用同一 `at` 找 `assignHistory` 的 `chatId`。0.25.0 的通知会话只有指派记录、没有操作记录，不会被认作原会话。
-- 通道（经 `runOrca`，均带 `--json`）：`bot list`；`bot chats --bot <名>`（有原会话时）；`orchestration send --from task-manager-plugin --to bot:<名> [--chat <编号>] --type handoff --subject … --body …`。不带 `--chat` = 主会话。任何情况不新开会话。
+- 通道（经 `runOrca`，均带 `--json`）：`bot list`；`bot chats --bot <名>`（有原会话时；不在列表里再带 `--all` 查一次，`reason` 为 `unverifiable` 记 `failed` 稍后重试，其余改发主会话）；`orchestration send --from task-manager-plugin --to bot:<名> [--chat <编号>] --type handoff --subject … --body …`。不带 `--chat` = 主会话。任何情况不新开会话。
 - 失败重试：查 Bot / 会话失败（含找不到、已暂停）记 `failed`，距 `triedAt` 满 5 分钟后重试（后台自设定时器，另有联动轮次触发）。发送时答复 `has no chat` 改发主会话（同一次占位内）；其他错误记 `unsure` 不重发。
 - 超时：一条最多等 2 分钟（查询阶段超时记 `failed`，已发起发送记 `unsure`），继续发后面的；之后迟到的「已发出」在未停用时更正记录。停用最多再等 5 秒，放手的条目停在 `sending`（按上面规则转 `unsure`），此后迟到的答复不写文件。超时或停用后不再发起发送命令。
 - 不改 `assignee`、`status`、`assignHistory`。
