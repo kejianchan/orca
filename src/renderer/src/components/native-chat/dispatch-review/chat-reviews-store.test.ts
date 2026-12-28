@@ -33,6 +33,21 @@ describe('chat reviews store', () => {
     expect(stop).toHaveBeenCalledTimes(1)
   })
 
+  it('reads every mounted row past one request, and forgets unmounted ones', async () => {
+    const { read, subscribe } = stubApi()
+    const ids = Array.from({ length: 501 }, (_, index) => `d${index}`)
+    const stops = ids.map((id) => subscribeChatReviews('long', id, () => {}))
+    await vi.waitFor(() => expect(chatReviewsSnapshot('long')?.recorded).toHaveProperty('d500'))
+    expect(read.mock.calls.map(([args]) => args.dispatchIds?.length)).toEqual([500, 1])
+
+    stops.slice(1).forEach((unsubscribe) => unsubscribe())
+    read.mockClear()
+    subscribe.mock.calls[0][0]()
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
+    expect(read.mock.calls[0][0].dispatchIds).toEqual(['d0'])
+    stops[0]()
+  })
+
   it('stays empty without an error on a preload that has no such call', () => {
     vi.stubGlobal('api', { aiVault: {} })
     subscribeChatReviews('old-host', 'a', () => {})()

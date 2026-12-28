@@ -4,7 +4,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { stopWorkerAndHelpers } from '../runtime/rpc/methods/orchestration/worker/worker-stop'
 
 export type PluginStopResult =
-  | { ok: true; alreadyFinished: boolean; helpersStopped: number }
+  | { ok: true; alreadyFinished: boolean; helpersStopped: number; helpersKeptOpen?: number }
   | { ok: false; reason: 'kept_open' | 'remote' | 'unknown' | 'unconfirmed' }
 
 export async function stopPluginOrchestrationWorker(
@@ -27,8 +27,10 @@ export async function stopPluginOrchestrationWorker(
     if (!receipt.alreadySettled && receipt.state !== 'stopped') {
       return { ok: false, reason: 'unconfirmed' }
     }
+    const helpersKeptOpen = helpers.filter((helper) => helper.outcome === 'kept_open').length
     return {
       ok: true,
+      ...(helpersKeptOpen > 0 ? { helpersKeptOpen } : {}),
       alreadyFinished: receipt.alreadySettled,
       helpersStopped: helpers.filter((helper) => helper.outcome === 'stopped').length
     }

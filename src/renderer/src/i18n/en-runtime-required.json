@@ -3534,6 +3534,7 @@
   },
   "orchestrationBoard": {
     "notice": {
+      "helperDecisions": "{{count}} decisions pending from sub-sessions",
       "helperDecisions_one": "{{count}} decision pending from sub-sessions",
       "helperDecisions_other": "{{count}} decisions pending from sub-sessions"
     }

@@ -15,7 +15,7 @@ function notes(pendingReviews: NonNullable<BotTurnNoteSources['pendingReviews']>
     audience: () => ({ kind: 'owner' }),
     agent: () => undefined,
     recentChats: async () => null,
-    activeWork: async () => ({ key: '', text: '' }) as never,
+    activeWork: async () => ({ key: '', text: '' }),
     bot: () => ({ shares: [] }),
     routeIdleItems: () => undefined,
     pendingReviews
@@ -30,7 +30,7 @@ it("hands over the owner's words only for a message the owner sent themselves", 
     { typedBy: undefined },
     { typedBy: { by: 'device', deviceId: 'phone', own: false, accountId: 'mate' } },
     { origin: 'review-reminder', typedBy: undefined },
-    { from: {} as never }
+    { from: { kind: 'agent', senders: [], orchestration: null } }
   ]
 
   await turnNote('chat', 'bot', ownerMessage, 'm1')

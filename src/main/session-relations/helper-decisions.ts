@@ -2,14 +2,11 @@
 // below, that nobody answered and no follow-up took over.
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { HelperDecision } from '../../shared/session-relations/dispatch-review-types'
-import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
-import { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
-import { isTakenOver } from './dispatch-review-facts'
+import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
 import {
   awaitingOf,
   parseTime,
   readDispatchOriginRows,
-  readDispatchRows,
   reportOf,
   type DbHandle
 } from './session-relation-dispatch-rows'
@@ -18,19 +15,6 @@ export type { HelperDecision }
 
 const LISTED = 10
 const TEXT_CHARS = 500
-
-/** The dispatch and the earlier ones it follows up: helpers any of them sent work for it. */
-function chainOf(db: DbHandle, dispatchId: string): string[] {
-  const read = db.db.prepare(
-    'SELECT follow_up_of_dispatch_id AS earlier FROM dispatch_contexts WHERE id = ?'
-  )
-  const chain = new Set<string>()
-  for (let id: unknown = dispatchId; typeof id === 'string' && !chain.has(id);) {
-    chain.add(id)
-    id = read.get(id)?.earlier
-  }
-  return [...chain]
-}
 
 function helpersUnder(db: DbHandle, roots: readonly string[]): string[] {
   const read = db.db.prepare(
@@ -54,26 +38,16 @@ function helpersUnder(db: DbHandle, roots: readonly string[]): string[] {
 
 /** Oldest first. */
 export function listUnsettledHelperDecisions(db: DbHandle, dispatchId: string): HelperDecision[] {
-  const helpers = helpersUnder(db, chainOf(db, dispatchId))
+  // Helpers any earlier dispatch of the chain sent work for this one too.
+  const helpers = helpersUnder(db, chainBackFrom(db, dispatchId))
   if (helpers.length === 0) {
     return []
   }
   const rows = readDispatchOriginRows(db, helpers)
-  const accepted = readDispatchAcceptances(db, helpers)
-  const decisions = readReviewDecisions(db, helpers)
-  const followUps = readDispatchRows(
-    db,
-    [...rows.values()].flatMap((row) => row.follow_up_dispatch_id ?? [])
-  )
+  const facts = readDeliveryFacts(db, helpers)
   const found: HelperDecision[] = []
   for (const row of rows.values()) {
-    const followUpDispatchId = row.follow_up_dispatch_id
-    const takenOver = isTakenOver({
-      decision: decisions.get(row.id),
-      followUpDispatchId,
-      followUpStatus: followUpDispatchId ? followUps.get(followUpDispatchId)?.status : undefined
-    })
-    if (awaitingOf(row) !== 'reply' || accepted.has(row.id) || takenOver) {
+    if (awaitingOf(row) !== 'reply' || !isOpenDelivery(facts, row.id)) {
       continue
     }
     const report = reportOf(row)

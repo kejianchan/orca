@@ -1,7 +1,5 @@
-// What the follow-up rules, the waiting list and the helper decisions read the same way from dispatch rows and
-// relation records.
+// Who sent a dispatch, read the same way from dispatch rows and relation records.
 import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
-import type { DispatchOpenReviewDecision } from '../../shared/session-relations/dispatch-review-types'
 import type { DbHandle, DispatchOriginRow } from './session-relation-dispatch-rows'
 
 /**
@@ -26,26 +24,4 @@ export function isMainSessionDispatch(
 /** The provider sessions that worked on a recorded dispatch: a coordinator among them is itself a worker. */
 export function workerSessionsOf(relations: readonly SessionRelation[]): Set<string> {
   return new Set(relations.map((relation) => relation.child.sessionId))
-}
-
-function isUnfinished(status: string | undefined): boolean {
-  return status === 'failed' || status === 'circuit_broken'
-}
-
-/**
- * Whether a follow-up took a delivery over. One marked "not decided yet" never does; one marked "needs changes"
- * always does; otherwise any follow-up that did not fail and whose start is not still unconfirmed.
- */
-export function isTakenOver(input: {
-  decision: DispatchOpenReviewDecision | undefined
-  followUpDispatchId: string | null | undefined
-  followUpStatus: string | undefined
-  unconfirmed?: boolean
-}): boolean {
-  if (input.decision) {
-    return input.decision === 'changes'
-  }
-  return (
-    Boolean(input.followUpDispatchId) && !input.unconfirmed && !isUnfinished(input.followUpStatus)
-  )
 }

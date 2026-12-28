@@ -5,19 +5,14 @@ import type {
   PendingReviewList
 } from '../../shared/session-relations/dispatch-review-types'
 import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
-import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
-import {
-  readDeferredFollowUps,
-  readReviewDecisions
-} from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { isMainSessionDispatch, isTakenOver, workerSessionsOf } from './dispatch-review-facts'
+import { isOpenDelivery, readDeliveryFacts } from './delivery-chain'
+import { isMainSessionDispatch, workerSessionsOf } from './dispatch-review-facts'
 import { isRemoteDispatch } from './session-relation-accept'
 import {
   awaitingOf,
   parseTime,
   readDispatchOriginRows,
-  readDispatchRows,
   reportOf,
   type DbHandle,
   type DispatchOriginRow
@@ -72,34 +67,14 @@ export async function listPendingReviews(
   )
   const ids = candidates.map((relation) => relation.dispatchId)
   const rows = readDispatchOriginRows(db, ids)
-  const accepted = readDispatchAcceptances(db, ids)
-  const decisions = readReviewDecisions(db, ids)
-  const unconfirmed = readDeferredFollowUps(db)
-  const followUpIds = candidates.flatMap(
-    (relation) =>
-      rows.get(relation.dispatchId)?.follow_up_dispatch_id ?? relation.followUpDispatchId ?? []
-  )
-  const followUps = readDispatchRows(db, followUpIds)
-  const byId = new Map(relations.map((relation) => [relation.dispatchId, relation]))
+  const facts = readDeliveryFacts(db, ids, relations)
 
   const found: PendingReview[] = []
   for (const relation of candidates) {
     const id = relation.dispatchId
     const row = rows.get(id)
-    const followUpDispatchId = row?.follow_up_dispatch_id ?? relation.followUpDispatchId
-    const followUpStatus = followUpDispatchId
-      ? (followUps.get(followUpDispatchId)?.status ??
-        byId.get(followUpDispatchId)?.finalState?.status)
-      : undefined
-    const decision = decisions.get(id) ?? relation.reviewDecision
     if (
-      accepted.has(id) ||
-      isTakenOver({
-        decision,
-        followUpDispatchId,
-        followUpStatus,
-        unconfirmed: Boolean(followUpDispatchId && unconfirmed.has(followUpDispatchId))
-      }) ||
+      !isOpenDelivery(facts, id) ||
       (row && (!isMainSessionDispatch(db, row) || isRemoteDispatch(db, id, row.run_id)))
     ) {
       continue

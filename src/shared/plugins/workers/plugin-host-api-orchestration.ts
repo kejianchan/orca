@@ -94,7 +94,9 @@ const stopWorkerResult = lazyZodSchema(() =>
       /** It had ended before this call. */
       alreadyFinished: z.boolean(),
       /** Helper sessions under it that this call stopped. */
-      helpersStopped: z.number().int().nonnegative()
+      helpersStopped: z.number().int().nonnegative(),
+      /** Helpers set to stay open, which were left running; absent when there are none. */
+      helpersKeptOpen: z.number().int().positive().optional()
     }),
     z.object({
       ok: z.literal(false),

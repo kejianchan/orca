@@ -5,8 +5,8 @@ import type {
   FollowUpReviewReceipt
 } from '../../shared/session-relations/dispatch-review-types'
 import type { SessionRelationAwaiting } from '../../shared/session-relations/session-relation-types'
-import { getDispatchAcceptance } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { recordReviewDecision } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
+import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
 import { isMainSessionDispatch } from './dispatch-review-facts'
 import { acceptSessionRelationDispatch, isRemoteDispatch } from './session-relation-accept'
 import {
@@ -42,23 +42,33 @@ function reviewRequired(dispatchId: string): string {
   return `Dispatch ${dispatchId} still waits for your owner's acceptance, so say what they made of it. Nothing was sent. Send again with one of: --review accepted (they accepted it), --review changes (they want changes), --review undecided (they have not decided). Never infer approval.`
 }
 
-/** Read only, before anything is sent. `dispatchId` is the latest dispatch of the chain being continued. */
+/**
+ * Read only, before anything is sent. `dispatchId` is the latest dispatch of the chain being continued; what is
+ * said lands on the newest delivery of that chain that still waits, past failed follow-ups and silent ones.
+ */
 export function checkFollowUpReview(
   db: DbHandle,
   input: { dispatchId: string; review?: ReviewDecision; sender: FollowUpSender }
 ): FollowUpReviewCheck {
-  const { dispatchId, review, sender } = input
-  const row = readDispatchOriginRows(db, [dispatchId]).get(dispatchId)
+  const { review, sender } = input
+  const chain = chainBackFrom(db, input.dispatchId)
+  const facts = readDeliveryFacts(db, chain)
+  const dispatchId = chain.find((id) => isOpenDelivery(facts, id))
+  const row = dispatchId ? readDispatchOriginRows(db, [dispatchId]).get(dispatchId) : undefined
   const awaiting = row ? awaitingOf(row) : undefined
   if (
+    !dispatchId ||
     !row ||
     !awaiting ||
-    getDispatchAcceptance(db, dispatchId) ||
     isRemoteDispatch(db, dispatchId, row.run_id) ||
     !isMainSessionDispatch(db, row)
   ) {
     return review
-      ? { ok: false, code: 'review_not_applicable', message: reviewNotApplicable(dispatchId) }
+      ? {
+          ok: false,
+          code: 'review_not_applicable',
+          message: reviewNotApplicable(input.dispatchId)
+        }
       : { ok: true, plan: null }
   }
   if (!review && sender === 'agent' && awaiting === 'review') {

@@ -6,6 +6,7 @@ import type {
 } from '../../shared/session-relations/session-relation-types'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
+import { hasNewerDelivery, readDeliveryFacts, type DeliveryFacts } from './delivery-chain'
 import { listUnsettledHelperDecisions } from './helper-decisions'
 import { readDispatchRows, type DbHandle } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
@@ -77,6 +78,7 @@ export function withReviewFacts(
   let decisions = new Map<string, 'changes' | 'undecided'>()
   let live = new Map<string, SessionRelationHelperDecision[]>()
   let accepted = new Set<string>()
+  let chains: DeliveryFacts | null = null
   if (db) {
     try {
       decisions = readReviewDecisions(db, ids)
@@ -85,6 +87,7 @@ export function withReviewFacts(
         (relation) => relation.helperDecisions?.map((item) => item.dispatchId) ?? []
       )
       accepted = new Set(readDispatchAcceptances(db, kept).keys())
+      chains = readDeliveryFacts(db, ids, relations)
     } catch (error) {
       console.warn('[session-relations] could not read delivery reviews:', error)
     }
@@ -100,9 +103,14 @@ export function withReviewFacts(
   return relations.map((relation) => {
     const { helperDecisions: kept, ...rest } = relation
     const helperDecisions = live.get(relation.dispatchId) ?? kept?.filter(stillOpen) ?? []
-    const reviewDecision = decisions.get(relation.dispatchId) ?? relation.reviewDecision
+    const { reviewDecision: keptDecision, ...record } = rest
+    const facts = chains ?? readDeliveryFacts(null, [relation.dispatchId], relations)
+    const decided = decisions.get(relation.dispatchId) ?? keptDecision
+    // A newer delivery speaks for an undecided one: the board then reads this one as handed on.
+    const reviewDecision =
+      decided === 'undecided' && hasNewerDelivery(facts, relation.dispatchId) ? undefined : decided
     return {
-      ...rest,
+      ...record,
       ...(reviewDecision ? { reviewDecision } : {}),
       ...(helperDecisions.length > 0 ? { helperDecisions } : {})
     }

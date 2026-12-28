@@ -12,6 +12,7 @@ import {
   getDispatchAcceptance,
   recordDispatchAcceptance
 } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
+import { dropDeferredReviews } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { awaitingOf, readDispatchRows } from './session-relation-dispatch-rows'
 import type { SessionRelationStore } from './session-relation-store'
@@ -30,6 +31,13 @@ export type AcceptDispatchRequest = {
   source: 'cli' | 'board'
   /** The chat it was recorded or removed in, and whether that chat's agent did it itself. */
   chat?: { sessionId: string; agent: boolean }
+}
+
+/** The person's own record or undo outranks a choice still waiting for its follow-up to start. */
+function dropKeptChoices(db: DbHandle | null, dispatchId: string): void {
+  if (db) {
+    dropDeferredReviews(db, dispatchId)
+  }
 }
 
 /** Shows the change in chats without holding the record up; loaded on call to keep the chat host out of this rule. */
@@ -127,6 +135,7 @@ export async function acceptSessionRelationDispatch(
   const stored = row && db ? getDispatchAcceptance(db, dispatchId) : undefined
 
   if (!request.accepted) {
+    dropKeptChoices(db, dispatchId)
     const removedRow = row && db ? deleteDispatchAcceptance(db, dispatchId) : false
     const hadCopy = Boolean(relation?.acceptance)
     if (relation) {
@@ -146,6 +155,7 @@ export async function acceptSessionRelationDispatch(
   if (!eligibility.ok) {
     return eligibility
   }
+  dropKeptChoices(db, dispatchId)
   const existing = stored ?? relation?.acceptance
   if (existing) {
     // Keep the copy in step when only the database had it.
@@ -239,6 +249,7 @@ export async function acceptPluginSessionRelationDispatch(
       if (db) {
         deleteDispatchAcceptance(db, dispatchId)
       }
+      dropKeptChoices(db, dispatchId)
       result = { ok: true, changed: true, own: true }
       return true
     })

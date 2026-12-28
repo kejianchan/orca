@@ -409,7 +409,7 @@ The folder, created when missing, whose PNG, JPEG and WebP files the plugin's co
 Stops the session of a running dispatch and every helper under it, as `orca orchestration worker-stop` does. Call it only when the person asks for that session to stop. A session set to stay open is refused (`kept_open`); `unconfirmed` means Orca could not prove it stopped. Only dispatches of this computer.
 
 ```ts
-(params: { dispatchId: string }) => { ok: true; alreadyFinished: boolean; helpersStopped: number } | { ok: false; reason: "kept_open" | "remote" | "unknown" | "unconfirmed" }
+(params: { dispatchId: string }) => { ok: true; alreadyFinished: boolean; helpersStopped: number; helpersKeptOpen?: number } | { ok: false; reason: "kept_open" | "remote" | "unknown" | "unconfirmed" }
 ```
 
 ### `orchestration.accept`

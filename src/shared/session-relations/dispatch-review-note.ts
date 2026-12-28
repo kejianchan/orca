@@ -28,7 +28,16 @@ export function dispatchReviewNoteOf(body: AgentJournalItemBody): DispatchReview
   if (typeof note !== 'object' || note === null) {
     return null
   }
-  const { dispatchId, kind, title, at, detail, sourceChat } = note as Partial<DispatchReviewNote>
+  // Written by some build's Orca: every field is read as unknown.
+  const read = (from: object, key: string): unknown => Reflect.get(from, key)
+  const dispatchId = read(note, 'dispatchId')
+  const kind = read(note, 'kind')
+  const title = read(note, 'title')
+  const at = read(note, 'at')
+  const detail = read(note, 'detail')
+  const sourceChat = read(note, 'sourceChat')
+  const source = typeof sourceChat === 'object' && sourceChat !== null ? sourceChat : null
+  const chatId = source ? read(source, 'chatId') : undefined
   if (
     typeof dispatchId !== 'string' ||
     !isNoteKind(kind) ||
@@ -43,11 +52,11 @@ export function dispatchReviewNoteOf(body: AgentJournalItemBody): DispatchReview
     title,
     at,
     ...(typeof detail === 'string' ? { detail } : {}),
-    ...(typeof sourceChat?.chatId === 'string'
+    ...(source && typeof chatId === 'string'
       ? {
           sourceChat: {
-            chatId: sourceChat.chatId,
-            ...(sourceChat.home ? { home: true as const } : {})
+            chatId,
+            ...(read(source, 'home') ? { home: true as const } : {})
           }
         }
       : {})

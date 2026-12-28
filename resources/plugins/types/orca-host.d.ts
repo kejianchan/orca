@@ -295,7 +295,7 @@ declare module 'orca/host' {
     /** Stops the session of a running dispatch and every helper under it, as `orca orchestration worker-stop` does. Call it only when the person asks for that session to stop. A session set to stay open is refused (`kept_open`); `unconfirmed` means Orca could not prove it stopped. Only dispatches of this computer. Since host API 1.15. */
     "orchestration.stopWorker": {
       params: { dispatchId: string }
-      result: { ok: true; alreadyFinished: boolean; helpersStopped: number } | { ok: false; reason: "kept_open" | "remote" | "unknown" | "unconfirmed" }
+      result: { ok: true; alreadyFinished: boolean; helpersStopped: number; helpersKeptOpen?: number } | { ok: false; reason: "kept_open" | "remote" | "unknown" | "unconfirmed" }
       surfaces: "worker"
     }
     /** Records (`accepted: true`) or removes (`accepted: false`) the acceptance of a finished dispatch that waits on review, on behalf of the person. Orca records it as `plugin:<plugin key>`, never as a param says. A dispatch waiting on a reply is refused (`awaits_reply`); an acceptance someone else recorded is kept, and removing it is refused (`not_own`). Only dispatches of this computer. Since host API 1.14. */

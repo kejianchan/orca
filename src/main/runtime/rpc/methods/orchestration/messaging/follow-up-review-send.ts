@@ -144,11 +144,12 @@ export async function recordFollowUpReview(
         }
       })
     }
-    return receiptOf(plan, {
+    // Nothing to record by hand: a record now would stand even if the start then failed.
+    return {
+      dispatchId: plan.dispatchId,
       recorded: null,
-      error:
-        'The follow-up has not confirmed that it started. The delivery keeps waiting, and Orca records this once it does.'
-    })
+      error: 'The follow-up has not confirmed that it started; Orca records this once it does.'
+    }
   } catch (error) {
     return receiptOf(plan, {
       recorded: null,

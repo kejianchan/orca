@@ -25,6 +25,7 @@ import {
   type SessionCallerHarness,
   WORKSPACE_X
 } from '../../../orchestration/callers/session.test-fixture'
+import { recordFollowUpReview } from './follow-up-review-send'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
@@ -95,7 +96,15 @@ const send = (dispatchId: string, more: Record<string, unknown> = {}) =>
 
 beforeEach(async () => {
   userData = mkdtempSync(join(tmpdir(), 'orca-follow-up-review-'))
-  setAppEnvironment({ getPath: () => userData, isPackaged: () => false } as never)
+  setAppEnvironment({
+    getPath: () => userData,
+    getAppPath: () => userData,
+    getVersion: () => '0.0.0',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
   visible.clear()
   visible.add(SESSION_X)
   h = createSessionCallerHarness(hostRef, () => ({ present: true, sessionIds: [...visible] }))
@@ -130,8 +139,26 @@ beforeEach(async () => {
       readable: true
     })
   })
-  const workspace = { id: WORKSPACE_X, repoId: 'repo', path: '/work/x', git: { path: '/work/x' } }
-  vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(workspace as never)
+  const git = { path: '/work/x', head: 'abc', branch: 'main', isBare: false, isMainWorktree: false }
+  vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue({
+    ...git,
+    git,
+    id: WORKSPACE_X,
+    repoId: 'repo_1',
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    lineage: null,
+    displayName: 'Worker workspace',
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0
+  })
   vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
   vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
     supported: true
@@ -200,4 +227,17 @@ it("adds a helper's open decision after the report of the worker that sent it", 
 
   expect(banner).toContain('[Orca] 1 decision')
   expect(banner).toContain(`CSV or Excel (dispatch ${helper})`)
+})
+
+it('gives no command to record by hand while the follow-up has not confirmed its start', async () => {
+  const dispatchId = finished(WORKER, 'review', { kind: 'session', orcaSessionId: SESSION_X })
+
+  const review = await recordFollowUpReview(
+    { runtime: h.runtime },
+    { plan: { dispatchId, awaiting: 'review', decision: 'accepted' }, sender: 'agent' },
+    { receipt: { dispatchId: 'ctx_next', state: 'outcome_unknown' }, title: 'Round two' }
+  )
+
+  expect(review?.error).toContain('records this once')
+  expect(review).not.toHaveProperty('recordCommand')
 })

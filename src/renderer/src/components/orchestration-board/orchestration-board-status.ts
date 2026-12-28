@@ -155,7 +155,8 @@ export function boardNodeNotice(
         'orchestrationBoard.notice.helperDecisions',
         '{{count}} decisions pending from sub-sessions',
         {
-          count: node.pendingHelperCount
+          count: node.pendingHelperCount,
+          defaultValue_one: '{{count}} decision pending from sub-sessions'
         }
       )
     : null

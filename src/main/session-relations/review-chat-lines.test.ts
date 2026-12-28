@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { dispatchReviewNoteOf } from '../../shared/session-relations/dispatch-review-note'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { recordDeferredFollowUpReview, deferFollowUpReview } from './deferred-follow-up-review'
 import { settleFollowUpReview } from './follow-up-review'
@@ -9,7 +11,7 @@ import { listPendingReviews } from './pending-reviews'
 import { noteHelperDecisions } from './review-chat-lines'
 import { SessionRelationStore } from './session-relation-store'
 
-const written = vi.hoisted((): { messageId: string; body: Record<string, unknown> }[] => [])
+const written = vi.hoisted((): { messageId: string; body: AgentJournalItemBody }[] => [])
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => ({ deps: { store: { listConversations: () => [] } } }),
   onStructuredAgentSessionHostChanged: () => () => {}
@@ -85,7 +87,7 @@ it('writes one row for requested changes, however often it is settled', async ()
   expect(new Set(written.map((line) => line.messageId))).toEqual(
     new Set([`dispatch-review:changes:${id}`])
   )
-  expect(written[0]?.body.dispatchReview).toMatchObject({ kind: 'changes', title: 'Export' })
+  expect(dispatchReviewNoteOf(written[0]!.body)).toMatchObject({ kind: 'changes', title: 'Export' })
 })
 
 it('carries what a helper asks on the row, on one line and capped', async () => {
@@ -94,10 +96,10 @@ it('carries what a helper asks on the row, on one line and capped', async () => 
 
   await noteHelperDecisions(db, parent)
 
-  const note = written[0]?.body.dispatchReview as { kind: string; detail: string }
-  expect(note.kind).toBe('needs_you')
-  expect(note.detail.startsWith('CSV or Excel x')).toBe(true)
-  expect(note.detail).toHaveLength(200)
+  const note = dispatchReviewNoteOf(written[0]!.body)
+  expect(note?.kind).toBe('needs_you')
+  expect(note?.detail?.startsWith('CSV or Excel x')).toBe(true)
+  expect(note?.detail).toHaveLength(200)
 })
 
 it('keeps a delivery waiting until its unconfirmed follow-up is seen to start', async () => {
