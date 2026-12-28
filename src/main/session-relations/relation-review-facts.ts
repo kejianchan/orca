@@ -47,7 +47,7 @@ function liveHelperDecisions(
       id,
       isContinued(facts, id)
         ? []
-        : listUnsettledHelperDecisions(db, id).map((item) => ({
+        : listUnsettledHelperDecisions(db, id, relations).map((item) => ({
             dispatchId: item.dispatchId,
             title: item.title,
             body: item.body,

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ClipboardList, FileCode2 } from 'lucide-react'
+import { FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { getIntlLocale, i18n } from '@/i18n/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,7 +19,6 @@ import {
   openBoardDispatchResend,
   useBoardDispatchRecords
 } from './orchestration-board-dispatch-ledger'
-import { useBoardReviewChecklists } from './orchestration-board-review-checklists'
 import type { BoardWorkspaceInfo } from './orchestration-board-workspace'
 import { openReviewFileInDrawer } from './orchestration-board-review-file-drawer-actions'
 
@@ -248,27 +247,5 @@ export function BoardReviewEntryRow({
         </div>
       ) : null}
     </li>
-  )
-}
-
-/** The workspace list's count of unhandled entries in the newest checklist; nothing when it has none. */
-export function BoardReviewUnhandledBadge({
-  workspaceKey
-}: {
-  workspaceKey: string
-}): React.JSX.Element | null {
-  const api = useBoardReviewChecklists()
-  const count = api?.unhandledOf(workspaceKey) ?? null
-  if (!count) {
-    return null
-  }
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1 text-2xs text-muted-foreground"
-      title={text(`审查清单未处理 ${count} 项`, `${count} open review entries`)}
-    >
-      <ClipboardList className="size-3" aria-hidden />
-      {count}
-    </span>
   )
 }

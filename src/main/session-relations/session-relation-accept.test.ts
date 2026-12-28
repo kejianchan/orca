@@ -31,7 +31,7 @@ function makeDb(dir: string): Handle {
   const db = new SyncDatabase(join(dir, 'orchestration.db'))
   db.exec(`
     CREATE TABLE runs (id TEXT PRIMARY KEY, home_database TEXT);
-    CREATE TABLE tasks (id TEXT PRIMARY KEY, result TEXT);
+    CREATE TABLE tasks (id TEXT PRIMARY KEY, task_title TEXT, result TEXT);
     CREATE TABLE dispatch_contexts (
       id TEXT PRIMARY KEY, run_id TEXT, task_id TEXT, status TEXT, last_failure TEXT,
       completed_at TEXT, assignee_orca_session_id TEXT, creator_orca_session_id TEXT,

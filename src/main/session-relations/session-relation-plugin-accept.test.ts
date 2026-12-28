@@ -59,7 +59,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'plugin-accept-'))
   sql = new SyncDatabase(join(dir, 'orchestration.db'))
   sql.exec(`
-    CREATE TABLE tasks(id TEXT PRIMARY KEY, result TEXT);
+    CREATE TABLE tasks(id TEXT PRIMARY KEY, task_title TEXT, result TEXT);
     CREATE TABLE dispatch_contexts(id TEXT PRIMARY KEY, run_id TEXT, task_id TEXT, status TEXT, last_failure TEXT,
       completed_at TEXT, assignee_orca_session_id TEXT, creator_orca_session_id TEXT, creator_pane_key TEXT,
       follow_up_of_dispatch_id TEXT);

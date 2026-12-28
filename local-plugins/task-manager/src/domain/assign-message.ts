@@ -274,7 +274,6 @@ export function buildSubtaskMessage(
   sub: SubTask,
   context: Context
 ): { subject: string; body: string } {
-  const others = (task.subtasks ?? []).filter((item) => item.id !== sub.id)
   const build = (shots: ShotSection): string => {
     // 这次要做的子任务先占名额。
     const ownShots = shots(sub, `子任务 ${sub.key} 的截图：`)
@@ -298,13 +297,6 @@ export function buildSubtaskMessage(
       '—— 范围 ——',
       `只做子任务 ${sub.key}。其他子任务由各自负责人处理，需要配合时先查看：`,
       `node ${shellQuote(context.scriptPath)} show ${task.key}`,
-      '其他子任务：',
-      ...(others.length === 0
-        ? ['（无）']
-        : others.map(
-            (item) =>
-              `- ${item.key} [${STATUS_LABELS[item.status]}] ${item.title}　负责人：${item.assignee ?? task.assignee ?? '未指派'}${isClosed(item.status) ? '' : '（不要做）'}`
-          )),
       '',
       '—— 状态回写方法 ——',
       COMMAND_HINT,

@@ -15,6 +15,8 @@ export type Link = {
   creator?: string
   /** False: a follow-up that never got a relation record of its own. */
   recorded?: boolean
+  title?: string
+  subject?: string
 }
 
 export const followUp = (followUpDispatchId: string) => ({
@@ -30,7 +32,8 @@ export async function createFollowUpWorld() {
 
   async function dispatched(link: Link = {}): Promise<string> {
     const { follows = null, status = 'completed', awaiting, creator = null } = link
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: 'Export' })
+    const { title = 'Export', subject } = link
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: title })
     const id = db.createDispatchContext({
       taskId: task.id,
       assigneeHandle: `term_${task.id}`,
@@ -39,7 +42,7 @@ export async function createFollowUpWorld() {
     }).id
     db.db
       .prepare('UPDATE tasks SET result = ? WHERE id = ?')
-      .run(JSON.stringify(awaiting ? { awaiting } : {}), task.id)
+      .run(JSON.stringify({ ...(awaiting ? { awaiting } : {}), subject }), task.id)
     db.db
       .prepare(
         `UPDATE dispatch_contexts SET status = ?, completed_at = '2026-12-20 08:00:00',

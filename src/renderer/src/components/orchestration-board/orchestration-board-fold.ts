@@ -8,7 +8,7 @@ import {
 import { boardNodeNeedsAttention } from './orchestration-board-delivery-review'
 
 /** Statuses that need nothing more from anyone: what "Hide ended" folds away. */
-export function isBoardSettledStatus(status: BoardStatus | null): boolean {
+function isBoardSettledStatus(status: BoardStatus | null): boolean {
   return (
     status === 'completed' ||
     status === 'closed' ||

@@ -3,7 +3,6 @@ import type { SessionRelationsResult } from '../../../shared/session-relations/s
 import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import { getSessionRelationDispatchDb } from '../../session-relations/session-relation-dispatch-source'
 import { listSessionRelationsWithLiveState } from '../../session-relations/session-relation-dispatch-state'
-import { getBoardWorkspaceStatusStore } from '../../session-relations/board-workspace-status-store'
 import { sessionRelationChatWorkspace } from '../../session-relations/session-relation-chat-workspace'
 import { getBoardHookBlockStore } from '../../session-relations/board-hook-block-store'
 import { attachSessionHookBlocks } from '../../session-relations/session-hook-block-board'
@@ -12,10 +11,7 @@ import {
   getSessionRelationBoardSource
 } from '../../session-relations/session-relation-board-facts'
 
-/**
- * The Orchestration Board's read: every relation with its dispatch's live state, worker status and linked items, plus
- * the board's own workspace statuses.
- */
+/** The Orchestration Board's read: every relation with its dispatch's live state, worker status and linked items. */
 export function registerSessionRelationListHandler(
   ipc: IpcHandleRegistrar,
   getUserDataPath: () => string
@@ -30,19 +26,10 @@ export function registerSessionRelationListHandler(
       ),
       getSessionRelationBoardSource()
     )
-    const workspaceStatuses = await getBoardWorkspaceStatusStore(userData)
-      .list()
-      .catch((error: unknown) => {
-        console.warn('[orchestration-board] could not read workspace statuses:', error)
-        return {}
-      })
-    return {
-      ...(await attachSessionHookBlocks(
-        result,
-        getBoardHookBlockStore(userData),
-        sessionRelationChatWorkspace
-      )),
-      workspaceStatuses
-    }
+    return attachSessionHookBlocks(
+      result,
+      getBoardHookBlockStore(userData),
+      sessionRelationChatWorkspace
+    )
   })
 }

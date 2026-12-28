@@ -23,7 +23,7 @@ const ownership = [
 ]
 const ids = createHookBlockProviderIds(() => ownership)
 const empty = createHookBlockProviderIds(() => [])
-const emptyResult: SessionRelationsResult = { relations: [], workspaceStatuses: {} }
+const emptyResult: SessionRelationsResult = { relations: [] }
 
 let dir: string
 let store: BoardHookBlockStore
