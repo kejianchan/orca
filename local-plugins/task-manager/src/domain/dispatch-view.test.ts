@@ -144,4 +144,14 @@ test('续派时主人还没表态：没有更新的交付时仍在等，有了�
   assert.equal(state(failed, plainFirst), 'review')
   assert.equal(state(running, plainFirst), 'handed_on')
   assert.equal(state(failed, { ...first, reviewDecision: 'changes' }), 'handed_on')
+  // 续派没有自己的记录：记了 followUpFailed 才保持等待；查得到续派状态时以查到的为准。
+  const alone = (from: Relation, workerState = ''): string =>
+    dispatchState(withOpenReviews([from], { ctx_2: { workerState } })[0], {}).state
+  const marked: Relation = { ...plainFirst, followUpFailed: true }
+  assert.equal(alone(plainFirst), 'handed_on')
+  assert.equal(alone(marked), 'review')
+  assert.equal(alone(marked, 'ready'), 'handed_on')
+  assert.equal(state(running, marked), 'review')
+  assert.equal(state(delivery('ctx_2', ''), marked), 'handed_on')
+  assert.equal(alone(first), 'review')
 })

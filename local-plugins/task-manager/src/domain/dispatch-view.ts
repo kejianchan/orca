@@ -14,6 +14,8 @@ export type Relation = {
   accepted: boolean
   /** 续派时主人对这次交付的表态；没有记录时缺省。 */
   reviewDecision?: 'changes' | 'undecided'
+  /** 续派没有自己的记录且已失败或停止时由 Orca 写上。 */
+  followUpFailed?: boolean
   /** 有了续派但这次交付仍在等主人（withOpenReviews 算出）。 */
   reviewOpen?: boolean
   /** 执行方会话，取不到为空串。 */
@@ -118,7 +120,7 @@ function deliveredAwaiting(relation: Relation, facts: DispatchFacts | undefined)
   return facts?.workerState === 'succeeded' ? (facts.awaiting ?? null) : null
 }
 
-/** 查不到状态的按还在跑，不算失败。 */
+/** 查不到状态的按还在跑，不算失败（记了 followUpFailed 的另算）。 */
 const failedOrStopped = (relation: Relation, facts: DispatchFacts | undefined): boolean =>
   relation.finalState
     ? relation.finalState.status !== 'completed'
@@ -145,11 +147,22 @@ export function withOpenReviews(
     return chain
   }
   const stillOpen = (relation: Relation): boolean => {
-    const chain = followUps(relation)
-    if (chain.length === 0 || relation.reviewDecision === 'changes') {
+    const next = relation.followUpDispatchId
+    if (!next || relation.reviewDecision === 'changes') {
       return false
     }
-    if (chain.every((next) => failedOrStopped(next, facts[next.dispatchId]))) {
+    // 续派状态查得到就以它为准；查不到时看 Orca 记下的「续派失败了」。
+    const over = (item: Relation): boolean =>
+      failedOrStopped(item, facts[item.dispatchId]) ||
+      (relation.followUpFailed === true && !item.finalState && !facts[item.dispatchId]?.workerState)
+    const chain = followUps(relation)
+    const unrecorded = chain.length === 0
+    if (
+      unrecorded
+        ? relation.followUpFailed === true &&
+          ['', 'failed', 'circuit_broken', 'stopped'].includes(facts[next]?.workerState ?? '')
+        : chain.every(over)
+    ) {
       return true
     }
     const waiting = deliveredAwaiting(relation, facts[relation.dispatchId])

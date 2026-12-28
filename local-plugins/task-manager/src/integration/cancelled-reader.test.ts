@@ -38,10 +38,22 @@ test('取消列表的查询限并发 4，编排里查不到的派发记下不再
   let running = 0
   let peak = 0
   let queries = 0
+  // 先扣住全部查询，等名额占满再放行。
+  let release = (): void => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let occupy = (): void => {}
+  const occupied = new Promise<void>((resolve) => {
+    occupy = resolve
+  })
   const runOrca = async (): Promise<string> => {
     queries += 1
     peak = Math.max(peak, (running += 1))
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    if (running === 4) {
+      occupy()
+    }
+    await gate
     running -= 1
     return JSON.stringify({ ok: false, error: { code: 'dispatch_not_found' } })
   }
@@ -58,7 +70,10 @@ test('取消列表的查询限并发 4，编排里查不到的派发记下不再
     })
   try {
     // 两个请求同时进来，也一共只有 4 个在跑。
-    await Promise.all([read(), read()])
+    const both = Promise.all([read(), read()])
+    await occupied
+    release()
+    await both
     assert.equal(peak, 4)
     const first = queries
     assert.deepEqual(await read(), [])

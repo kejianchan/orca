@@ -51,6 +51,7 @@ function toRelation(raw: unknown): Relation | null {
     childWorkspaceId: text(raw.childWorkspaceId),
     followUpDispatchId: text(raw.followUpDispatchId),
     accepted: isRecord(raw.acceptance) || isRecord(raw.manualState),
+    ...(raw.followUpFailed === true ? { followUpFailed: true } : {}),
     ...(raw.reviewDecision === 'changes' || raw.reviewDecision === 'undecided'
       ? { reviewDecision: raw.reviewDecision }
       : {}),
