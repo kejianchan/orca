@@ -75,3 +75,14 @@ test('发到主会话的通知写明原因，发到原会话的不写', () => {
   assert.ok(text('gone').endsWith('· 已通知 Dev Bot，发到主会话：原会话已关闭或删除'))
   assert.ok(text('none').endsWith('· 已通知 Dev Bot，发到主会话：没有当初指派的会话'))
 })
+
+test('打回修复：发到主会话的写明原因，发到原会话的不写', () => {
+  const sent = { registered: 'r', runId: null, caseIds: ['T03', 'M01'] }
+  const text = (home?: 'gone' | 'none'): string =>
+    recordLines([
+      { ...status(at(20, 10, 0)), action: 'assign', to: 'Chen', sendBack: { ...sent, home } }
+    ])[0].text
+  assert.ok(text().endsWith('· 打回修复：T03、M01（发给 Chen）'))
+  assert.ok(text('gone').endsWith('（发给 Chen，发到主会话：原会话已关闭或删除）'))
+  assert.ok(text('none').endsWith('（发给 Chen，发到主会话：没有当初指派的会话）'))
+})

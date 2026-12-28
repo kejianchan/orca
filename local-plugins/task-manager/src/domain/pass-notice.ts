@@ -31,12 +31,14 @@ const roundIn = (
   activity.some(({ notice }) => notice?.round === round && states.includes(notice.state))
 
 /**
- * 当初指派落进的会话；没有指派记录或老记录没有会话编号返回 null。只认指派写下的操作记录对应的那次：
- * 打回修复的条目带 sendBack，0.25.0 误开的通知会话只追加了指派记录、没有操作记录。
+ * 当初指派落进的会话；没有指派记录或老记录没有会话编号返回 null。sub 为 null = 任务自己。
+ * 只认指派写下的操作记录对应的那次：打回修复的条目带 sendBack（0.25.2 及以前它还追加过指派记录），
+ * 0.25.0 误开的通知会话只追加了指派记录、没有操作记录。
  */
-export function assignedChat(task: Task, sub: SubTask): string | null {
-  const item = sub.assignee === null ? task : sub
-  const bot = sub.assignee ?? task.assignee
+export function assignedChat(task: Task, sub: SubTask | null): string | null {
+  const own = sub && sub.assignee !== null ? sub : null
+  const item = own ?? task
+  const bot = own?.assignee ?? task.assignee
   const activity: readonly (ActivityEntry | SubActivity)[] = item.activity
   let at: string | undefined
   for (const entry of activity) {

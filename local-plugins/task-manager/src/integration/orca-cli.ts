@@ -1,5 +1,5 @@
-// 调用 orca 命令行：读 Bot 列表、会话，发验收通过通知（`orchestration send` 显式带 --from，不靠终端身份）。
-// 指派与打回修复要新开会话，走宿主方法，见 orca-host-handoff.ts。
+// 调用 orca 命令行：读 Bot 列表、会话，发验收通过通知和打回修复
+// （`orchestration send` 显式带 --from，不靠终端身份）。指派要新开会话，走宿主方法，见 orca-host-handoff.ts。
 // 所有对外调用都经 RunOrca（可注入）：测试用替身，绝不真的执行 orca。
 import { execFile } from 'node:child_process'
 import { stat } from 'node:fs/promises'

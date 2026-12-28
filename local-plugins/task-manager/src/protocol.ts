@@ -284,7 +284,9 @@ declare module 'orca' {
      * 用例时也传它，后台记到父任务上，子任务已完成 / 已取消时拒绝），任务自己的页面传 null。
      * 成功返回更新后的 Task（不改 status、assignee）并推送 tasks.changed。失败 code：
      * 'stale'（情况已变，含已打回）、'no_assignee'、'closed'、'busy'、'not_found'、'invalid'、
-     * 'cli_install_failed' 与 tasks.assign 的发送错误；已发出但没记录成功时 message 以「已发给 Bot」开头。
+     * 'cli_install_failed'、'not_sent'（确定没发出去，message 带原因）、'unsure'（不确定有没有发出）；
+     * 已发出但没记录成功时 message 以「已发给 Bot」开头。发到负责人当初指派的会话，没有则发主会话；
+     * 后台 30 秒内给出结论。
      */
     'acceptance.sendBack': {
       input: {

@@ -24,6 +24,8 @@ export type SendBackRecord = {
   caseIds: string[]
   /** 打回时各人工用例的原因：改过原因才能再打回。 */
   reasons?: Record<string, string>
+  /** 发到了主会话的原因，含义同 PassNotice.home。 */
+  home?: 'gone' | 'none'
 }
 
 /**

@@ -47,6 +47,18 @@ test('has no chat 在错误说明里或只在标准输出的 JSON 里都认得�
   }
 })
 
+test('没发出去的原因：在错误说明里或只在标准输出的 JSON 里都取得到', async () => {
+  const inStdout = Object.assign(new Error('Command failed: orca'), {
+    stdout: JSON.stringify({ ok: false, error: { message: 'Bots are turned off' } })
+  })
+  for (const error of [new Error('Bots are turned off'), inStdout]) {
+    const run: OrcaRunner = () => async () => {
+      throw error
+    }
+    assert.deepEqual(await deliver(run), { state: 'failed', reason: 'Bots are turned off' })
+  }
+})
+
 test('别的错误不改发；第一步之后已停用的不发第二步', async () => {
   const other: (string | null)[] = []
   const result = await deliver(failing(new Error('connection lost'), other))

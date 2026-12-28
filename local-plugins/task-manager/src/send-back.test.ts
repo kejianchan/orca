@@ -1,6 +1,7 @@
-// 打回修复：是否已打回、重复发送、消息拼装。handoff 一律走替身，绝不真的发给 Bot。
+// 打回修复：是否已打回、发到哪个会话、重复发送、消息拼装。orca 命令一律走替身，绝不真的发给 Bot。
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -11,12 +12,12 @@ import {
   mockHost,
   mountWorker,
   test,
-  type MockHostOptions,
   type TestWorker
 } from 'orca/testing'
 import { sendBackState } from './domain/send-back'
 import { SEND_BACK_BODY_MAX, buildSendBackMessage } from './domain/send-back-message'
 import type { AcceptanceRef, Task } from './domain/task-model'
+import { commandFailed } from './integration/pass-notify-fixtures'
 import { saveProject } from './integration/acceptance-projects'
 import { startAcceptance } from './integration/acceptance-runner'
 import { RELATIONS_ENV } from './integration/dispatch-reader'
@@ -29,17 +30,57 @@ let dir = ''
 let worker: TestWorker | undefined
 let previous: (string | undefined)[] = []
 
+type Message = { bot: string; chat: string | null; body: string }
+/** 替身 Orca：能收消息的会话、平时不列的会话（编号 → 原因）、查询与发送命令的答复。 */
+const orca = {
+  paused: false,
+  chats: ['chat-1'],
+  hidden: {} as Record<string, string>,
+  query: (_args: string[]): void | Promise<void> => {},
+  send: (_message: Message): void | Promise<void> => {}
+}
+let messages: Message[] = []
+
+const option = (args: string[], name: string): string | null =>
+  args.includes(name) ? args[args.indexOf(name) + 1] : null
+
+async function runOrca(args: string[]): Promise<string> {
+  const verb = args.slice(0, 2).join(' ')
+  if (verb === 'orchestration send') {
+    const message = {
+      bot: option(args, '--to')!.replace('bot:', ''),
+      chat: option(args, '--chat'),
+      body: option(args, '--body')!
+    }
+    messages.push(message)
+    await orca.send(message)
+    return JSON.stringify({ ok: true, result: {} })
+  }
+  assert.ok(verb === 'bot list' || verb === 'bot chats', `不该执行的 orca 命令：${args.join(' ')}`)
+  await orca.query(args)
+  const hidden = args.includes('--all') ? Object.entries(orca.hidden) : []
+  const result =
+    verb === 'bot list'
+      ? { bots: [{ name: 'Chen', paused: orca.paused }] }
+      : {
+          chats: [
+            ...orca.chats.map((id) => ({ id, closed: false })),
+            ...hidden.map(([id, reason]) => ({ id, closed: true, reason }))
+          ]
+        }
+  return JSON.stringify({ ok: true, result })
+}
+
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'task-manager-send-back-'))
   previous = [process.env[DATA_DIR_ENV], process.env[RELATIONS_ENV]]
   process.env[DATA_DIR_ENV] = dir
   process.env[RELATIONS_ENV] = join(dir, 'relations.json')
-  main.setWorkerDeps({
-    pluginDir: dirname(import.meta.dirname),
-    runOrca: async (args) => {
-      throw new Error(`不该执行的 orca 命令：${args.join(' ')}`)
-    }
-  })
+  Object.assign(orca, { paused: false, chats: ['chat-1'], hidden: {} })
+  orca.query = () => {}
+  orca.send = () => {}
+  messages = []
+  main.setWorkerDeps({ pluginDir: dirname(import.meta.dirname), runOrca })
 })
 afterEach(async () => {
   main.setWorkerDeps(null)
@@ -54,9 +95,9 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-async function mount(options: MockHostOptions = {}): Promise<TestWorker> {
+async function mount(): Promise<TestWorker> {
   await worker?.deactivate()
-  worker = await mountWorker(main, { host: mockHost(options) })
+  worker = await mountWorker(main, { host: mockHost() })
   return worker
 }
 
@@ -138,7 +179,17 @@ async function seed(): Promise<Task> {
   const task = await host.request('tasks.create', { title: '订单导出', status: 'doing' })
   const file = join(dir, 'tasks.json')
   const data = JSON.parse(await readFile(file, 'utf8'))
-  Object.assign(data.tasks[0], { acceptance, assignee: 'Chen' })
+  // 指派过的样子：指派记录和操作记录各一条，时间相同。
+  const at = '2026-12-20T00:00:00.000Z'
+  Object.assign(data.tasks[0], {
+    acceptance,
+    assignee: 'Chen',
+    assignHistory: [{ bot: 'Chen', at, chatId: 'chat-1' }],
+    activity: [
+      ...data.tasks[0].activity,
+      { at, by: '主人', action: 'assign', from: null, to: 'Chen', note: '' }
+    ]
+  })
   await writeFile(file, JSON.stringify(data))
   await fakeRun(task.id, 'acc-1', '2026-12-22T01:00:00.000Z')
   return data.tasks[0]
@@ -155,9 +206,6 @@ async function panelRequest(taskId: string) {
 
 const send = async (taskId: string) =>
   worker!.request('acceptance.sendBack', await panelRequest(taskId))
-const sent = () =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: params the worker passed to bots.handoff.
-  worker!.host.callsOf('bots.handoff') as { bot: string; body: string }[]
 const fails = (code: string) => (error: unknown) => errorCode(error) === code
 
 test('打回只发一次；之后只发新的失败和改过原因的；新执行从头算', async () => {
@@ -171,10 +219,10 @@ test('打回只发一次；之后只发新的失败和改过原因的；新执�
   ])
   assert.deepEqual(both.map((result) => result.status).sort(), ['fulfilled', 'rejected'])
   await assert.rejects(worker!.request('acceptance.sendBack', request), fails('stale'))
-  assert.equal(sent().length, 1)
-  assert.equal(sent()[0].bot, 'Chen')
+  assert.equal(messages.length, 1)
+  assert.equal(messages[0].bot, 'Chen')
   for (const part of ['T03「导出金额」', 'M01「M01 目测」', '> 按钮错位']) {
-    assert.ok(sent()[0].body.includes(part), part)
+    assert.ok(messages[0].body.includes(part), part)
   }
   const [task] = (await worker!.request('tasks.list')).tasks
   assert.deepEqual([task.status, task.assignee], ['doing', 'Chen'])
@@ -215,93 +263,130 @@ test('开始验收、执行记录还没写出时不发；发送中开始验收�
   })
   await writing.opened
   await assert.rejects(worker!.request('acceptance.sendBack', request), fails('stale'))
-  assert.equal(sent().length, 0)
+  assert.equal(messages.length, 0)
   release.open()
   await starting
 
-  // 换回只有一份已结束执行的状态，再让发送停在宿主调用里。
+  // 换回只有一份已结束执行的状态，再让发送停在命令里。
   await rm(join(dir, 'acceptance-runs'), { recursive: true })
   await fakeRun(id, 'acc-1', '2026-12-22T01:00:00.000Z')
   const sending = gate()
   const answer = gate()
-  await worker!.deactivate()
-  worker = await mountWorker({
-    ...main,
-    default: (orca: Parameters<typeof main.default>[0]) =>
-      main.default({
-        ...orca,
-        host: {
-          ...orca.host,
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in that holds the handoff open.
-          call: (async (method: string, params: object) => {
-            if (method !== 'bots.handoff') {
-              return Reflect.apply(orca.host.call, orca.host, [method, params])
-            }
-            sending.open()
-            await answer.opened
-            return { sent: true, chatId: 'c1' }
-          }) as unknown as typeof orca.host.call
-        }
-      })
-  })
-  const pending = worker.request('acceptance.sendBack', await panelRequest(id))
+  orca.send = () => {
+    sending.open()
+    return answer.opened
+  }
+  const pending = worker!.request('acceptance.sendBack', await panelRequest(id))
   await sending.opened
   await start()
   answer.open()
-  assert.equal((await pending).assignHistory.length, 1)
+  assert.deepEqual((await pending).activity.at(-1)?.sendBack?.caseIds, ['T03'])
 })
 
 test('发出后记录失败：再请求只补记录不重发，之后的新失败另发', async () => {
   const { id } = await seed()
-  let sentTimes = 0
-  await worker!.deactivate()
-  worker = await mountWorker({
-    ...main,
-    default: (orca: Parameters<typeof main.default>[0]) =>
-      main.default({
-        ...orca,
-        host: {
-          ...orca.host,
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only stand-in that makes the data dir read-only.
-          call: (async (method: string, params: object) => {
-            if (method !== 'bots.handoff') {
-              return Reflect.apply(orca.host.call, orca.host, [method, params])
-            }
-            sentTimes += 1
-            if (sentTimes === 1) {
-              await exec('chmod', ['500', dir])
-            }
-            return { sent: true, chatId: `c${sentTimes}` }
-          }) as unknown as typeof orca.host.call
-        }
-      })
-  })
+  orca.send = async () => {
+    if (messages.length === 1) {
+      await exec('chmod', ['500', dir])
+    }
+  }
   const request = await panelRequest(id)
   const unrecorded = (error: unknown): boolean => String(error).includes('已发给 Bot')
   try {
-    await assert.rejects(worker.request('acceptance.sendBack', request), unrecorded)
-    await assert.rejects(worker.request('acceptance.sendBack', request), unrecorded)
+    await assert.rejects(worker!.request('acceptance.sendBack', request), unrecorded)
+    await assert.rejects(worker!.request('acceptance.sendBack', request), unrecorded)
   } finally {
     await exec('chmod', ['700', dir])
   }
-  const saved = await worker.request('acceptance.sendBack', request)
+  const saved = await worker!.request('acceptance.sendBack', request)
   assert.deepEqual(saved.activity.at(-1)?.sendBack?.caseIds, ['T03'])
-  assert.equal(sentTimes, 1)
+  assert.equal(messages.length, 1)
   await markFailed(id, { M01: '新的' })
   assert.deepEqual((await send(id)).activity.at(-1)?.sendBack?.caseIds, ['M01'])
-  assert.equal(sentTimes, 2)
+  assert.equal(messages.length, 2)
 })
 
-test('宿主拒绝时数据不变、可重试；没有负责人或已完成不发', async () => {
+test('发到当初指派的会话，不追加指派历史；会话没了或没记过的发主会话并写明原因', async () => {
   const { id } = await seed()
-  await mount({ results: { 'bots.handoff': { sent: false, reason: 'bot-paused' } } })
+  const first = await send(id)
+  assert.equal(messages[0].chat, 'chat-1')
+  assert.equal(first.activity.at(-1)?.sendBack?.home, undefined)
+  assert.equal(first.assignHistory.length, 1)
+
+  orca.chats = []
+  orca.hidden = { 'chat-1': 'ended' }
+  await markFailed(id, { M01: '一' })
+  assert.equal((await send(id)).activity.at(-1)?.sendBack?.home, 'gone')
+  assert.equal(messages[1].chat, null)
+
+  // 查的时候还在，发送时才关。
+  orca.chats = ['chat-1']
+  orca.send = ({ chat }) => {
+    if (chat !== null) {
+      throw commandFailed('Chen has no chat chat-1')
+    }
+  }
+  await markFailed(id, { M02: '二' })
+  assert.equal((await send(id)).activity.at(-1)?.sendBack?.home, 'gone')
+  assert.deepEqual(
+    messages.slice(2).map((item) => item.chat),
+    ['chat-1', null]
+  )
+  assert.equal(messages[2].body, messages[3].body)
+
+  orca.send = () => {}
+  const file = join(dir, 'tasks.json')
+  const data = JSON.parse(await readFile(file, 'utf8'))
+  data.tasks[0].assignHistory = []
+  await writeFile(file, JSON.stringify(data))
+  await markFailed(id, { M01: '三' })
+  assert.equal((await send(id)).activity.at(-1)?.sendBack?.home, 'none')
+  assert.equal(messages.at(-1)?.chat, null)
+})
+
+test('没发出去与结果不确定：数据不变、不自动重发、可再点', async () => {
+  const { id } = await seed()
   const file = join(dir, 'tasks.json')
   const before = await readFile(file, 'utf8')
-  await assert.rejects(send(id), fails('bot_paused'))
-  await assert.rejects(send(id), fails('bot_paused'))
+  const notSent = (part: string) => (error: unknown) =>
+    errorCode(error) === 'not_sent' && String(error).includes(`没发出去：${part}`)
+  orca.paused = true
+  await assert.rejects(send(id), notSent('Bot 已暂停'))
+  orca.paused = false
+  orca.query = () => {
+    throw commandFailed('Bots are turned off')
+  }
+  await assert.rejects(send(id), notSent('Bots are turned off'))
+  orca.query = () => {}
+  orca.chats = []
+  orca.hidden = { 'chat-1': 'unverifiable' }
+  await assert.rejects(send(id), notSent('暂时查不到原会话的状态'))
+  assert.equal(messages.length, 0)
+
+  orca.chats = ['chat-1']
+  orca.hidden = {}
+  orca.send = () => {
+    throw new Error('connection lost')
+  }
+  await assert.rejects(send(id), fails('unsure'))
+  assert.equal(messages.length, 1)
+  // 原会话没了、改发主会话时又出错，同样按结果不确定。
+  orca.send = ({ chat }) => {
+    throw commandFailed(chat === null ? 'connection lost' : 'Chen has no chat chat-1')
+  }
+  await assert.rejects(send(id), fails('unsure'))
+  assert.equal(messages.length, 3)
   assert.equal(await readFile(file, 'utf8'), before)
 
-  await mount()
+  orca.send = () => {}
+  await send(id)
+  assert.equal(messages.length, 4)
+})
+
+test('没有负责人或已完成不发', async () => {
+  const { id } = await seed()
+  const file = join(dir, 'tasks.json')
+  const before = await readFile(file, 'utf8')
   const request = await panelRequest(id)
   for (const [patch, code] of [
     [{ assignee: null }, 'no_assignee'],
@@ -312,7 +397,70 @@ test('宿主拒绝时数据不变、可重试；没有负责人或已完成不�
     await writeFile(file, JSON.stringify(data))
     await assert.rejects(worker!.request('acceptance.sendBack', request), fails(code))
   }
-  assert.equal(sent().length, 0)
+  assert.equal(messages.length, 0)
+})
+
+test('查会话期间重新指派了（同一个 Bot）：不发，提示刷新', async () => {
+  const { id } = await seed()
+  orca.query = async (args) => {
+    if (args[1] !== 'chats') {
+      return
+    }
+    const file = join(dir, 'tasks.json')
+    const data = JSON.parse(await readFile(file, 'utf8'))
+    const [task] = data.tasks
+    const at = '2026-12-23T00:00:00.000Z'
+    task.assignHistory.push({ bot: 'Chen', at, chatId: 'chat-2' })
+    task.activity.push({ at, by: '主人', action: 'assign', from: 'Chen', to: 'Chen', note: '' })
+    await writeFile(file, JSON.stringify(data))
+  }
+  await assert.rejects(send(id), fails('stale'))
+  assert.equal(messages.length, 0)
+})
+
+test('核对之后到发起发送命令之前不再读别的：发送前最后读完的是任务数据', async () => {
+  const { id } = await seed()
+  const request = await panelRequest(id)
+  await main.linkSettled()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: wraps the builtin reads to record their order.
+  const fs = createRequire(import.meta.url)('node:fs/promises') as Record<
+    string,
+    (...args: unknown[]) => Promise<unknown>
+  >
+  const names = ['readFile', 'readdir', 'stat', 'lstat', 'open', 'realpath']
+  const originals = names.map((name) => fs[name])
+  const log: string[] = []
+  for (const [index, name] of names.entries()) {
+    fs[name] = async (...args) => {
+      try {
+        return await originals[index](...args)
+      } finally {
+        log.push(`${name} ${String(args[0])}`)
+      }
+    }
+  }
+  syncBuiltinESMExports()
+  orca.send = () => {
+    log.push('send')
+  }
+  try {
+    await worker!.request('acceptance.sendBack', request)
+  } finally {
+    for (const [index, name] of names.entries()) {
+      fs[name] = originals[index]
+    }
+    syncBuiltinESMExports()
+  }
+  assert.equal(log[log.indexOf('send') - 1], `readFile ${join(dir, 'tasks.json')}`)
+})
+
+test('打回记录多出的 home 字段：别的改动写回时保留，是否已打回的判断不受影响', async () => {
+  const { id } = await seed()
+  orca.chats = []
+  await send(id)
+  const updated = await worker!.request('tasks.update', { id, patch: { title: '改个名' } })
+  assert.equal(updated.activity.find((entry) => entry.sendBack)?.sendBack?.home, 'gone')
+  assert.deepEqual((await panelRequest(id)).caseIds, [])
 })
 
 test('消息：引用内容伪装不成结构；失败很多时不超上限且编号、标题、原因都在', async () => {

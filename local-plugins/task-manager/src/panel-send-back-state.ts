@@ -20,6 +20,9 @@ import { registrationKey } from './panel-progress-state'
 import { errorText, refresh, tasksAtom } from './panel-state'
 import type { AcceptanceRef } from './protocol'
 
+/** 后台最晚 27 秒给结论（见 integration/send-back）；面板等得更久，免得先报超时而后台其实已发出。 */
+const REQUEST_TIMEOUT_MS = 45_000
+
 /** stale 提示要挺过换登记、没有失败、清单未读到，所以另记刷新后的情况；run 为 null = 没读到。 */
 type Stale = { item: string; run: string | null }
 /** batch = 哪份登记的哪次执行，seen = 当时的待打回情况；普通错误任一对不上就不再显示。 */
@@ -189,14 +192,18 @@ export async function sendBack({
   const reasons = reasonsOf(ownerId, state.pending)
   const known = recordsOf(to.item, batch).length
   try {
-    const task = await plugin.request('acceptance.sendBack', {
-      taskId: target.taskId,
-      subId: viewerId,
-      ref: registration.ref,
-      products: registration.products,
-      runId: state.runId,
-      caseIds: state.pending
-    })
+    const task = await plugin.request(
+      'acceptance.sendBack',
+      {
+        taskId: target.taskId,
+        subId: viewerId,
+        ref: registration.ref,
+        products: registration.products,
+        runId: state.runId,
+        caseIds: state.pending
+      },
+      { timeoutMs: REQUEST_TIMEOUT_MS }
+    )
     update(tasksAtom, (tasks) => tasks.map((item) => (item.id === task.id ? task : item)))
     await refresh()
     put({ batch, seen, busy: false, error: '' })

@@ -1,12 +1,12 @@
-// 一条通知经 orca 命令行发出：先只读查 Bot 和会话，再发到当初指派的会话，没有就发 Bot 的主会话。
-// 不新开会话。不读写数据文件。
+// 验收通过通知与打回修复共用：经 orca 命令行先只读查 Bot 和会话，再发到当初指派的会话，
+// 没有就发 Bot 的主会话。不新开会话。不读写数据文件。
 import { isRecord } from '../type-guards'
 import { describeFailure, firstLine, listBots, type RunOrca } from './orca-cli'
 
 /** 每次用时取；发送命令单独给更长的超时。 */
 export type OrcaRunner = (options?: { timeoutMs?: number }) => RunOrca
 
-/** 通知模块自己 2 分钟就不等了；命令留得更久，迟到的「已发出」才能更正记录。 */
+/** 验收通过通知用：通知模块自己 2 分钟就不等了；命令留得更久，迟到的「已发出」才能更正记录。 */
 const SEND_COMMAND_TIMEOUT_MS = 3 * 60_000
 const SENDER = 'task-manager-plugin'
 const REASON_MAX = 100
@@ -41,7 +41,7 @@ function failureTexts(error: unknown): string[] {
   return [describeFailure(stdout), message].filter((text) => text !== '')
 }
 
-const reasonOf = (error: unknown): string =>
+export const reasonOf = (error: unknown): string =>
   firstLine(failureTexts(error)[0] ?? 'orca 命令执行失败').slice(0, REASON_MAX)
 
 /** --json 的答复；ok 不为 true 时抛错。 */
@@ -108,11 +108,14 @@ async function send(
   )
 }
 
+/** 定下来发到哪：chat 为 null = 主会话，home 写明原因。 */
+export type Place = { chat: string | null; home?: 'gone' | 'none' }
+
 /** 查 Bot、定会话；查不到或命令失败抛错（这时一定还没发）。 */
-async function locate(
+export async function locate(
   run: RunOrca,
-  { bot, chat }: NoticeMessage
-): Promise<{ chat: string | null; home?: 'gone' | 'none' }> {
+  { bot, chat }: Pick<NoticeMessage, 'bot' | 'chat'>
+): Promise<Place> {
   const found = (await listBots(run)).find((item) => item.name === bot)
   if (!found) {
     throw new Error('找不到这个 Bot')
@@ -126,16 +129,49 @@ async function locate(
   return (await canReceive(run, bot, chat)) ? { chat } : { chat: null, home: 'gone' }
 }
 
-/** 不抛错。 */
+/**
+ * 发到定好的地方；不抛错。第一条发送命令在本函数返回前就发起（中间没有 await）。
+ * 查完之后原会话才关掉的改发主会话；halted 为真时不再发起这第二条。
+ */
+export async function deliver(
+  run: RunOrca,
+  message: NoticeMessage,
+  place: Place,
+  { halted, onError }: { halted: () => boolean; onError: (error: unknown) => void }
+): Promise<Delivery> {
+  let { home } = place
+  try {
+    try {
+      await send(run, message, place.chat)
+    } catch (error) {
+      // 查完之后会话刚被关掉：这条确定没发，改发主会话。
+      const gone = `has no chat ${place.chat}`
+      if (place.chat === null || !failureTexts(error).some((text) => text.includes(gone))) {
+        throw error
+      }
+      if (halted()) {
+        return { state: 'failed', reason: '原会话已关闭或删除' }
+      }
+      home = 'gone'
+      await send(run, message, null)
+    }
+  } catch (error) {
+    onError(error)
+    return { state: 'unsure' }
+  }
+  return { state: 'sent', ...(home ? { home } : {}) }
+}
+
+/** 查完就发；不抛错。 */
 export async function sendNotice(
   { key, message }: { key: string; message: NoticeMessage },
   { runOrca, log, halted, onSend }: Options
 ): Promise<Delivery> {
   const note = (what: string, error: unknown): void =>
     log(`通知 ${key} 给 ${message.bot} ${what}：${reasonOf(error)}`)
-  let target: Awaited<ReturnType<typeof locate>>
+  let place: Place
   try {
-    target = await locate(runOrca(), message)
+    place = await locate(runOrca(), message)
   } catch (error) {
     note('没发出去', error)
     return { state: 'failed', reason: reasonOf(error) }
@@ -144,25 +180,8 @@ export async function sendNotice(
     return { state: 'failed', reason: '插件停用，还没发出' }
   }
   onSend()
-  const sending = runOrca({ timeoutMs: SEND_COMMAND_TIMEOUT_MS })
-  try {
-    try {
-      await send(sending, message, target.chat)
-    } catch (error) {
-      // 查完之后会话刚被关掉：这条确定没发，改发主会话。
-      const gone = `has no chat ${target.chat}`
-      if (target.chat === null || !failureTexts(error).some((text) => text.includes(gone))) {
-        throw error
-      }
-      if (halted()) {
-        return { state: 'failed', reason: '原会话已关闭或删除' }
-      }
-      target = { chat: null, home: 'gone' }
-      await send(sending, message, null)
-    }
-  } catch (error) {
-    note('结果不确定', error)
-    return { state: 'unsure' }
-  }
-  return { state: 'sent', ...(target.home ? { home: target.home } : {}) }
+  return deliver(runOrca({ timeoutMs: SEND_COMMAND_TIMEOUT_MS }), message, place, {
+    halted,
+    onError: (error) => note('结果不确定', error)
+  })
 }

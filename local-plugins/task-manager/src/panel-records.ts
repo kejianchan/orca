@@ -44,6 +44,9 @@ function timeRange(from: string, to: string): string {
   return `${start}–${start.slice(0, 5) === end.slice(0, 5) ? end.slice(6) : end}`
 }
 
+const homeText = (home: 'gone' | 'none'): string =>
+  `发到主会话：${home === 'gone' ? '原会话已关闭或删除' : '没有当初指派的会话'}`
+
 function changeText(entry: Entry): string {
   if (entry.action === 'create') {
     return '添加子任务'
@@ -63,7 +66,9 @@ function changeText(entry: Entry): string {
     return `状态 ${statusName(entry.from)} → ${statusName(entry.to)}`
   }
   if (entry.sendBack) {
-    return `打回修复：${entry.sendBack.caseIds.join('、')}（发给 ${entry.to}）`
+    const { caseIds, home } = entry.sendBack
+    const where = home ? `，${homeText(home)}` : ''
+    return `打回修复：${caseIds.join('、')}（发给 ${entry.to}${where}）`
   }
   return entry.from === null ? `指派 ${entry.to}` : `指派 ${entry.from} → ${entry.to}`
 }
@@ -72,9 +77,7 @@ function changeText(entry: Entry): string {
 function noticeText({ state, bot, reason, home }: PassNotice): string {
   switch (state) {
     case 'sent':
-      return home
-        ? `已通知 ${bot}，发到主会话：${home === 'gone' ? '原会话已关闭或删除' : '没有当初指派的会话'}`
-        : `已通知 ${bot}`
+      return home ? `已通知 ${bot}，${homeText(home)}` : `已通知 ${bot}`
     case 'failed':
       return `通知 ${bot} 没发出去：${reason}，稍后自动重试`
     case 'unsure':
