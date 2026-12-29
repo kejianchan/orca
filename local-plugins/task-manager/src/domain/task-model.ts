@@ -24,6 +24,30 @@ export type SendBackRecord = {
   caseIds: string[]
   /** 打回时各人工用例的原因：改过原因才能再打回。 */
   reasons?: Record<string, string>
+  /** 没发到派出它的会话时的去向与原因，记录页照原文显示。 */
+  detour?: string
+  /** 0.25.3 及以前写下的「发到了主会话」原因，只读。 */
+  home?: 'gone' | 'none'
+}
+
+/**
+ * 「验收通过」通知，写在子任务变为已完成的那条 status 记录上。
+ * pending 待发；sending 已占住、正在发；sent 已发出；failed 确定没发出去、稍后重试；
+ * unsure 结果不确定、不再发；none 没有负责人；void 子任务退回或同一轮已发过，作废。
+ */
+export type PassNotice = {
+  state: 'pending' | 'sending' | 'sent' | 'failed' | 'unsure' | 'none' | 'void'
+  /** 一轮 = 一次登记（引用、产品提交、登记时间）；主人直接通过为空串，每次各算一轮。 */
+  round: string
+  /** null = 没有验收用例。 */
+  cases: { auto: number; manual: number; borrowed: boolean } | null
+  bot?: string
+  reason?: string
+  /** 含义同 SendBackRecord。 */
+  detour?: string
+  home?: 'gone' | 'none'
+  /** 最近一次尝试的时间。 */
+  triedAt?: string
 }
 
 export type SubActivity = {
@@ -35,6 +59,7 @@ export type SubActivity = {
   note: string
   link?: ActivityLink
   sendBack?: SendBackRecord
+  notice?: PassNotice
 }
 
 export type SubAssignRecord = { bot: string; at: string; chatId: string }

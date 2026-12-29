@@ -7,6 +7,7 @@ declare module 'node:fs/promises' {
     data: string | Uint8Array,
     options?: 'utf8' | { encoding?: 'utf8'; flag?: string }
   ): Promise<void>
+  export function chmod(path: string, mode: number): Promise<void>
   export function copyFile(from: string, to: string): Promise<void>
   export function rename(from: string, to: string): Promise<void>
   export function mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>
@@ -42,6 +43,10 @@ declare module 'node:fs/promises' {
     ): Promise<{ bytesRead: number }>
     close(): Promise<void>
   }>
+}
+declare module 'node:module' {
+  export function createRequire(from: string): (id: string) => unknown
+  export function syncBuiltinESMExports(): void
 }
 declare module 'node:fs' {
   export const constants: { O_RDONLY: number; O_NOFOLLOW: number; O_NONBLOCK: number }

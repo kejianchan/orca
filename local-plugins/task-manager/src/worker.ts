@@ -118,7 +118,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     return current
   }
-  const { link, sync } = createSyncedLinker(orca, () => resolveDeps().runOrca, post)
+  const { link, sync } = createSyncedLinker(orca, (options) => resolveDeps(options).runOrca, post)
   linker = link
   store()
   const context: WorkerContext = { orca, store, changed, link: link.request, deps: resolveDeps }

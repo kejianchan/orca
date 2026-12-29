@@ -2,6 +2,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { createLinker, ensureLinkSince, type Linker } from './integration/acceptance-link'
 import { createAcceptanceSync, type AcceptanceSync } from './integration/acceptance-sync'
+import { createPassNotifier } from './integration/pass-notify'
 import type { RunOrca } from './integration/orca-cli'
 import { fail, reason, type WorkerContext } from './worker-shared'
 
@@ -28,20 +29,24 @@ async function hideStatusBarItem(orca: OrcaWorkerApi): Promise<void> {
  */
 export function createSyncedLinker(
   orca: OrcaWorkerApi,
-  runOrca: () => RunOrca,
+  runOrca: (options?: { timeoutMs?: number }) => RunOrca,
   post: (count: number) => void
 ): { link: Linker; sync: AcceptanceSync } {
   const sync = createAcceptanceSync({
     orca,
-    runOrca,
+    runOrca: () => runOrca(),
     onChanged: () => orca.panels.post('sync.changed', {})
   })
+  const log = (message: string): void => orca.log(message)
+  const notifier = createPassNotifier({ runOrca, log, onChanged: post })
   const linker = createLinker({
-    log: (message) => orca.log(message),
+    log,
     onChanged: (count) => {
       post(count)
       sync.request()
-    }
+    },
+    // 验收通过通知接在联动之后，单独排队：发得慢不拖住联动。
+    onRound: notifier.request
   })
   const timer = setInterval(() => {
     linker.request()
@@ -61,9 +66,17 @@ export function createSyncedLinker(
   void hideStatusBarItem(orca)
   const close = async (): Promise<void> => {
     clearInterval(timer)
-    await Promise.all([sync.close(), linker.close()])
+    await Promise.all([sync.close(), linker.close(), notifier.close()])
   }
-  return { link: { ...linker, close }, sync }
+  const use: Linker['use'] = (store) => {
+    linker.use(store)
+    notifier.use(store)
+  }
+  const settled = async (): Promise<void> => {
+    await linker.settled()
+    await notifier.settled()
+  }
+  return { link: { ...linker, use, settled, close }, sync }
 }
 
 /** 启用时间在第一次读列表时记下。 */

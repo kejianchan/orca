@@ -169,6 +169,8 @@ export type Linker = {
 export function createLinker(options: {
   log: (message: string) => void
   onChanged: (count: number) => void
+  /** 每轮联动结束后调用（不论有没有改动）。 */
+  onRound?: () => void
 }): Linker {
   let bound: TaskFileStore | null = null
   let running: Promise<void> | null = null
@@ -189,6 +191,9 @@ export function createLinker(options: {
         }
       } catch (error) {
         options.log(`验收联动失败：${reasonOf(error)}`)
+      }
+      if (!stopped()) {
+        options.onRound?.()
       }
     }
     running = null

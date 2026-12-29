@@ -90,6 +90,19 @@ export function classifyDispatches(task: Task, relations: readonly Relation[]): 
   return out.sort((a, b) => b.relation.recordedAt - a.relation.recordedAt)
 }
 
+/** 消息里写的派发编号：归类到的（含自动关联、续派继承）加手动关联的。subId 为 null = 整个任务。 */
+export function dispatchIdsFor(
+  task: Task,
+  subId: string | null,
+  relations: readonly Relation[]
+): string[] {
+  const subtasks = (task.subtasks ?? []).filter((sub) => subId === null || sub.id === subId)
+  const linked = classifyDispatches(task, relations)
+    .filter((item) => subId === null || item.subIds.includes(subId))
+    .map((item) => item.relation.dispatchId)
+  return [...new Set([...linked, ...subtasks.flatMap((sub) => sub.dispatches)])]
+}
+
 /** 派发文件的续派字段是事后回填的：缺的先用 worker-show 报告的两个方向补上。 */
 export function withKnownFollowUps(
   relations: readonly Relation[],

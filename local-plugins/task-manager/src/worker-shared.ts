@@ -11,7 +11,7 @@ import { isRecord } from './type-guards'
 
 /** worker 对外部世界的依赖；测试注入替身，绝不真的执行 orca。 */
 export type WorkerDeps = {
-  /** 读 Bot 列表、派发状态；发消息走宿主方法 bots.handoff。 */
+  /** 读 Bot 列表、会话、派发状态，发打回与验收通过通知；指派走宿主方法 bots.handoff。 */
   runOrca: RunOrca
   /** 插件安装目录（含 bin/task.mjs）。 */
   pluginDir: string

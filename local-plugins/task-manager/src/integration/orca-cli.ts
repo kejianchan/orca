@@ -1,5 +1,5 @@
-// 调用 orca 命令行：只读 Bot 列表（`orca bot list` 不需要终端或会话身份）。
-// 给 Bot 发消息不走命令行，见 orca-host-handoff.ts（命令行发送要靠调用方终端身份，插件没有）。
+// 调用 orca 命令行：读 Bot 列表、会话，发验收通过通知和打回修复
+// （`orchestration send` 显式带 --from，不靠终端身份）。指派要新开会话，走宿主方法，见 orca-host-handoff.ts。
 // 所有对外调用都经 RunOrca（可注入）：测试用替身，绝不真的执行 orca。
 import { execFile } from 'node:child_process'
 import { stat } from 'node:fs/promises'
@@ -90,7 +90,7 @@ export async function locateOrcaCli(
   return null
 }
 
-function firstLine(text: string): string {
+export function firstLine(text: string): string {
   const line = text.trim().split('\n')[0] ?? ''
   return line.length > 300 ? `${line.slice(0, 300)}…` : line
 }
@@ -130,7 +130,7 @@ export function createRunOrca(options: { timeoutMs?: number } = {}): RunOrca {
 }
 
 /** orca --json 失败时 stdout 里是 { ok:false, error:{ message } }；取不到返回空串。 */
-function describeFailure(stdout: string): string {
+export function describeFailure(stdout: string): string {
   try {
     const parsed: unknown = JSON.parse(stdout)
     const error = isRecord(parsed) ? parsed.error : undefined

@@ -1,28 +1,23 @@
-// 打回修复：按最新数据核对，把这一轮还没打回的失败用例合成一条消息发给负责人，再记录。
+// 打回修复：把这一轮还没打回的失败用例合成一条消息，发给负责人（会话顺序见 chat-route），
+// 再记录。先查 Bot 和会话，再按最新数据核对，然后发送；与验收通过通知共用定位和发送。
 import { join } from 'node:path'
 import { checkAcceptance } from '../domain/acceptance'
 import { registrationId } from '../domain/acceptance-link'
 import { sameRegistration } from '../domain/acceptance-manual'
-import { classifyDispatches } from '../domain/dispatch-view'
+import { chatRoute } from '../domain/chat-route'
+import { dispatchIdsFor, type Relation } from '../domain/dispatch-view'
 import { sendBackState, sendBackTarget, type SendBackTarget } from '../domain/send-back'
 import { buildSendBackMessage } from '../domain/send-back-message'
 import { OWNER_NAME, type SendBackRecord, type Task } from '../domain/task-model'
 import { errorCode } from '../type-guards'
-import {
-  fail,
-  findTask,
-  handoff,
-  mutateTask,
-  notFound,
-  reason,
-  type WorkerContext
-} from '../worker-shared'
+import { fail, findTask, mutateTask, notFound, reason, type WorkerContext } from '../worker-shared'
 import { cachedCases } from './acceptance-case-loader'
 import { acceptanceStatus, watchStarts } from './acceptance-runner'
 import { listRuns, runShots } from './acceptance-runs'
+import { boundedOrca, lookupOrca } from './bounded-orca'
 import { installCli } from './cli-installer'
-import { readRelations } from './dispatch-reader'
-import { HandoffError, hostCanHandoff } from './orca-host-handoff'
+import { readRouting } from './routing-reader'
+import { deliver, locate as locateChat, reasonOf, type Place } from './pass-notify-send'
 
 export type SendBackRequest = {
   taskId: string
@@ -50,7 +45,17 @@ function checkRequest({ taskId, subId, ref, products, runId, caseIds }: SendBack
   }
 }
 
+/** 从收到请求起，这么久之内一定给出结论；面板等得比它长（见 panel-send-back-state）。 */
+const DEADLINE_MS = 27_000
+/** 只剩这么点时间就不发了：发出去多半等不到答复。 */
+const SEND_MIN_MS = 5_000
+
 const stale = (): Error => fail('stale', '情况已经变了，请刷新后再看')
+const notSent = (why: string): Error => fail('not_sent', `没发出去：${why}`)
+
+/** 借用父任务用例时 subId 为 null，按任务自己定会话。 */
+const routeOf = (task: Task, subId: string | null, routing: readonly Relation[] | null) =>
+  chatRoute(task, task.subtasks?.find((sub) => sub.id === subId) ?? null, routing)
 
 function locate(task: Task, subId: string | null): SendBackTarget {
   const target = sendBackTarget(task, subId)
@@ -84,34 +89,21 @@ async function materials(
     ? (await listRuns(dataDir, task.id, id)).find((item) => item.runId === runId)
     : undefined
   const shots = record ? await runShots(dataDir, record).catch(() => null) : null
-  const relations = await readRelations().catch(() => [])
-  return { titles: new Map(cases?.map((item) => [item.id, item.title])), shots, relations }
-}
-
-function dispatchIds(
-  task: Task,
-  target: SendBackTarget,
-  relations: Awaited<ReturnType<typeof readRelations>>
-): string[] {
-  const subtasks = (task.subtasks ?? []).filter(
-    (sub) => target.subId === null || sub.id === target.subId
-  )
-  const linked = classifyDispatches(task, relations)
-    .filter((item) => target.subId === null || item.subIds.includes(target.subId))
-    .map((item) => item.relation.dispatchId)
-  return [...new Set([...linked, ...subtasks.flatMap((sub) => sub.dispatches)])]
+  const routing = await readRouting(dataDir)
+  return { titles: new Map(cases?.map((item) => [item.id, item.title])), shots, ...routing }
 }
 
 type Sent = {
   subId: string | null
   bot: string
-  chatId: string
   at: string
   sendBack: SendBackRecord
 }
 
-/** 只追加指派历史与操作记录，不改 assignee、status。 */
-function record(task: Task, { subId, bot, chatId, at, sendBack }: Sent): Task {
+/**
+ * 只追加操作记录，不改 assignee、status。不追加指派历史：它表示「指派新开的会话」，派发按它归类。
+ */
+function record(task: Task, { subId, bot, at, sendBack }: Sent): Task {
   const entry = {
     at,
     by: OWNER_NAME,
@@ -123,7 +115,6 @@ function record(task: Task, { subId, bot, chatId, at, sendBack }: Sent): Task {
   if (subId === null) {
     return {
       ...task,
-      assignHistory: [...task.assignHistory, { bot, at, ...(chatId ? { chatId } : {}) }],
       activity: [...task.activity, { ...entry, from: task.assignee }],
       updatedAt: at
     }
@@ -135,12 +126,7 @@ function record(task: Task, { subId, bot, chatId, at, sendBack }: Sent): Task {
     ...task,
     subtasks: task.subtasks.map((sub) =>
       sub.id === subId
-        ? {
-            ...sub,
-            assignHistory: [...sub.assignHistory, { bot, at, chatId }],
-            activity: [...sub.activity, { ...entry, from: sub.assignee }],
-            updatedAt: at
-          }
+        ? { ...sub, activity: [...sub.activity, { ...entry, from: sub.assignee }], updatedAt: at }
         : sub
     ),
     updatedAt: at
@@ -180,6 +166,7 @@ function alreadySent({ sendBack }: Sent, request: SendBackRequest): boolean {
 }
 
 export async function sendBack(context: WorkerContext, request: SendBackRequest): Promise<Task> {
+  const deadline = Date.now() + DEADLINE_MS
   checkRequest(request)
   const { orca } = context
   const { dataDir } = context.store()
@@ -199,12 +186,7 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
         return saved
       }
     }
-    recipient(owner)
-    if (!hostCanHandoff(orca)) {
-      const error = new HandoffError('orca_outdated', 'host method bots.handoff is missing')
-      orca.log(`打回 ${owner.item.key} 失败：${error.detail}`)
-      throw fail(error.code, error.message)
-    }
+    const addressee = recipient(owner)
     let scriptPath: string
     try {
       scriptPath = await installCli({ pluginDir: context.deps().pluginDir, dataDir })
@@ -212,7 +194,22 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
       throw fail('cli_install_failed', `准备状态回写命令失败，未发送，任务未改动：${reason(error)}`)
     }
     // 慢的读取放在核对之前，核对到发送之间不再读别的。
-    const { titles, shots, relations } = await materials(dataDir, first, owner, request.runId)
+    const { titles, shots, relations, routing } = await materials(
+      dataDir,
+      first,
+      owner,
+      request.runId
+    )
+    const route = routeOf(first, owner.subId, routing)
+    const note = (what: string, error: unknown): void =>
+      orca.log(`打回 ${owner.item.key} 给 ${addressee} ${what}：${reasonOf(error)}`)
+    let place: Place
+    try {
+      place = await locateChat(lookupOrca(context, deadline), { bot: addressee, route })
+    } catch (error) {
+      note('没发出去', error)
+      throw notSent(reasonOf(error))
+    }
 
     const before = locate(await findTask(context, request.taskId), request.subId)
     const { acceptance } = before.item
@@ -222,16 +219,24 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
     const checked = { dataDir, taskId: request.taskId, itemId: before.item.id, acceptance }
     const startedSince = watchStarts(checked)
     const status = await acceptanceStatus(checked)
+    // 查会话期间可能又派了 worker。
+    const latestRouting = (await readRouting(dataDir)).routing
     const task = await findTask(context, request.taskId)
     const target = locate(task, request.subId)
     const bot = recipient(target)
     const latest = target.item.acceptance
-    if (target.item.id !== owner.item.id || !latest || !sameRegistration(latest, request)) {
+    if (
+      target.item.id !== owner.item.id ||
+      !latest ||
+      !sameRegistration(latest, request) ||
+      bot !== addressee ||
+      JSON.stringify(routeOf(task, target.subId, latestRouting)) !== JSON.stringify(route)
+    ) {
       throw stale()
     }
     const state = sendBackState({ activity: target.item.activity, acceptance: latest, ...status })
     const wanted = new Set(request.caseIds)
-    // 从这里到发送之间没有 await，启动不会插进来。
+    // 从这里到发起发送命令之间没有 await：启动插不进来，也不再读别的。
     if (
       startedSince() ||
       state.runId !== request.runId ||
@@ -261,13 +266,23 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
       cases,
       evidenceDir: status.run?.evidenceDir ?? '',
       marksPath: join(dataDir, 'acceptance-manual', `${target.item.id}.json`),
-      dispatches: dispatchIds(task, target, relations)
+      dispatches: dispatchIdsFor(task, target.subId, relations)
     })
-    const { chatId } = await handoff(orca, target.item.key, {
-      bot,
-      title: message.subject,
-      body: message.body
-    })
+    if (deadline - Date.now() < SEND_MIN_MS) {
+      throw notSent('准备时间过长，请再点一次')
+    }
+    const delivery = await deliver(
+      boundedOrca(context, deadline),
+      { bot, route, title: message.subject, body: message.body },
+      place,
+      { halted: () => Date.now() >= deadline, onError: (error) => note('结果不确定', error) }
+    )
+    if (delivery.state === 'failed') {
+      throw notSent(delivery.reason)
+    }
+    if (delivery.state === 'unsure') {
+      throw fail('unsure', `不确定有没有发出去，请先到 Bot「${bot}」的会话里看，没收到再点`)
+    }
     const at = new Date().toISOString()
     const reasons = Object.fromEntries(
       cases.filter((item) => item.manual).map((item) => [item.id, item.reason])
@@ -275,13 +290,13 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
     return await save(context, request.taskId, slot, {
       subId: target.subId,
       bot,
-      chatId,
       at,
       sendBack: {
         registered: registrationId(latest),
         runId: state.runId,
         caseIds: state.pending,
-        reasons
+        reasons,
+        ...(delivery.detour ? { detour: delivery.detour } : {})
       }
     })
   } finally {

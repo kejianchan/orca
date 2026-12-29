@@ -8,11 +8,12 @@ import {
   type Task,
   type TaskStatus
 } from './task-model'
+import { withNotice } from './pass-notice'
 import { isFinished, registrationChange, stampAccepted } from './registration-change'
 
 /** 一份登记的结论。recoverable = 自动全过、没有失败标记、只是人工没标完。 */
 export type Verdict =
-  | { kind: 'passed'; at: number }
+  | { kind: 'passed'; at: number; cases?: { auto: number; manual: number } }
   | { kind: 'failed'; at: number; ids: string[] }
   | { kind: 'pending'; recoverable: boolean }
 
@@ -255,7 +256,16 @@ export function linkTask(
     if (isFinished(sub.status)) {
       demotedSub = sub.key
     }
-    return apply(sub, change, registered, now)
+    const applied = apply(sub, change, registered, now)
+    if (change.to !== 'done') {
+      return applied
+    }
+    const counts = verdict.kind === 'passed' ? verdict.cases : undefined
+    return withNotice(applied, {
+      registration: source.acceptance,
+      cases: { auto: 0, manual: 0, ...counts, borrowed: source !== sub },
+      parentBot: task.assignee
+    })
   })
 
   let next: Task = changed ? { ...task, subtasks, updatedAt: now } : task

@@ -10,6 +10,7 @@ import {
   type SubTask,
   type Task
 } from './task-model'
+import { withNotice } from './pass-notice'
 import { stampAccepted } from './registration-change'
 import { subtaskDeleteRefusal } from './task-delete'
 import { isReleased } from './task-release'
@@ -231,7 +232,12 @@ export function passSubtask(task: Task, subId: string, now: string, by: string):
     ],
     updatedAt: now
   }
-  return { ok: true, task: replaceSubtask(task, sub, stampAccepted(sub.status, after, now), by) }
+  const passed = withNotice(stampAccepted(sub.status, after, now), {
+    registration: null,
+    cases: null,
+    parentBot: task.assignee
+  })
+  return { ok: true, task: replaceSubtask(task, sub, passed, by) }
 }
 
 /** 发消息前的检查。 */

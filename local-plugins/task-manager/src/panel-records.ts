@@ -5,6 +5,7 @@ import {
   isSubStage,
   isTaskStatus,
   type ActivityEntry,
+  type PassNotice,
   type SubActivity
 } from './domain/task-model'
 import { formatDateTime } from './panel-format'
@@ -43,6 +44,17 @@ function timeRange(from: string, to: string): string {
   return `${start}–${start.slice(0, 5) === end.slice(0, 5) ? end.slice(6) : end}`
 }
 
+/** 「已通知 X」「发给 X」后面的去向说明；home 是旧记录。 */
+function whereText({ detour, home }: Pick<PassNotice, 'detour' | 'home'>): string {
+  if (detour) {
+    return `，${detour}`
+  }
+  if (!home) {
+    return ''
+  }
+  return `，发到主会话：${home === 'gone' ? '原会话已关闭或删除' : '没有当初指派的会话'}`
+}
+
 function changeText(entry: Entry): string {
   if (entry.action === 'create') {
     return '添加子任务'
@@ -62,9 +74,32 @@ function changeText(entry: Entry): string {
     return `状态 ${statusName(entry.from)} → ${statusName(entry.to)}`
   }
   if (entry.sendBack) {
-    return `打回修复：${entry.sendBack.caseIds.join('、')}（发给 ${entry.to}）`
+    const where = whereText(entry.sendBack)
+    return `打回修复：${entry.sendBack.caseIds.join('、')}（发给 ${entry.to}${where}）`
   }
   return entry.from === null ? `指派 ${entry.to}` : `指派 ${entry.from} → ${entry.to}`
+}
+
+/** 验收通过通知的结果，接在那条「改为已完成」后面；待发、正在发不写。 */
+function noticeText(notice: PassNotice): string {
+  const { state, bot, reason } = notice
+  switch (state) {
+    case 'sent':
+      return `已通知 ${bot}${whereText(notice)}`
+    case 'failed':
+      return `通知 ${bot} 没发出去：${reason}，稍后自动重试`
+    case 'unsure':
+      return `通知 ${bot} 结果不确定，不再重发`
+    case 'none':
+      return '没有负责人，没有通知'
+    case 'void':
+      // 作废的不会再重试；没试过的什么也不写。
+      return reason ? `通知 ${bot} 没发出去：${reason}` : ''
+    case 'pending':
+    case 'sending':
+    default:
+      return ''
+  }
 }
 
 /** 入参按写入先后，返回最新写入的在最前。 */
@@ -98,10 +133,11 @@ export function recordLines(activity: readonly Entry[]): RecordLine[] {
         ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
         : // 打回条目的 note 与正文重复。
           `${changeText(last)}${last.note && !last.sendBack && last.from !== last.to ? `（${last.note}）` : ''}`
+    const notice = 'notice' in last && last.notice ? noticeText(last.notice) : ''
     return {
       key: String(index),
       time: timeRange(from, to),
-      text: `${last.by} · ${change}`
+      text: `${last.by} · ${change}${notice && ` · ${notice}`}`
     }
   })
 }
