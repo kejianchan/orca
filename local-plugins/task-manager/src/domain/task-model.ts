@@ -24,7 +24,9 @@ export type SendBackRecord = {
   caseIds: string[]
   /** 打回时各人工用例的原因：改过原因才能再打回。 */
   reasons?: Record<string, string>
-  /** 发到了主会话的原因，含义同 PassNotice.home。 */
+  /** 没发到派出它的会话时的去向与原因，记录页照原文显示。 */
+  detour?: string
+  /** 0.25.3 及以前写下的「发到了主会话」原因，只读。 */
   home?: 'gone' | 'none'
 }
 
@@ -41,7 +43,8 @@ export type PassNotice = {
   cases: { auto: number; manual: number; borrowed: boolean } | null
   bot?: string
   reason?: string
-  /** 发到了主会话的原因：原会话已关闭或删除 / 没有当初指派的会话。缺少 = 发到原会话。 */
+  /** 含义同 SendBackRecord。 */
+  detour?: string
   home?: 'gone' | 'none'
   /** 最近一次尝试的时间。 */
   triedAt?: string

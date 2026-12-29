@@ -3,8 +3,14 @@ import { assert, test } from 'orca/testing'
 import { AT, DEV, makeTask, passed } from '../integration/pass-notify-fixtures'
 import { registrationOf } from '../storage/task-cli-gate.fixture'
 import { linkTask } from './acceptance-link'
-import { assignedChat, buildPassMessage } from './pass-notice'
-import type { Task, TaskStatus } from './task-model'
+import { chatRoute, type ChatRoute } from './chat-route'
+import type { Relation } from './dispatch-view'
+import { buildPassMessage } from './pass-notice'
+import type { SubTask, Task, TaskStatus } from './task-model'
+
+/** 没有关联派发时第一个可试的会话，即当初指派的那个。 */
+const assignedChat = (task: Task, sub: SubTask | null): string | null =>
+  chatRoute(task, sub, []).candidates[0]?.chat ?? null
 
 test('轮次：原样再登记算新的一轮；没负责人的不补发；同一次登记发过的不再记', () => {
   const sub = (task: Task) => task.subtasks![0]
@@ -55,7 +61,8 @@ test('会话只认最近一次指派的：打回修复、只有指派记录的�
 
   const own = { ...sub, assignee: DEV, assignHistory: [record], activity: [assign] }
   assert.equal(assignedChat(task, own), 'chat-other')
-  assert.equal(assignedChat(task, { ...own, assignHistory: [], activity: [] }), null)
+  // 子任务自己没有记录时退到父任务指派的会话。
+  assert.equal(assignedChat(task, { ...own, assignHistory: [], activity: [] }), 'chat-1')
   const old = { ...task, assignHistory: [{ bot: DEV, at: AT }] }
   assert.equal(assignedChat(old, sub), null)
 })
@@ -109,4 +116,52 @@ test('下一步按父任务是否需要发版和当前状态写', () => {
 
 test('任务自己的原会话（任务打回、借用父任务用例时）', () => {
   assert.equal(assignedChat(makeTask(), null), 'chat-1')
+})
+
+const relation = (
+  dispatchId: string,
+  recordedAt: number,
+  parentOrcaSessionId: string
+): Relation => ({
+  dispatchId,
+  recordedAt,
+  parentOrcaSessionId,
+  childWorkspaceId: '',
+  followUpDispatchId: '',
+  accepted: false,
+  finalState: null
+})
+const chats = (route: ChatRoute): string[] => route.candidates.map((item) => item.chat)
+
+test('会话顺序：派发会话按派出时间新到旧，再子任务、父任务的指派会话，同一个只试一次', () => {
+  const task = makeTask()
+  const at = '2026-12-21T00:00:00.000Z'
+  const sub: SubTask = {
+    ...task.subtasks![0],
+    assignee: DEV,
+    assignHistory: [{ bot: DEV, at, chatId: 'chat-own' }],
+    activity: [{ at, by: '主人', action: 'assign', from: null, to: DEV, note: '' }],
+    dispatches: ['d1', 'd2', 'd3']
+  }
+  const relations = [
+    relation('d1', 1, 'chat-old'),
+    relation('d3', 3, 'chat-own'),
+    relation('d2', 2, 'chat-new')
+  ]
+  const route = chatRoute({ ...task, subtasks: [sub] }, sub, relations)
+  assert.deepEqual(chats(route), ['chat-own', 'chat-new', 'chat-old', 'chat-1'])
+  assert.deepEqual([route.missing, route.assigned], [null, true])
+  // 任务自己没有派发这一步。
+  assert.deepEqual(chats(chatRoute(task, null, relations)), ['chat-1'])
+})
+
+test('没有派出方会话时的原因：没有关联派发；关联了查不到、派发记录读不出来', () => {
+  const task = makeTask()
+  const sub = task.subtasks![0]
+  assert.equal(chatRoute(task, sub, []).missing, '没有关联派发')
+  assert.equal(chatRoute(task, sub, null).missing, '查不到派出它的会话')
+  const linked = { ...sub, dispatches: ['d9'] }
+  assert.equal(chatRoute(task, linked, []).missing, '查不到派出它的会话')
+  assert.equal(chatRoute(task, linked, [relation('d9', 1, '')]).missing, '查不到派出它的会话')
+  assert.equal(chatRoute(task, null, []).missing, null)
 })

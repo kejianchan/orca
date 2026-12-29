@@ -3,7 +3,7 @@ import { NOTICE_RETRY_MS, nextNotice, retryAt } from '../domain/pass-notice'
 import type { Task } from '../domain/task-model'
 import type { TaskFileStore } from '../storage/task-file-store'
 import { foreignOrca } from './acceptance-sync-lists'
-import { readRelations } from './dispatch-reader'
+import { readRouting } from './routing-reader'
 import { sendNotice, type Delivery, type OrcaRunner } from './pass-notify-send'
 import { claimNext, record, type Claim } from './pass-notify-store'
 
@@ -145,7 +145,7 @@ export function createPassNotifier(options: {
         }
         return
       }
-      const relations = await readRelations().catch(() => [])
+      const relations = await readRouting(store.dataDir)
       if (stopped()) {
         return
       }

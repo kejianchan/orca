@@ -5,7 +5,6 @@ import {
   STATUS_LABELS,
   isClosed,
   type AcceptanceRef,
-  type ActivityEntry,
   type PassNotice,
   type SubActivity,
   type SubTask,
@@ -29,25 +28,6 @@ const roundIn = (
 ): boolean =>
   round !== '' &&
   activity.some(({ notice }) => notice?.round === round && states.includes(notice.state))
-
-/**
- * 当初指派落进的会话；没有指派记录或老记录没有会话编号返回 null。sub 为 null = 任务自己。
- * 只认指派写下的操作记录对应的那次：打回修复的条目带 sendBack（0.25.2 及以前它还追加过指派记录），
- * 0.25.0 误开的通知会话只追加了指派记录、没有操作记录。
- */
-export function assignedChat(task: Task, sub: SubTask | null): string | null {
-  const own = sub && sub.assignee !== null ? sub : null
-  const item = own ?? task
-  const bot = own?.assignee ?? task.assignee
-  const activity: readonly (ActivityEntry | SubActivity)[] = item.activity
-  let at: string | undefined
-  for (const entry of activity) {
-    if (entry.action === 'assign' && entry.to === bot && !entry.sendBack) {
-      at = entry.at
-    }
-  }
-  return item.assignHistory.find((record) => record.bot === bot && record.at === at)?.chatId || null
-}
 
 /** after 的最后一条记录是这次「改为已完成」：按需要记下待通知。 */
 export function withNotice(

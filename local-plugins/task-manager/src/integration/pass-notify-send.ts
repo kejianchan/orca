@@ -1,5 +1,6 @@
-// 验收通过通知与打回修复共用：经 orca 命令行先只读查 Bot 和会话，再发到当初指派的会话，
-// 没有就发 Bot 的主会话。不新开会话。不读写数据文件。
+// 验收通过通知与打回修复共用：经 orca 命令行先只读查 Bot 和会话，再按 ChatRoute 的顺序
+// 发到第一个能收消息的会话，都没有就发 Bot 的主会话。不新开会话。不读写数据文件。
+import type { ChatCandidate, ChatRoute } from '../domain/chat-route'
 import { isRecord } from '../type-guards'
 import { describeFailure, firstLine, listBots, type RunOrca } from './orca-cli'
 
@@ -13,14 +14,13 @@ const REASON_MAX = 100
 
 export type NoticeMessage = {
   bot: string
-  /** 当初指派的会话；null = 没有，发主会话。 */
-  chat: string | null
+  route: ChatRoute
   title: string
   body: string
 }
 
 export type Delivery =
-  | { state: 'sent'; home?: 'gone' | 'none' }
+  | { state: 'sent'; detour?: string }
   | { state: 'unsure' }
   /** 确定没发出去。 */
   | { state: 'failed'; reason: string }
@@ -54,32 +54,38 @@ function resultOf(stdout: string): unknown {
 }
 
 /** `bot chats` 的行；不带 --all 时只列能收消息的。 */
-async function chatRow(
+async function chatRows(
   run: RunOrca,
   bot: string,
-  chat: string,
   all: boolean
-): Promise<Record<string, unknown> | undefined> {
+): Promise<Record<string, unknown>[]> {
   const args = ['bot', 'chats', '--bot', bot, ...(all ? ['--all'] : []), '--json']
   const result = resultOf(await run(args))
   if (!isRecord(result) || !Array.isArray(result.chats)) {
     throw new Error('orca 返回的会话列表格式不对')
   }
-  return result.chats.filter(isRecord).find((item) => item.id === chat)
+  return result.chats.filter(isRecord)
 }
 
-/** 原会话现在能不能收消息；暂时查不清时抛错（还没发，稍后重试），不能当成已关闭。 */
-async function canReceive(run: RunOrca, bot: string, chat: string): Promise<boolean> {
-  const open = await chatRow(run, bot, chat, false)
-  if (open && open.closed !== true) {
-    return true
+/**
+ * 某个会话现在能不能收消息；暂时查不清时抛错（还没发，稍后重试），不能当成已关闭。
+ * 两份列表各最多查一次，与要问几个会话无关。
+ */
+function chatChecker(run: RunOrca, bot: string): (chat: string) => Promise<boolean> {
+  let open: Promise<Record<string, unknown>[]> | undefined
+  let every: Promise<Record<string, unknown>[]> | undefined
+  return async (chat) => {
+    const listed = (await (open ??= chatRows(run, bot, false))).find((item) => item.id === chat)
+    if (listed && listed.closed !== true) {
+      return true
+    }
+    const row = (await (every ??= chatRows(run, bot, true))).find((item) => item.id === chat)
+    if (row?.reason === 'unverifiable') {
+      throw new Error('暂时查不到原会话的状态')
+    }
+    // 两次查询之间又能收了的也算；ended、other-host、旧宿主没给原因、列表里没有都看下一个。
+    return row !== undefined && row.closed !== true
   }
-  const row = await chatRow(run, bot, chat, true)
-  if (row?.reason === 'unverifiable') {
-    throw new Error('暂时查不到原会话的状态')
-  }
-  // 两次查询之间又能收了的也算；ended、other-host、旧宿主没给原因、列表里没有都改发主会话。
-  return row !== undefined && row.closed !== true
 }
 
 async function send(
@@ -108,13 +114,42 @@ async function send(
   )
 }
 
-/** 定下来发到哪：chat 为 null = 主会话，home 写明原因。 */
-export type Place = { chat: string | null; home?: 'gone' | 'none' }
+/** 定下来发到哪：chat 为 null = 主会话；detour 写明为什么没发到派出它的会话。 */
+export type Place = {
+  chat: string | null
+  detour?: string
+  /** 这个会话发送时才没了：接着给下一个能用的，不重查已查过的列表。 */
+  next: () => Promise<Place>
+}
+
+/** 从头往后找，记下跳过每一个的原因；最后是主会话。 */
+function walk(run: RunOrca, bot: string, route: ChatRoute): () => Promise<Place> {
+  const usable = chatChecker(run, bot)
+  const reasons = new Set(route.missing ? [route.missing] : [])
+  let index = 0
+  let current: ChatCandidate | undefined
+  const next = async (): Promise<Place> => {
+    if (current) {
+      reasons.add(current.gone)
+    }
+    for (current = route.candidates[index++]; current; current = route.candidates[index++]) {
+      const { chat, to, gone } = current
+      if (await usable(chat)) {
+        const detour = to && reasons.size > 0 ? `${to}：${[...reasons].join('，')}` : ''
+        return { chat, ...(detour ? { detour } : {}), next }
+      }
+      reasons.add(gone)
+    }
+    const why = [...reasons, ...(route.assigned ? [] : ['没有当初指派的会话'])]
+    return { chat: null, detour: `发到主会话：${why.join('，')}`, next }
+  }
+  return next
+}
 
 /** 查 Bot、定会话；查不到或命令失败抛错（这时一定还没发）。 */
 export async function locate(
   run: RunOrca,
-  { bot, chat }: Pick<NoticeMessage, 'bot' | 'chat'>
+  { bot, route }: Pick<NoticeMessage, 'bot' | 'route'>
 ): Promise<Place> {
   const found = (await listBots(run)).find((item) => item.name === bot)
   if (!found) {
@@ -123,10 +158,7 @@ export async function locate(
   if (found.paused) {
     throw new Error('Bot 已暂停')
   }
-  if (chat === null) {
-    return { chat: null, home: 'none' }
-  }
-  return (await canReceive(run, bot, chat)) ? { chat } : { chat: null, home: 'gone' }
+  return walk(run, bot, route)()
 }
 
 /**
@@ -142,7 +174,7 @@ function chatGone(error: unknown, chat: string): boolean {
 
 /**
  * 发到定好的地方；不抛错。第一条发送命令在本函数返回前就发起（中间没有 await）。
- * 查完之后原会话才关掉的改发主会话；halted 为真时不再发起这第二条。
+ * 查完之后会话才关掉的接着试下一个；halted 为真时不再发起任何发送。
  */
 export async function deliver(
   run: RunOrca,
@@ -150,26 +182,34 @@ export async function deliver(
   place: Place,
   { halted, onError }: { halted: () => boolean; onError: (error: unknown) => void }
 ): Promise<Delivery> {
-  let { home } = place
+  let target = place
   try {
-    try {
-      await send(run, message, place.chat)
-    } catch (error) {
-      // 查完之后会话刚被关掉或删除：这条确定没发，改发主会话。
-      if (place.chat === null || !chatGone(error, place.chat)) {
-        throw error
+    for (;;) {
+      try {
+        await send(run, message, target.chat)
+        break
+      } catch (error) {
+        // 查完之后会话刚被关掉或删除：这条确定没发。
+        if (target.chat === null || !chatGone(error, target.chat)) {
+          throw error
+        }
+        if (!halted()) {
+          try {
+            target = await target.next()
+          } catch (lookup) {
+            return { state: 'failed', reason: reasonOf(lookup) }
+          }
+        }
+        if (halted()) {
+          return { state: 'failed', reason: '原会话已关闭或删除' }
+        }
       }
-      if (halted()) {
-        return { state: 'failed', reason: '原会话已关闭或删除' }
-      }
-      home = 'gone'
-      await send(run, message, null)
     }
   } catch (error) {
     onError(error)
     return { state: 'unsure' }
   }
-  return { state: 'sent', ...(home ? { home } : {}) }
+  return { state: 'sent', ...(target.detour ? { detour: target.detour } : {}) }
 }
 
 /** 查完就发；不抛错。 */

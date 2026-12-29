@@ -1,5 +1,8 @@
 // 发到哪个会话、命令失败时怎么认。orca 命令是替身。
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
+import { CACHE_FILE } from './dispatch-reader'
 import {
   OK,
   commandFailed,
@@ -10,9 +13,23 @@ import {
   until,
   withEnv
 } from './pass-notify-fixtures'
-import { sendNotice, type NoticeMessage, type OrcaRunner } from './pass-notify-send'
+import {
+  deliver as deliverAt,
+  locate,
+  sendNotice,
+  type NoticeMessage,
+  type OrcaRunner
+} from './pass-notify-send'
+import { readRouting } from './routing-reader'
 
-const message: NoticeMessage = { bot: 'Dev Bot', chat: 'chat-1', title: 't', body: 'b' }
+/** 只有父任务指派的会话可试。 */
+const route = {
+  candidates: [{ chat: 'chat-1', to: '', gone: '原会话没了' }],
+  missing: null,
+  assigned: true
+}
+const message: NoticeMessage = { bot: 'Dev Bot', route, title: 't', body: 'b' }
+const MAIN = { state: 'sent', detour: '发到主会话：原会话没了' }
 const GONE = 'Dev Bot has no chat chat-1, so pick one that exists'
 
 /** 带 --chat 的发送按 error 失败，查询照常。 */
@@ -42,7 +59,7 @@ test('has no chat 在错误说明里或只在标准输出的 JSON 里都认得�
   })
   for (const error of [inMessage, inStdout]) {
     const chats: (string | null)[] = []
-    assert.deepEqual(await deliver(failing(error, chats)), { state: 'sent', home: 'gone' })
+    assert.deepEqual(await deliver(failing(error, chats)), MAIN)
     assert.deepEqual(chats, ['chat-1', null])
   }
 })
@@ -57,7 +74,7 @@ const stdoutOnly = (message: string): Error =>
 test('查完之后原会话被关闭：改发主会话；原文在错误说明里或只在标准输出的 JSON 里都认', async () => {
   for (const error of [new Error(CLOSED), stdoutOnly(CLOSED)]) {
     const chats: (string | null)[] = []
-    assert.deepEqual(await deliver(failing(error, chats)), { state: 'sent', home: 'gone' })
+    assert.deepEqual(await deliver(failing(error, chats)), MAIN)
     assert.deepEqual(chats, ['chat-1', null])
   }
 })
@@ -159,7 +176,7 @@ test('已结束、在别的主机、旧宿主没给原因、列表里没有的�
   const rows = [{ ...closed, reason: 'ended' }, { ...closed, reason: 'other-host' }, closed, null]
   for (const row of rows) {
     const calls: string[][] = []
-    assert.deepEqual(await deliver(closedChat(row, calls)), { state: 'sent', home: 'gone' })
+    assert.deepEqual(await deliver(closedChat(row, calls)), MAIN)
     assert.equal(sendArgs(calls).length, 1)
     assert.ok(!sendArgs(calls)[0].includes('--chat'))
   }
@@ -168,9 +185,115 @@ test('已结束、在别的主机、旧宿主没给原因、列表里没有的�
 test('没有当初指派的会话：不查会话列表，发主会话', async () => {
   const calls: string[][] = []
   const result = await sendNotice(
-    { key: 'T-1.1', message: { ...message, chat: null } },
+    {
+      key: 'T-1.1',
+      message: { ...message, route: { candidates: [], missing: null, assigned: false } }
+    },
     { runOrca: closedChat(null, calls), log: () => {}, halted: () => false, onSend: () => {} }
   )
-  assert.deepEqual(result, { state: 'sent', home: 'none' })
+  assert.deepEqual(result, { state: 'sent', detour: '发到主会话：没有当初指派的会话' })
   assert.ok(calls.every((args) => args[1] !== 'chats' && !args.includes('--chat')))
+})
+
+/** 一个派发会话、一个子任务指派会话、一个父任务指派会话。 */
+const full = {
+  candidates: [
+    { chat: 'd', to: '', gone: '派出的没了' },
+    { chat: 's', to: '发到子任务指派的会话', gone: '子的没了' },
+    { chat: 'p', to: '发到父任务指派的会话', gone: '父的没了' }
+  ],
+  missing: null,
+  assigned: true
+}
+
+/** 能收消息的是 open；unsure 里的暂时查不清；gone 里的查时还在、发送时才没了。 */
+function orcaWith(
+  state: { open: string[]; unsure?: string[]; gone?: string[] },
+  calls: string[][] = []
+) {
+  return async (args: string[]): Promise<string> => {
+    calls.push(args)
+    const chat = args.includes('--chat') ? args[args.indexOf('--chat') + 1] : null
+    if (args[0] !== 'bot') {
+      if (chat !== null && state.gone?.includes(chat)) {
+        throw commandFailed(`Dev Bot has no chat ${chat}`)
+      }
+      return OK
+    }
+    const hidden = args.includes('--all') ? (state.unsure ?? []) : []
+    const chats = [
+      ...state.open.map((id) => ({ id })),
+      ...hidden.map((id) => ({ id, closed: true, reason: 'unverifiable' }))
+    ]
+    const result = args[1] === 'list' ? { bots: [{ name: 'Dev Bot' }] } : { chats }
+    return JSON.stringify({ ok: true, result })
+  }
+}
+
+const through = async (run: ReturnType<typeof orcaWith>, halted = (): boolean => false) =>
+  deliverAt(run, { ...message, route: full }, await locate(run, { bot: 'Dev Bot', route: full }), {
+    halted,
+    onError: () => {}
+  })
+const sentTo = (calls: string[][]): (string | null)[] =>
+  sendArgs(calls).map((args) => (args.includes('--chat') ? args[args.indexOf('--chat') + 1] : null))
+
+test('依次退回并写明跳过的原因；列表最多各查一次', async () => {
+  for (const [open, chat, detour] of [
+    [['d', 's', 'p'], 'd', undefined],
+    [['s', 'p'], 's', '发到子任务指派的会话：派出的没了'],
+    [['p'], 'p', '发到父任务指派的会话：派出的没了，子的没了'],
+    [[], null, '发到主会话：派出的没了，子的没了，父的没了']
+  ] as const) {
+    const calls: string[][] = []
+    const place = await locate(orcaWith({ open: [...open] }, calls), {
+      bot: 'Dev Bot',
+      route: full
+    })
+    assert.deepEqual([place.chat, place.detour], [chat, detour])
+    assert.equal(calls.length, chat === 'd' ? 2 : 3)
+  }
+})
+
+test('轮到的会话查不清时不发；排在能用的后面的不影响', async () => {
+  const state = { open: ['p'], unsure: ['s'] }
+  await assert.rejects(locate(orcaWith(state), { bot: 'Dev Bot', route: full }), /暂时查不到/)
+  const place = await locate(orcaWith({ open: ['d'], unsure: ['s'] }), {
+    bot: 'Dev Bot',
+    route: full
+  })
+  assert.equal(place.chat, 'd')
+})
+
+test('发送时才没了接着试下一个；轮到查不清的就停；停用后不再发', async () => {
+  const calls: string[][] = []
+  const gone = { open: ['d', 's', 'p'], gone: ['d', 's'] }
+  assert.deepEqual(await through(orcaWith(gone, calls)), {
+    state: 'sent',
+    detour: '发到父任务指派的会话：派出的没了，子的没了'
+  })
+  assert.deepEqual(sentTo(calls), ['d', 's', 'p'])
+
+  const stuck: string[][] = []
+  const unsure = { open: ['d'], unsure: ['s'], gone: ['d'] }
+  assert.equal((await through(orcaWith(unsure, stuck))).state, 'failed')
+  assert.deepEqual(sentTo(stuck), ['d'])
+
+  const stopped: string[][] = []
+  const halted = (): boolean => sentTo(stopped).length > 0
+  assert.equal((await through(orcaWith(gone, stopped), halted)).state, 'failed')
+  assert.deepEqual(sentTo(stopped), ['d'])
+})
+
+test('定会话用的续派关系按派发缓存补齐；记录读不出来为 null', async () => {
+  await withEnv(makeTask(), async (env) => {
+    const file = join(env.dir, 'relations.json')
+    const rows = ['d1', 'd2'].map((dispatchId) => ({ dispatchId, recordedAt: 1 }))
+    await writeFile(file, JSON.stringify({ relations: rows }))
+    const cache = { dispatches: { d2: { title: '', followUpOf: 'd1' } } }
+    await writeFile(join(env.dir, CACHE_FILE), JSON.stringify(cache))
+    assert.equal((await readRouting(env.dir)).routing![0].followUpDispatchId, 'd2')
+    await writeFile(file, '{')
+    assert.deepEqual(await readRouting(env.dir), { relations: [], routing: null })
+  })
 })

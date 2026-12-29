@@ -310,13 +310,16 @@ test('发到当初指派的会话，不追加指派历史；会话没了或没�
   const { id } = await seed()
   const first = await send(id)
   assert.equal(messages[0].chat, 'chat-1')
-  assert.equal(first.activity.at(-1)?.sendBack?.home, undefined)
+  assert.equal(first.activity.at(-1)?.sendBack?.detour, undefined)
   assert.equal(first.assignHistory.length, 1)
 
   orca.chats = []
   orca.hidden = { 'chat-1': 'ended' }
   await markFailed(id, { M01: '一' })
-  assert.equal((await send(id)).activity.at(-1)?.sendBack?.home, 'gone')
+  assert.equal(
+    (await send(id)).activity.at(-1)?.sendBack?.detour,
+    '发到主会话：父任务指派的会话已关闭或删除'
+  )
   assert.equal(messages[1].chat, null)
 
   // 查的时候还在，发送时才关。
@@ -327,7 +330,10 @@ test('发到当初指派的会话，不追加指派历史；会话没了或没�
     }
   }
   await markFailed(id, { M02: '二' })
-  assert.equal((await send(id)).activity.at(-1)?.sendBack?.home, 'gone')
+  assert.equal(
+    (await send(id)).activity.at(-1)?.sendBack?.detour,
+    '发到主会话：父任务指派的会话已关闭或删除'
+  )
   assert.deepEqual(
     messages.slice(2).map((item) => item.chat),
     ['chat-1', null]
@@ -340,7 +346,7 @@ test('发到当初指派的会话，不追加指派历史；会话没了或没�
   data.tasks[0].assignHistory = []
   await writeFile(file, JSON.stringify(data))
   await markFailed(id, { M01: '三' })
-  assert.equal((await send(id)).activity.at(-1)?.sendBack?.home, 'none')
+  assert.equal((await send(id)).activity.at(-1)?.sendBack?.detour, '发到主会话：没有当初指派的会话')
   assert.equal(messages.at(-1)?.chat, null)
 })
 
@@ -573,6 +579,44 @@ test('查会话期间重新指派了（同一个 Bot）：不发，提示刷新'
   assert.equal(messages.length, 0)
 })
 
+test('查会话期间关联了别的会话派出的派发：不发；再点发到那个会话', async () => {
+  const { id } = await seed()
+  await worker!.request('subtasks.create', { taskId: id, title: '子' })
+  const file = join(dir, 'tasks.json')
+  const data = JSON.parse(await readFile(file, 'utf8'))
+  const [sub] = data.tasks[0].subtasks
+  Object.assign(sub, { status: 'doing', acceptance })
+  await writeFile(file, JSON.stringify(data))
+  const dispatched = { dispatchId: 'd1', recordedAt: 1, parentOrcaSessionId: 'chat-d' }
+  await writeFile(join(dir, 'relations.json'), JSON.stringify({ relations: [dispatched] }))
+  orca.chats = ['chat-1', 'chat-d']
+  const target = { taskId: id, subId: sub.id }
+  const { ref, products } = acceptance
+  const request = { ...target, ref, products, runId: null, caseIds: ['M01'] }
+  await worker!.request('acceptance.mark', {
+    ...target,
+    ref,
+    products,
+    caseId: 'M01',
+    status: 'failed',
+    reason: '错位'
+  })
+  orca.query = async (args) => {
+    if (args[1] !== 'chats') {
+      return
+    }
+    orca.query = () => {}
+    const latest = JSON.parse(await readFile(file, 'utf8'))
+    latest.tasks[0].subtasks[0].dispatches = ['d1']
+    await writeFile(file, JSON.stringify(latest))
+  }
+  await assert.rejects(worker!.request('acceptance.sendBack', request), fails('stale'))
+  assert.equal(messages.length, 0)
+  const saved = await worker!.request('acceptance.sendBack', request)
+  assert.equal(messages.at(-1)?.chat, 'chat-d')
+  assert.equal(saved.subtasks![0].activity.at(-1)?.sendBack?.detour, undefined)
+})
+
 test('核对之后到发起发送命令之前不再读别的：发送前最后读完的是任务数据', async () => {
   const { id } = await seed()
   const request = await panelRequest(id)
@@ -609,12 +653,15 @@ test('核对之后到发起发送命令之前不再读别的：发送前最后�
   assert.equal(log[log.indexOf('send') - 1], `readFile ${join(dir, 'tasks.json')}`)
 })
 
-test('打回记录多出的 home 字段：别的改动写回时保留，是否已打回的判断不受影响', async () => {
+test('打回记录多出的 detour 字段：别的改动写回时保留，是否已打回的判断不受影响', async () => {
   const { id } = await seed()
   orca.chats = []
   await send(id)
   const updated = await worker!.request('tasks.update', { id, patch: { title: '改个名' } })
-  assert.equal(updated.activity.find((entry) => entry.sendBack)?.sendBack?.home, 'gone')
+  assert.equal(
+    updated.activity.find((entry) => entry.sendBack)?.sendBack?.detour,
+    '发到主会话：父任务指派的会话已关闭或删除'
+  )
   assert.deepEqual((await panelRequest(id)).caseIds, [])
 })
 

@@ -1,14 +1,10 @@
 // 通知的数据读写：锁内占住一条、记下发送结果。这里不调用宿主。
-import { dispatchIdsFor, type Relation } from '../domain/dispatch-view'
-import {
-  assignedChat,
-  buildPassMessage,
-  nextNotice,
-  setNotice,
-  type NoticeSlot
-} from '../domain/pass-notice'
+import { chatRoute } from '../domain/chat-route'
+import { dispatchIdsFor } from '../domain/dispatch-view'
+import { buildPassMessage, nextNotice, setNotice, type NoticeSlot } from '../domain/pass-notice'
 import type { PassNotice, SubTask, Task } from '../domain/task-model'
 import type { TaskFileStore } from '../storage/task-file-store'
+import type { readRouting } from './routing-reader'
 import type { Delivery, NoticeMessage } from './pass-notify-send'
 
 export type Claim = NoticeSlot & {
@@ -18,14 +14,16 @@ export type Claim = NoticeSlot & {
   message: NoticeMessage
 }
 
+type Routing = Awaited<ReturnType<typeof readRouting>>
+
 function claimOn(
   task: Task,
   slot: NoticeSlot,
   at: string,
-  relations: readonly Relation[]
+  { relations, routing }: Routing
 ): { task: Task; claim: Claim } {
   const sub = task.subtasks!.find((item) => item.id === slot.subId)!
-  const { reason: _, home: __, ...previous } = sub.activity[slot.index].notice!
+  const { reason: _, ...previous } = sub.activity[slot.index].notice!
   const bot = (sub.assignee ?? task.assignee)!
   const notice: PassNotice = { ...previous, state: 'sending', bot, triedAt: at }
   const dispatches = dispatchIdsFor(task, sub.id, relations)
@@ -37,7 +35,7 @@ function claimOn(
       taskId: task.id,
       key: sub.key,
       notice,
-      message: { bot, chat: assignedChat(task, sub), title: subject, body }
+      message: { bot, route: chatRoute(task, sub, routing), title: subject, body }
     }
   }
 }
@@ -48,11 +46,7 @@ const replaceSub = (task: Task, next: SubTask): Task => ({
 })
 
 /** 在锁内整理全部通知并占住一条；没什么可改时不写文件。 */
-export function claimNext(
-  store: TaskFileStore,
-  stopped: () => boolean,
-  relations: readonly Relation[]
-) {
+export function claimNext(store: TaskFileStore, stopped: () => boolean, relations: Routing) {
   return store.transact((data) => {
     const now = Date.now()
     const claims: Claim[] = []
