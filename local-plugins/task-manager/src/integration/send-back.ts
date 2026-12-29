@@ -12,6 +12,7 @@ import { OWNER_NAME, type SendBackRecord, type Task } from '../domain/task-model
 import { errorCode } from '../type-guards'
 import { fail, findTask, mutateTask, notFound, reason, type WorkerContext } from '../worker-shared'
 import { cachedCases } from './acceptance-case-loader'
+import { evidencePlaces } from './acceptance-projects'
 import { acceptanceStatus, watchStarts } from './acceptance-runner'
 import { listRuns, runShots } from './acceptance-runs'
 import { boundedOrca, lookupOrca } from './bounded-orca'
@@ -221,6 +222,7 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
     const status = await acceptanceStatus(checked)
     // 查会话期间可能又派了 worker。
     const latestRouting = (await readRouting(dataDir)).routing
+    const evidence = await evidencePlaces(dataDir, [acceptance])
     const task = await findTask(context, request.taskId)
     const target = locate(task, request.subId)
     const bot = recipient(target)
@@ -229,6 +231,8 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
       target.item.id !== owner.item.id ||
       !latest ||
       !sameRegistration(latest, request) ||
+      // 项目目录换了，上面按旧目录查的证据目录就不对了。
+      (evidence.projects.length > 0 && latest.workdir !== acceptance.workdir) ||
       bot !== addressee ||
       JSON.stringify(routeOf(task, target.subId, latestRouting)) !== JSON.stringify(route)
     ) {
@@ -266,7 +270,8 @@ export async function sendBack(context: WorkerContext, request: SendBackRequest)
       cases,
       evidenceDir: status.run?.evidenceDir ?? '',
       marksPath: join(dataDir, 'acceptance-manual', `${target.item.id}.json`),
-      dispatches: dispatchIdsFor(task, target.subId, relations)
+      dispatches: dispatchIdsFor(task, target.subId, relations),
+      evidence
     })
     if (deadline - Date.now() < SEND_MIN_MS) {
       throw notSent('准备时间过长，请再点一次')

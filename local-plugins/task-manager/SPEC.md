@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.25.4`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.26.1`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -305,7 +305,8 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 - 用例目录（0.13.0）：项目字段 `casesDir`（`schemaVersion` 仍为 1，旧文件缺省按 `cases`，读取时不改写）。须为相对目录、各级只含 `[a-z0-9._-]`、最后一级 `cases`，`erp-docs` 只能是 `qa/automation/cases`，且 `HEAD` 里是目录。环境配置：一般仓库查 `<用例目录上一级>/envs/<profile>.json`；`erp-docs` 查 Runner 指定版本的 `qa/automation/scripts/envs/<profile>.json`（Runner 是网址时不查）。登记、`tasks.json`、`run.json` 仍用 `:cases/<用例>`；读清单、`request.json` 与 `--acceptance-ref` 用 `:<用例目录>/<用例>`；比对 `result.json`（及命令读 `request.json`）时忽略 `cases/` 前的上级目录。保存设置后清单缓存作废。场景表列名后允许带一段括号说明。
 - 认项目：有 `workdir` 取包含它的最深根目录（先解析软链接），仓库名不一致 `project_mismatch`；没有则仓库名唯一时认；否则 `project_unset`。执行不读 `~/.qa`，建议值才读。
 - 用例清单：从项目设置的用例仓库的登记提交读 `manifest.json` 与 `acceptance.md`；用例编号重复按清单格式不对处理。
-- 执行：独立进程组运行 `bin/acceptance-launcher.mjs <执行目录>`，把项目设置指定版本的 Runner 克隆到临时目录（用例仓库位置经本次执行的 `repos.json` 与 `QA_REPOS_FILE` 传入）执行 `accept.mjs run --evidence-root <执行目录>/evidence`；取值作为独立参数传递（`node --` 避免 Node 截走 `--env-file`）。状态只由执行目录文件与进程存活得出；停止前确认进程组里有命令行带本次 `runId` 的进程。
+- 执行：独立进程组运行 `bin/acceptance-launcher.mjs <执行目录>`，把项目设置指定版本的 Runner 克隆到临时目录（用例仓库位置经本次执行的 `repos.json` 与 `QA_REPOS_FILE` 传入）执行 `accept.mjs run --evidence-root <证据根>`（证据根见下一条）；取值作为独立参数传递（`node --` 避免 Node 截走 `--env-file`）。状态只由执行目录文件与进程存活得出；停止前确认进程组里有命令行带本次 `runId` 的进程。
+- 证据目录（0.26.0）：项目字段 `evidenceDir`（`schemaVersion` 仍为 1，旧文件缺省空串，读取时不改写）；填写须为绝对路径或 `~` 开头、无控制字符、已存在时是目录。有效证据目录（0.26.1）= 填的值，没填则 `<项目 root>/.qa/evidence`，只在 `evidenceDirOf` 计算，默认值不写进设置。开始时把有效目录记进 `request.json` 与 `run.json` 的 `evidenceRoot` 并作为证据根；没记的旧记录仍从 `<执行目录>/evidence` 读。记了 `evidenceRoot` 的执行只认 `output.log` 第一行 `run_id=<用例名>-<14 位时间>-<随机>` 同名的证据子目录，格式不合或没有则按没跑成；规则在 `bin/task-gate.mjs` 的 `evidenceRuns`，面板与命令共用。终端结果读旧位置 `~/qa-evidence`（只读回退）加认出项目的有效证据目录，认不出只读旧位置，位置取文件实际所在目录。指派、指派子任务、打回消息末尾按登记认项目写过程文件位置（认不出列出全部有设置的项目及其有效目录；一个项目设置都没有或设置读不出来才不写）。
 - 状态：停止 > Runner 未退出且进程在 `running` > 已退出且有一致的 `result.json`（按 `outcome`；PASS 但退出码不是 0 / 3 按 `blocked`）> `blocked`。启动脚本在 Runner 退出时立即写 `exit.json`，之后才清理临时克隆。
 - 结果：面板与终端的权威结果取结束时间最新的（`source`），都没有才显示 `_local` 自测。
 
@@ -393,7 +394,7 @@ T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人�
 验收用例页（点「验收」进入，替换整个面板）：‹ 返回 → 代码与用例版本 → [开始验收 / 停止 / 重新验收]、进度与用时
 → 整体结果 → 逐条用例（失败的带原因首行，点开看场景与完整原因）
 顶部显示所属项目根目录；项目没设置时给「去设置」（按任务预填，保存后回到用例页），对不上时给「查看设置」
-验收设置页（列表顶部的齿轮进入）：项目列表、旧配置「核对并保存」（只预填）→ 编辑页：八项设置、识别（只填空着的）、
+验收设置页（列表顶部的齿轮进入）：项目列表、旧配置「核对并保存」（只预填）→ 编辑页：九项设置、识别（只填空着的）、
 保存（出错写在对应项下面）、删除（二次确认）；未保存的内容重开面板仍在
 验收设置页项目列表下方「验收同步」：「待补记（N）」每条一框（子任务编号和标题、派发标题或编号、结束时间与完成方式、「补记」），底部「全部补记」；
 「已补记（N）」同样逐条「撤销」与「全部撤销」；都不二次确认。没有待补记写「没有需要补记的验收」。操作中所有按钮不可点；部分失败写「成功 N 条」「失败 M 条」，

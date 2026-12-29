@@ -54,7 +54,7 @@ async function setup(root: string) {
   })
   const envFile = join(root, 'e.env')
   await writeFile(envFile, '')
-  await saveProject(join(root, 'data'), {
+  const project = await saveProject(join(root, 'data'), {
     project: {
       root,
       qaName: 'q',
@@ -80,7 +80,11 @@ async function setup(root: string) {
   const pluginDir = join(import.meta.dirname, '..', '..')
   const start = (options: Partial<Parameters<typeof startAcceptance>[1]> = {}) =>
     startAcceptance(target, { pluginDir, ...options })
-  return { target, start, runs: join(target.dataDir, 'acceptance-runs') }
+  const configure = (evidenceDir: string) =>
+    saveProject(target.dataDir, { id: project.id, project: { ...project, evidenceDir } })
+  const moveRoot = (dir: string) =>
+    saveProject(target.dataDir, { id: project.id, project: { ...project, root: dir } })
+  return { target, start, configure, moveRoot, runs: join(target.dataDir, 'acceptance-runs') }
 }
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {
@@ -269,6 +273,102 @@ test('截图：只认本次执行目录里的普通图片；请求里的越权�
     const failing = () => Promise.reject(new Error('no viewer'))
     assert.equal(await codeOf(openShot(target, shot, failing)), 'open_failed')
   } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('开始时的有效证据目录记进执行记录，清空、改根目录后以前各次不变；启动失败不删里面的东西', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'acc-test-'))
+  let stop: (() => Promise<unknown>) | undefined
+  try {
+    const { target, start, configure, moveRoot, runs } = await setup(root)
+    stop = () => stopAcceptance(target)
+    const shared = join(root, '证据 甲')
+    await mkdir(join(shared, 'demo', 'work'), { recursive: true })
+    await writeFile(join(shared, 'demo', 'work', 'TASK.md'), 'x')
+    await configure(shared)
+    const read = async (runId: string, file: string) =>
+      JSON.parse(await readFile(join(runs, runId, file), 'utf8'))
+
+    const first = (await start()).runId
+    await stop()
+    await configure('')
+    const second = (await start()).runId
+    await stop()
+    const moved = join(root, 'moved')
+    await mkdir(moved)
+    await moveRoot(moved)
+    const third = (await start()).runId
+    await stop()
+    for (const [runId, dir] of [
+      [first, shared],
+      [second, join(root, '.qa', 'evidence')],
+      [third, join(moved, '.qa', 'evidence')]
+    ]) {
+      assert.equal((await read(runId, 'run.json')).evidenceRoot, dir)
+      assert.equal((await read(runId, 'request.json')).evidenceRoot, dir)
+    }
+
+    await configure(shared)
+    const failing = start({
+      writeRecord: async () => {
+        throw new Error('磁盘满了')
+      }
+    })
+    assert.equal(await codeOf(failing), 'start_failed')
+    assert.equal(await readFile(join(shared, 'demo', 'work', 'TASK.md'), 'utf8'), 'x')
+    assert.equal((await readdir(runs)).length, 3)
+  } finally {
+    await stop?.()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('终端结果：读有效证据目录（没填用默认位置）并回退旧位置，权威优先、同类取最新，位置是实际目录', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'acc-test-'))
+  const saved = process.env.ORCA_TASK_MANAGER_EVIDENCE_DIR
+  try {
+    const { target, configure } = await setup(root)
+    const legacy = join(root, 'legacy')
+    const shared = join(root, 'shared')
+    process.env.ORCA_TASK_MANAGER_EVIDENCE_DIR = legacy
+    const put = async (base: string, name: string, local: boolean, finished: number) => {
+      const dir = join(base, ...(local ? ['_local'] : []), 'demo', name)
+      await mkdir(dir, { recursive: true })
+      const [repo, sha] = target.acceptance.products[0].split('=')
+      await writeFile(
+        join(dir, 'result.json'),
+        JSON.stringify({
+          acceptance_ref: target.acceptance.ref,
+          product_commits: [{ repo, sha }],
+          final_status: 'PASS',
+          // 搬过目录的旧证据记的还是搬之前的路径。
+          evidence_dir: '/gone/old',
+          finished_at: `2026-12-29T0${finished}:00:00.000Z`
+        })
+      )
+      return dir
+    }
+    const shown = async () => (await readAcceptanceResult(target))?.evidenceDir
+    const old = await put(legacy, 'a', true, 1)
+    const fresh = await put(shared, 'b', true, 2)
+    assert.equal(await shown(), old)
+    const byDefault = await put(join(root, '.qa', 'evidence'), 'e', true, 5)
+    assert.equal(await shown(), byDefault)
+    await configure(shared)
+    assert.equal(await shown(), fresh)
+    const newer = await put(legacy, 'c', true, 3)
+    assert.equal(await shown(), newer)
+    const authoritative = await put(shared, 'd', false, 0)
+    assert.equal(await shown(), authoritative)
+    const elsewhere = { ...target, acceptance: { ...target.acceptance, workdir: '/nowhere' } }
+    assert.equal((await readAcceptanceResult(elsewhere))?.evidenceDir, newer)
+  } finally {
+    if (saved === undefined) {
+      delete process.env.ORCA_TASK_MANAGER_EVIDENCE_DIR
+    } else {
+      process.env.ORCA_TASK_MANAGER_EVIDENCE_DIR = saved
+    }
     await rm(root, { recursive: true, force: true })
   }
 })

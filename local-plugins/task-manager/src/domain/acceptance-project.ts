@@ -10,7 +10,8 @@ export const PROJECT_FIELDS = [
   'profile',
   'envFile',
   'runnerSource',
-  'runnerSha'
+  'runnerSha',
+  'evidenceDir'
 ] as const
 
 export type ProjectField = (typeof PROJECT_FIELDS)[number]
@@ -23,7 +24,8 @@ export const FIELD_LABELS: Record<ProjectField, string> = {
   profile: '环境配置名',
   envFile: '环境变量文件',
   runnerSource: '验收脚本仓库',
-  runnerSha: '验收脚本版本'
+  runnerSha: '验收脚本版本',
+  evidenceDir: '证据目录'
 }
 
 export const DEFAULT_CASES_DIR = 'cases'
@@ -40,6 +42,14 @@ export function normalizeCasesDir(value: unknown): unknown {
   }
   // 只有 `/` 时保留，让检查按绝对路径报错。
   return (value ?? '').trim().replace(/(?<=[^/])\/+$/, '') || DEFAULT_CASES_DIR
+}
+
+/** 保存前整理填写值：去首尾空白；没带这一项等于没填。非字符串原样交给检查。 */
+export function normalizeEvidenceDir(value: unknown): unknown {
+  if (value === undefined) {
+    return ''
+  }
+  return typeof value === 'string' ? value.trim() : value
 }
 
 /** 只看写法的问题；没问题返回空串。 */
@@ -68,7 +78,8 @@ export const emptyDraft = (): AcceptanceProjectDraft => ({
   profile: '',
   envFile: '',
   runnerSource: '',
-  runnerSha: ''
+  runnerSha: '',
+  evidenceDir: ''
 })
 
 export const isPlainText = (value: unknown): value is string =>
@@ -81,8 +92,9 @@ export function formatProblem(draft: unknown): string {
   }
   for (const field of PROJECT_FIELDS) {
     const value = draft[field]
-    // 用例目录的内容由 casesDirProblem 按自己的顺序报。
-    if (typeof value !== 'string' || (value === '' && field !== 'casesDir')) {
+    // 用例目录的内容由 casesDirProblem 按自己的顺序报；证据目录可以不填。
+    const optional = field === 'casesDir' || field === 'evidenceDir'
+    if (typeof value !== 'string' || (value === '' && !optional)) {
       return `${FIELD_LABELS[field]}：请填写`
     }
     if (field !== 'casesDir' && CONTROL.test(value)) {
@@ -103,16 +115,17 @@ export function formatProblem(draft: unknown): string {
     : `${FIELD_LABELS.runnerSha}：应为 40 位小写十六进制提交号`
 }
 
-/** 0.12.0 及之前存的项目没有用例目录。 */
-export type StoredProject = Omit<AcceptanceProject, 'casesDir'> & { casesDir?: string }
+/** 0.12.0 及之前存的项目没有用例目录，0.25.4 及之前的没有证据目录。 */
+export type StoredProject = Omit<AcceptanceProject, 'casesDir' | 'evidenceDir'> & {
+  casesDir?: string
+  evidenceDir?: string
+}
 
 export function isStoredProject(value: unknown): value is StoredProject {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.updatedAt === 'string' &&
-    formatProblem(
-      value.casesDir === undefined ? { ...value, casesDir: DEFAULT_CASES_DIR } : value
-    ) === ''
+    formatProblem({ casesDir: DEFAULT_CASES_DIR, evidenceDir: '', ...value }) === ''
   )
 }

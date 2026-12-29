@@ -44,10 +44,11 @@ export async function readProjects(dataDir: string): Promise<AcceptanceProject[]
   if (!Array.isArray(projects) || !projects.every(isStoredProject)) {
     throw corrupt('项目内容格式不对')
   }
-  // 旧文件缺用例目录：只在内存里补上，读取不改写文件。
+  // 旧文件缺用例目录、证据目录：只在内存里补上，读取不改写文件。
   return projects.map((project) => ({
     ...project,
-    casesDir: project.casesDir ?? DEFAULT_CASES_DIR
+    casesDir: project.casesDir ?? DEFAULT_CASES_DIR,
+    evidenceDir: project.evidenceDir ?? ''
   }))
 }
 

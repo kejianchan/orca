@@ -62,7 +62,7 @@ try {
         '--env-file',
         request.envFile,
         '--evidence-root',
-        join(runDir, 'evidence')
+        request.evidenceRoot
       ],
       { ...process.env, TMPDIR: temp }
     )

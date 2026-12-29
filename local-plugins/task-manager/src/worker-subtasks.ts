@@ -18,13 +18,13 @@ import { HandoffError, hostCanHandoff } from './integration/orca-host-handoff'
 import { removePlans } from './storage/plan-store'
 import { errorCode } from './type-guards'
 import {
+  assignContext,
   fail,
   findTask,
   handoff,
   mutateTask,
   newId,
   reason,
-  shotPathIn,
   syncCli,
   type WorkerContext
 } from './worker-shared'
@@ -123,11 +123,9 @@ export function registerSubtaskHandlers(context: WorkerContext): void {
           `准备状态回写命令失败，未发送，任务未改动：${reason(error)}`
         )
       }
-      const message = buildSubtaskMessage(current, sub, {
-        bot: name,
-        scriptPath,
-        shotPath: shotPathIn(context.store().dataDir)
-      })
+      const owner = sub.acceptance ? sub : current
+      const assign = await assignContext(context.store().dataDir, name, scriptPath, [owner])
+      const message = buildSubtaskMessage(current, sub, assign)
       const { chatId } = await handoff(orca, sub.key, {
         bot: name,
         title: message.subject,

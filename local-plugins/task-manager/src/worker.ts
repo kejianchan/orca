@@ -33,13 +33,13 @@ import {
   withShots
 } from './worker-shots'
 import {
+  assignContext,
   fail,
   handoff,
   mutateTask,
   newId,
   notFound,
   reason,
-  shotPathIn,
   syncCli,
   type WorkerContext,
   type WorkerDeps
@@ -276,11 +276,9 @@ export default function activate(orca: OrcaWorkerApi): void {
           `准备状态回写命令失败，未发送，任务未改动：${reason(error)}`
         )
       }
-      const message = buildAssignMessage(current, {
-        bot: name,
-        scriptPath,
-        shotPath: shotPathIn(store().dataDir)
-      })
+      const items = current.acceptance ? [current] : (current.subtasks ?? [])
+      const context = await assignContext(store().dataDir, name, scriptPath, items)
+      const message = buildAssignMessage(current, context)
       const { chatId } = await handoff(orca, current.key, {
         bot: name,
         title: message.subject,

@@ -34,7 +34,8 @@ const found: AcceptanceProjectDraft = {
   profile: 'orca',
   envFile: '/Users/demo/.qa/demo.env',
   runnerSource: 'https://example.com/home/runner.git',
-  runnerSha: '3'.repeat(40)
+  runnerSha: '3'.repeat(40),
+  evidenceDir: ''
 }
 
 let panel: TestPanel | undefined

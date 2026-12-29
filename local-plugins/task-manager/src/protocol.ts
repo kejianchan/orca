@@ -325,6 +325,7 @@ declare module 'orca' {
       output: {
         projects: AcceptanceProject[]
         suggestions: AcceptanceProjectDraft[]
+        home?: string
         error?: string
       }
     }

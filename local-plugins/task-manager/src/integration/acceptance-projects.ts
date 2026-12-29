@@ -1,7 +1,7 @@
 // 项目验收设置的保存、删除，以及按登记认项目。
 import { randomBytes } from 'node:crypto'
 import { open, stat } from 'node:fs/promises'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import {
   ERP_DOCS,
   ERP_DOCS_CASES_DIR,
@@ -11,8 +11,11 @@ import {
   emptyDraft,
   formatProblem,
   normalizeCasesDir,
+  normalizeEvidenceDir,
   type ProjectField
 } from '../domain/acceptance-project'
+import { parseAcceptanceRef } from '../domain/acceptance'
+import type { EvidencePlaces } from '../domain/evidence-note'
 import type { AcceptanceProject, AcceptanceProjectDraft, AcceptanceRef } from '../domain/task-model'
 import {
   ProjectsCorruptError,
@@ -68,7 +71,11 @@ async function isReadableFile(path: string): Promise<boolean> {
 
 async function checkProject(input: unknown): Promise<AcceptanceProjectDraft> {
   const record: Record<string, unknown> = isRecord(input)
-    ? { ...input, casesDir: normalizeCasesDir(input.casesDir) }
+    ? {
+        ...input,
+        casesDir: normalizeCasesDir(input.casesDir),
+        evidenceDir: normalizeEvidenceDir(input.evidenceDir)
+      }
     : {}
   const problem = formatProblem(isRecord(input) ? record : input)
   if (problem) {
@@ -82,6 +89,14 @@ async function checkProject(input: unknown): Promise<AcceptanceProjectDraft> {
   draft.root = absolute('root', draft.root)
   draft.qaPath = absolute('qaPath', draft.qaPath)
   draft.envFile = absolute('envFile', draft.envFile)
+  if (draft.evidenceDir) {
+    // 可以还不存在：第一次验收时由验收脚本建。
+    draft.evidenceDir = absolute('evidenceDir', draft.evidenceDir)
+    const found = await stat(draft.evidenceDir).catch(() => null)
+    if (found && !found.isDirectory()) {
+      throw invalid('evidenceDir', '这个路径已存在但不是目录')
+    }
+  }
   for (const field of ['root', 'qaPath'] as const) {
     if (!(await isDirectory(draft[field]))) {
       throw invalid(field, '目录不存在')
@@ -124,6 +139,10 @@ async function checkProject(input: unknown): Promise<AcceptanceProjectDraft> {
   }
   return draft
 }
+
+/** 有效证据目录：填了用填的，没填用项目根目录下的 .qa/evidence（默认值不写进设置文件）。 */
+export const evidenceDirOf = ({ root, evidenceDir }: AcceptanceProject): string =>
+  evidenceDir || join(root, '.qa', 'evidence')
 
 let saves = 0
 
@@ -220,4 +239,32 @@ export async function findProject(
     )
   }
   return deepest.project
+}
+
+/**
+ * 消息里要写的证据目录。acceptances 是这条消息对应的登记：认出一个项目就只写它，
+ * 一个都认不出列出全部有设置的项目；一个项目设置都没有、或设置读不出来时不写。
+ */
+export async function evidencePlaces(
+  dataDir: string,
+  acceptances: readonly (AcceptanceRef | null | undefined)[]
+): Promise<EvidencePlaces> {
+  const projects = await readProjects(dataDir).catch(() => [])
+  const matched = new Map<string, AcceptanceProject>()
+  for (const acceptance of acceptances) {
+    const repo = acceptance && parseAcceptanceRef(acceptance.ref)?.repo
+    // 对应不到项目按认不出处理。
+    const project = repo ? await findProject(dataDir, acceptance, repo).catch(() => null) : null
+    if (project) {
+      matched.set(project.id, project)
+    }
+  }
+  const found = [...matched.values()]
+  return {
+    list: found.length !== 1,
+    projects: (found.length > 0 ? found : projects).map((project) => ({
+      root: project.root,
+      evidenceDir: evidenceDirOf(project)
+    }))
+  }
 }

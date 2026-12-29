@@ -92,7 +92,8 @@ function toResult(file: ResultFile, acceptance: AcceptanceRef): AcceptanceResult
     reasons: [...reasonLines(json.blockers), ...reasonLines(json.fail_reasons)].slice(0, 5),
     runId: text(json.run_id),
     finishedAt: text(json.finished_at),
-    evidenceDir: text(json.evidence_dir) || file.dir
+    // 文件实际所在处：证据整个搬过之后，结果里记的还是旧路径。
+    evidenceDir: file.dir
   }
 }
 

@@ -36,6 +36,12 @@ export type FakeRun = {
   pid?: number
   /** 清单里的人工用例编号；null 表示旧版写的记录（没有这个字段）。 */
   manual?: string[] | null
+  /** 写在多次执行共用的证据目录里（项目配置了证据目录时的记录）。 */
+  evidenceRoot?: string
+  /** Runner 给本次的编号，即证据目录名。 */
+  evidenceId?: string
+  /** output.log 原文；缺省是打印了 evidenceId 的那一行。 */
+  output?: string
 }
 
 export async function writeFakeRun(dataDir: string, fake: FakeRun): Promise<RunRecord> {
@@ -52,11 +58,16 @@ export async function writeFakeRun(dataDir: string, fake: FakeRun): Promise<RunR
     startedAt: fake.startedAt ?? '2026-12-22T01:00:00.000Z',
     pid: fake.pid ?? 99999999,
     cases: ids.map((id) => ({ id, title: id, scenario: null, reportName: id, tapName: '' })),
-    ...(fake.manual === null ? {} : { manual: fake.manual ?? [] })
+    ...(fake.manual === null ? {} : { manual: fake.manual ?? [] }),
+    ...(fake.evidenceRoot ? { evidenceRoot: fake.evidenceRoot } : {})
   }
+  const evidenceId = fake.evidenceRoot ? (fake.evidenceId ?? 'demo-20261229000000-000001') : 'r1'
   const dir = join(dataDir, 'acceptance-runs', record.runId)
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, 'run.json'), JSON.stringify(record))
+  if (fake.evidenceRoot) {
+    await writeFile(join(dir, 'output.log'), fake.output ?? `run_id=${evidenceId}  模式=x\n`)
+  }
   const marker = JSON.stringify({ at: '2026-12-22T02:00:00.000Z' })
   if (fake.stopped) {
     await writeFile(join(dir, 'stopped.json'), marker)
@@ -71,7 +82,8 @@ export async function writeFakeRun(dataDir: string, fake: FakeRun): Promise<RunR
   if (fake.statuses !== null) {
     const statuses = fake.statuses ?? Object.fromEntries(ids.map((id) => [id, 'passed']))
     const [repo, sha] = (fake.resultProduct ?? registration.products[0]).split('=')
-    const out = join(dir, 'evidence', ...(fake.local ? ['_local'] : []), 'demo', 'r1')
+    const base = fake.evidenceRoot ?? join(dir, 'evidence')
+    const out = join(base, ...(fake.local ? ['_local'] : []), 'demo', evidenceId)
     await mkdir(out, { recursive: true })
     await writeFile(
       join(out, 'result.json'),

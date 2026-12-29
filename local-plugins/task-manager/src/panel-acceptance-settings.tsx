@@ -28,7 +28,13 @@ const LABELS: Record<ProjectField, string> = {
   profile: '环境配置',
   envFile: '环境变量文件',
   runnerSource: '验收脚本位置',
-  runnerSha: '验收脚本版本'
+  runnerSha: '验收脚本版本',
+  evidenceDir: '证据目录'
+}
+
+const HINTS: Partial<Record<ProjectField, string>> = {
+  casesDir: '相对用例仓库的目录，默认 cases',
+  evidenceDir: '绝对路径或以 ~ 开头；不填则用「项目根目录/.qa/evidence」'
 }
 
 function Header({ onBack, add }: { onBack: () => void; add: boolean }) {
@@ -148,9 +154,9 @@ function FormView({ form }: { form: ProjectForm }) {
               </Button>
             ) : null}
           </Row>
-          {field === 'casesDir' && error?.field !== field ? (
+          {HINTS[field] && error?.field !== field ? (
             <Text size="xs" muted>
-              相对用例仓库的目录，默认 cases
+              {HINTS[field]}
             </Text>
           ) : null}
           {error?.field === field ? (

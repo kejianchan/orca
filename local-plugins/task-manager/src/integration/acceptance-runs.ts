@@ -1,6 +1,7 @@
 // 执行目录 <数据目录>/acceptance-runs/<runId>/：状态只由这里的文件与进程是否存活得出。
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { evidenceRuns } from '../../bin/task-gate.mjs'
 import type { RunCase } from '../domain/acceptance-cases'
 import { matchesRegistration } from '../domain/acceptance'
 import { judgeRun, outcomeState } from '../domain/acceptance-run'
@@ -22,6 +23,8 @@ export type RunRecord = {
   cases: RunCase[]
   /** 清单里的人工用例编号；旧版写的记录没有。 */
   manual?: string[]
+  /** 开始时的有效证据目录；旧记录没有，证据在执行目录里。 */
+  evidenceRoot?: string
 }
 
 export const runsRoot = (dataDir: string): string => join(dataDir, 'acceptance-runs')
@@ -48,7 +51,8 @@ function isRecordFile(value: unknown): value is RunRecord {
     typeof value.startedAt === 'string' &&
     typeof value.pid === 'number' &&
     Array.isArray(value.products) &&
-    Array.isArray(value.cases)
+    Array.isArray(value.cases) &&
+    (value.evidenceRoot === undefined || typeof value.evidenceRoot === 'string')
   )
 }
 
@@ -66,19 +70,6 @@ export async function listRuns(
     .filter(isRecordFile)
     .filter((record) => record.taskId === taskId && record.itemId === itemId)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-}
-
-/** Runner 在证据根下的目录：权威执行与本地执行两种布局。 */
-async function evidenceRuns(dir: string, caseName: string): Promise<string[]> {
-  const roots = [join(dir, 'evidence', caseName), join(dir, 'evidence', '_local', caseName)]
-  const found = await Promise.all(
-    roots.map(async (root) =>
-      (await readdir(root, { withFileTypes: true }).catch(() => []))
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => join(root, entry.name))
-    )
-  )
-  return found.flat()
 }
 
 async function findResult(record: RunRecord, evidence: readonly string[]) {
@@ -115,9 +106,12 @@ const modifiedAt = async (path: string): Promise<string> =>
 /** 这次执行的截图；只认自动用例。 */
 export async function runShots(dataDir: string, record: RunRecord): Promise<Shots> {
   const dir = join(runsRoot(dataDir), record.runId)
+  const evidence = await evidenceRuns(dir, record)
+  // 只认这个范围内的文件：共用的证据目录里就是本次那一份。
+  const within = record.evidenceRoot ? (evidence[0] ?? dir) : dir
   return listShots(
-    dir,
-    await evidenceRuns(dir, record.caseName),
+    within,
+    evidence,
     record.cases.map((item) => item.id)
   )
 }
@@ -153,7 +147,7 @@ export async function readRun(dataDir: string, record: RunRecord): Promise<Accep
   const dir = join(runsRoot(dataDir), record.runId)
   const { stoppedAt, exit, alive } = await probeRun(dataDir, record)
   // 退出记录之后再读证据，这时 result.json 已经写完。
-  const evidence = await evidenceRuns(dir, record.caseName)
+  const evidence = await evidenceRuns(dir, record)
   const result = await findResult(record, evidence)
   const output = join(dir, 'output.log')
   const run = judgeRun({

@@ -1,15 +1,8 @@
 // 按项目设置读用例、启动 / 停止后台验收、读取结果。
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, rename, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  checkAcceptance,
-  matchResult,
-  panelResult,
-  refIn,
-  type ResultFile
-} from '../domain/acceptance'
+import { checkAcceptance, matchResult, panelResult, refIn } from '../domain/acceptance'
 import type { RunCase } from '../domain/acceptance-cases'
 import type { AcceptanceCase, AcceptanceResult, AcceptanceRun } from '../domain/task-model'
 import type { ShotImage } from '../protocol'
@@ -24,13 +17,13 @@ import { AcceptanceError } from './acceptance-error'
 import { discardRun, launch, removeWorkDir } from './acceptance-launch'
 import { manualView, rememberManualOnly, type ManualView } from './acceptance-marks'
 import { killRunGroup } from './acceptance-process'
-import { findProject } from './acceptance-projects'
+import { evidenceDirOf, findProject } from './acceptance-projects'
+import { terminalResults } from './acceptance-result-files'
 import type { OpenFile } from './open-file'
 import {
   listRuns,
   matchingRecords,
   probeRun,
-  readJson,
   readRun,
   runShots,
   runsRoot,
@@ -45,8 +38,6 @@ async function writeWhole(path: string, text: string): Promise<void> {
   await writeFile(`${path}.tmp`, text)
   await rename(`${path}.tmp`, path)
 }
-
-export const EVIDENCE_DIR_ENV = 'ORCA_TASK_MANAGER_EVIDENCE_DIR'
 
 export async function listAcceptanceCases(target: AcceptanceTarget): Promise<{
   ref: string
@@ -146,6 +137,7 @@ export async function startAcceptance(
       )
       // 开始时的设置写进执行目录：之后改设置不影响这一次。
       const { runnerSource: source, runnerSha: sha, profile, envFile } = project
+      const evidenceRoot = evidenceDirOf(project)
       // 给验收脚本的是带用例目录的完整写法；run.json 仍记登记的短写法。
       const scriptRef = refIn(project.casesDir, ref)
       await writeFile(
@@ -159,7 +151,8 @@ export async function startAcceptance(
           source,
           sha,
           profile,
-          envFile
+          envFile,
+          evidenceRoot
         })
       )
       const launcher = join(options.pluginDir, 'bin', 'acceptance-launcher.mjs')
@@ -173,7 +166,8 @@ export async function startAcceptance(
         startedAt,
         pid,
         cases,
-        manual
+        manual,
+        evidenceRoot
       }
       const write = options.writeRecord ?? writeWhole
       await write(join(runDir, 'run.json'), JSON.stringify(record))
@@ -290,18 +284,6 @@ export async function stopAcceptance(target: AcceptanceTarget): Promise<Acceptan
   return acceptanceStatus(target)
 }
 
-async function readResultFiles(root: string, local: boolean): Promise<ResultFile[]> {
-  const runs = await readdir(root).catch(() => [])
-  const files = await Promise.all(
-    runs.map(async (run): Promise<ResultFile | null> => {
-      const dir = join(root, run)
-      const json = await readJson(join(dir, 'result.json'))
-      return json === null ? null : { json, local, dir }
-    })
-  )
-  return files.filter((file): file is ResultFile => file !== null)
-}
-
 /** 新的在前逐份看，读到第一份有结果的为止；停止与在跑的不算结果。 */
 async function latestPanelResult(
   dataDir: string,
@@ -328,12 +310,8 @@ export async function readAcceptanceResult(
   if (!acceptance || !ref) {
     return undefined
   }
-  const root = process.env[EVIDENCE_DIR_ENV] || join(homedir(), 'qa-evidence')
-  const files = await Promise.all([
-    readResultFiles(join(root, ref.caseName), false),
-    readResultFiles(join(root, '_local', ref.caseName), true)
-  ])
+  const files = await terminalResults(dataDir, acceptance, ref)
   const records = await listRuns(dataDir, taskId, itemId)
   const panel = await latestPanelResult(dataDir, matchingRecords(records, acceptance))
-  return matchResult(acceptance, files.flat(), panel ? [panel] : [])
+  return matchResult(acceptance, files, panel ? [panel] : [])
 }

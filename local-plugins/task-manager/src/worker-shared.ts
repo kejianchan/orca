@@ -1,7 +1,8 @@
 // worker 各组处理器共用的小工具与依赖。
 import { join, resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Task } from './domain/task-model'
+import type { AcceptanceRef, Task } from './domain/task-model'
+import { evidencePlaces } from './integration/acceptance-projects'
 import { installCli } from './integration/cli-installer'
 import type { RunOrca } from './integration/orca-cli'
 import { HandoffError, sendHandoff } from './integration/orca-host-handoff'
@@ -57,8 +58,22 @@ export async function imagesDir(orca: OrcaWorkerApi): Promise<string | null> {
 }
 
 /** 指派消息里写的本机绝对路径；不带 file 是那个任务的截图文件夹。 */
-export function shotPathIn(dataDir: string): (key: string, file?: string) => string {
+function shotPathIn(dataDir: string): (key: string, file?: string) => string {
   return (key, file) => join(resolve(dataDir), 'screenshots', key, file ?? '')
+}
+
+/** 指派消息要用的本机信息；items 是这条消息对应的任务或子任务。 */
+export async function assignContext(
+  dataDir: string,
+  bot: string,
+  scriptPath: string,
+  items: readonly { acceptance?: AcceptanceRef | null }[]
+) {
+  const evidence = await evidencePlaces(
+    dataDir,
+    items.map((item) => item.acceptance)
+  )
+  return { bot, scriptPath, shotPath: shotPathIn(dataDir), evidence }
 }
 
 export async function findTask(context: WorkerContext, id: string): Promise<Task> {

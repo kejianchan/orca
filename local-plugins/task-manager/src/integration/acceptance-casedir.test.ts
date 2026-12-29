@@ -12,12 +12,12 @@ import { DATA_DIR_ENV, createTaskFileStore } from '../storage/task-file-store'
 import { cachedCases, registration } from './acceptance-case-loader'
 import { saveProject } from './acceptance-projects'
 import {
-  EVIDENCE_DIR_ENV,
   acceptanceStatus,
   listAcceptanceCases,
   readAcceptanceResult,
   startAcceptance
 } from './acceptance-runner'
+import { EVIDENCE_DIR_ENV } from './acceptance-result-files'
 import { detectFromRegistration, detectFromRoot, listProjects } from './acceptance-suggest'
 
 const exec = promisify(execFile)
@@ -32,7 +32,9 @@ import { join } from 'node:path'
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1]
 const ref = arg('--acceptance-ref')
 const [repo, sha] = arg('--product').split('=')
-const out = join(arg('--evidence-root'), ref.split('/').at(-1), 'r1')
+const id = ref.split('/').at(-1) + '-20261229000000-000001'
+const out = join(arg('--evidence-root'), ref.split('/').at(-1), id)
+console.log('run_id=' + id)
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'result.json'), JSON.stringify({
   acceptance_ref: ref,
@@ -242,7 +244,9 @@ test('erp-docs：保存、读清单、执行用完整写法；结果在面板、
     state = (await acceptanceStatus(target)).run?.state ?? 'none'
   }
   assert.equal(state, 'passed')
-  const evidence = join(runDir, 'evidence', 'demo', 'r1', 'result.json')
+  // 没填证据目录：写在项目根目录下的 .qa/evidence。
+  const id = 'demo-20261229000000-000001'
+  const evidence = join(root, '.qa', 'evidence', 'demo', id, 'result.json')
   assert.equal(JSON.parse(await readFile(evidence, 'utf8')).acceptance_ref, full)
 
   // 终端跑出的结果同一口径。
