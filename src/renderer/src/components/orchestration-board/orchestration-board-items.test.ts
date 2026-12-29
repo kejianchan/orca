@@ -11,13 +11,13 @@ const store = {
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => store } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
-vi.mock('@/components/bots/BotRow', () => ({
+vi.mock('@/components/bots/sidebar/rows/BotRow', () => ({
   openBotHomePanelFromSidebar: vi.fn((bot: Bot, onOpened: () => void) => {
     calls.push(`home:${bot.id}`)
     onOpened()
   })
 }))
-vi.mock('@/components/bots/items/bot-item-open', () => ({
+vi.mock('@/components/bots/items/opening/bot-item-open', () => ({
   openBotItem: vi.fn((bot: Bot, uid: string) => calls.push(`item:${bot.id}:${uid}`))
 }))
 

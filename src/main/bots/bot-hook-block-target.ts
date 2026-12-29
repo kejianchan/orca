@@ -4,16 +4,16 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
-import { botHome } from '../../shared/bots/bot-home-of'
+import { botHome } from '../../shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { botOfSession } from './bot-session-tabs'
+import { botOfSession } from './chats/bot-session-tabs'
 
 /** A bot's own chat that is not its owner's Home reports to the owner's Home; the Home itself reports to no one. */
 export async function botHookBlockTarget(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Promise<HookBlockBotTarget> {
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   if (!bot) {
     return null
   }
@@ -22,7 +22,7 @@ export async function botHookBlockTarget(
   if (ownerHome && rootOf(ownerHome) === rootOf(sessionId)) {
     return 'is-owner-chat'
   }
-  const { botHomeMailSession } = await import('./bot-mail-chat')
+  const { botHomeMailSession } = await import('./chats/bot-mail-chat')
   const home = await botHomeMailSession(runtime, bot, 'owner')
   const root = rootOf(home)
   if (root === rootOf(sessionId)) {

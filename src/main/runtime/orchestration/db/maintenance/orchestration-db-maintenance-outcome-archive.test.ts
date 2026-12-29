@@ -41,13 +41,13 @@ describe('keeping dispatch outcomes before retention', () => {
   })
 
   function createWorker(objective: string): { runId: string; dispatchId: string } {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective,
       coordinatorHandle: `term_${objective}`,
       coordinatorPaneKey: `tab_${objective}:${PANE_LEAF}`
     })
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    const started = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -136,7 +136,7 @@ describe('keeping dispatch outcomes before retention', () => {
     settle(old.runId, 'completed')
     ageEveryTimestamp()
 
-    const ran = await maintenance(() => archiveSettledDispatchOutcomes(db, store))['prune']()
+    const ran = await maintenance(() => archiveSettledDispatchOutcomes(db, store))['prune'](null)
     expect(ran).toBe(true)
 
     // Retention really removed the dispatch rows.
@@ -161,7 +161,7 @@ describe('keeping dispatch outcomes before retention', () => {
     db.db
       .prepare("UPDATE dispatch_contexts SET status = 'dispatched' WHERE id = ?")
       .run(worker.dispatchId)
-    db.createQuestion({
+    db.questions.createQuestion({
       runId: worker.runId,
       dispatchId: worker.dispatchId,
       askerHandle: 'worker',
@@ -238,7 +238,7 @@ describe('keeping dispatch outcomes before retention', () => {
   it('still completes the prune when keeping outcomes fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const beforeRetire = vi.fn().mockRejectedValue(new Error('disk full'))
-    expect(await maintenance(beforeRetire)['prune']()).toBe(true)
+    expect(await maintenance(beforeRetire)['prune'](null)).toBe(true)
     expect(beforeRetire).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('keeping dispatch outcomes'),
@@ -269,7 +269,7 @@ describe('keeping dispatch outcomes before retention', () => {
       undefined,
       () => archiveSettledDispatchOutcomes(db, store)
     )
-    expect(await instance['prune']()).toBe(true)
+    expect(await instance['prune'](null)).toBe(true)
     expect((await store.list())[0].finalState?.status).toBe('completed')
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('settled Run retention failed'),

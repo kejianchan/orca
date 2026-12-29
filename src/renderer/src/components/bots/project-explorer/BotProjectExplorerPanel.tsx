@@ -26,8 +26,8 @@ import { detectLanguage } from '../../../../../shared/editor-language/editor-lan
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import { useBotForWorkspace } from '../bot-workspace'
-import { BotProjectMark } from '../BotProjectPicker'
+import { useBotForWorkspace } from '../../../lib/bots/workspaces/bot-workspace'
+import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import {
   botProjectExplorerPathChain,
   botProjectExplorerRelativePath,

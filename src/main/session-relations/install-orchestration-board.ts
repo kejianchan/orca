@@ -17,19 +17,19 @@ export function installOrchestrationBoard(
 ): void {
   installSessionRelationSubscription(runtime, paths.userData)
   installDispatchWorkspaceReopen(runtime, store)
-  setSessionRelationDispatchSource(() => runtime.getExistingOrchestrationDb())
+  setSessionRelationDispatchSource(() => runtime.parts.orchestration.getExistingOrchestrationDb())
   setSessionRelationBoardSource(runtimeSessionRelationBoardSource(runtime))
   setChatReviewSource({
-    db: () => runtime.getOrchestrationDb(),
+    db: () => runtime.parts.orchestration.getOrchestrationDb(),
     isHomeChat: (chatSessionId) => {
       const rootOf = createChatOrcaSessionIdResolver()
-      return runtime.bots
+      return runtime.parts.bots.records
         .list()
         .some((bot) => bot.chatSessionId && rootOf(bot.chatSessionId) === chatSessionId)
     }
   })
   setReportFolderPathSource(
-    (id) => runtime.requireStore().getFolderWorkspace?.(id)?.folderPath ?? null
+    (id) => runtime.parts.host.requireStore().getFolderWorkspace?.(id)?.folderPath ?? null
   )
   installReviewChecklistRuntime(runtime, paths)
 }

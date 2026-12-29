@@ -33,8 +33,12 @@ export async function createFollowUpWorld() {
   async function dispatched(link: Link = {}): Promise<string> {
     const { follows = null, status = 'completed', awaiting, creator = null } = link
     const { title = 'Export', subject } = link
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: title })
-    const id = db.createDispatchContext({
+    const task = db.tasks.createTask({
+      runId: 'run_legacy_local',
+      spec: 'export',
+      taskTitle: title
+    })
+    const id = db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: `term_${task.id}`,
       creator: { kind: 'system' },

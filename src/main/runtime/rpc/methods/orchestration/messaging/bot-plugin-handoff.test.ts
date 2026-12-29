@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { BotPluginHandoff } from '../../../../../../shared/rpc-contract/bots-plugin-handoff-params'
 import { offersReplyHint } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { BOT_PLUGIN_HANDOFF_METHOD } from '../../bots-plugin-handoff'
@@ -12,19 +12,19 @@ import { botRequestRecord } from './bot-request-record'
 import { tellSender } from './bot-request-sender-notice'
 
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (original) =>
@@ -68,7 +68,7 @@ const job = { bot: 'docs', subject: 'Task 7: update the guide', body: 'Please up
 it('opens a new chat on the bot with a handoff from the plugin', async () => {
   const result = await handoff(job)
   expect(result).toEqual({ sent: true, chatId: DOCS_REQUEST, messageId: expect.any(String) })
-  const stored = mail.db.getMessageById(result.sent ? result.messageId : '')!
+  const stored = mail.db.inbox.getMessageById(result.sent ? result.messageId : '')!
   expect(stored.from_handle).toBe(PLUGIN_FROM)
   expect(stored.to_handle).toBe(`orca_session_id:${DOCS_REQUEST}`)
   expect(stored.type).toBe('handoff')
@@ -79,9 +79,9 @@ it('opens a new chat on the bot with a handoff from the plugin', async () => {
   // The bot reads which plugin sent it and that nothing answers it by mail.
   expect(stored.payload).toContain('plugin \\"Task Manager\\" (local.task-manager)')
   expect(stored.payload).toContain('does not receive replies')
-  const banner = formatMessageBanner(stored, { peerMail: mail.db })
+  const banner = formatMessageBanner(stored, { senderRecords: mail.db })
   expect(banner).not.toMatch(/\[Reply:|orchestration reply --id/)
-  expect(offersReplyHint(PLUGIN_FROM)).toBe(false)
+  expect(offersReplyHint(PLUGIN_FROM, 'handoff')).toBe(false)
 })
 
 it('answers a missing bot, a paused bot and bots turned off as distinct refusals', async () => {
@@ -91,7 +91,7 @@ it('answers a missing bot, a paused bot and bots turned off as distinct refusals
   })
   mail.bots[1] = makeTestBot({ ...mail.bots[1], paused: true })
   await expect(handoff(job)).resolves.toMatchObject({ sent: false, reason: 'bot-paused' })
-  vi.mocked(mail.runtime.bots.enabled).mockReturnValue(false)
+  vi.mocked(mail.runtime.parts.bots.records.enabled).mockReturnValue(false)
   await expect(handoff(job)).resolves.toMatchObject({ sent: false, reason: 'bots-disabled' })
   expect(messageCount()).toBe(0)
 })
@@ -130,7 +130,7 @@ it('refuses the bot replying to the plugin with a clear reason, and stores nothi
 
 it('tells a plugin sender nothing when the request ends without an answer', async () => {
   const result = await handoff(job)
-  const request = mail.db.getMessageById(result.sent ? result.messageId : '')!
+  const request = mail.db.inbox.getMessageById(result.sent ? result.messageId : '')!
   const before = messageCount()
   expect(tellSender(mail.runtime, mail.db, request, 'unanswered', 'ended')).toBe(true)
   const after = messageCount()

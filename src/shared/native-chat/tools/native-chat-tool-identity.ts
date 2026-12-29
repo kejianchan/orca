@@ -18,6 +18,8 @@ export type NativeChatGeneratedScreen = {
 }
 
 export type NativeChatToolMetadata = {
+  /** Clipped task labels cannot reliably identify the same task in another snapshot. */
+  taskInputShortened?: true
   mcpIdentity?: NativeChatMcpIdentity
   exitCode?: number
   durationMs?: number
@@ -26,6 +28,9 @@ export type NativeChatToolMetadata = {
   outputImagePaths?: string[]
   /** Designs the call made; their pictures are also listed in `outputImagePaths`. */
   generatedScreens?: NativeChatGeneratedScreen[]
+  /** The same for a call that read an image file; separate because older clients draw
+   *  `outputImagePaths` in place of the file. */
+  readImagePaths?: string[]
 }
 
 /** A block names its app's journal row; the host keeps where the app is stored. */

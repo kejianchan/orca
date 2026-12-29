@@ -26,7 +26,7 @@ export function remindBlockedSession(
 ): HookBlockReminderTarget | null {
   const { sessionId, taskId, itemId } = facts
   const id = `msg_hookblock_remind_${shortHash([sessionId, taskId ?? itemId])}`
-  if (db.getMessageById(id)) {
+  if (db.inbox.getMessageById(id)) {
     return null
   }
   const [owner] = chatWorkerDispatches(sessionId, db)
@@ -42,7 +42,7 @@ export function remindBlockedSession(
     taskId && PLAIN_TASK_ID.test(taskId)
       ? `background task or subagent ${taskId}`
       : 'background task or subagent'
-  const sent = db.insertMessage({
+  const sent = db.messages.insertMessage({
     id,
     from: HOOK_BLOCK_REMINDER_SENDER,
     to,

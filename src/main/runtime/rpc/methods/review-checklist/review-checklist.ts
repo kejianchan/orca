@@ -12,7 +12,7 @@ import {
 } from '../../../../../shared/rpc-contract/review-checklist-params'
 import { expandTildeSelector } from '../../../../../shared/session-relations/review-checklist-home-path'
 import { normalizeSessionRelationWorkspaceId } from '../../../../../shared/session-relations/session-relation-workspace-id'
-import { botOfCaller } from '../../../../bots/bot-of-caller'
+import { botOfCaller } from '../../../../bots/access/bot-of-caller'
 import { getReviewChecklistDb } from '../../../../session-relations/review-checklist-db'
 import { listReviews, showReview } from '../../../../session-relations/review-checklist-read'
 import { getReviewChecklistRuntime } from '../../../../session-relations/review-checklist-runtime'
@@ -35,7 +35,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 type Resolved = { key: string; name: string }
 
 async function resolveWorkspace(selector: string, context: RpcContext): Promise<Resolved> {
-  const worktree = await context.runtime.showManagedWorktree(
+  const worktree = await context.runtime.parts.catalog.showManagedWorktree(
     expandTildeSelector(selector, homedir()),
     undefined,
     {
@@ -75,6 +75,7 @@ export const REVIEW_CHECKLIST_METHODS = [
     name: 'reviewChecklist.submit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ReviewChecklistSubmit,
     handler: (params, context) =>
       refusing(async () => {
@@ -112,11 +113,12 @@ export const REVIEW_CHECKLIST_METHODS = [
     name: 'reviewChecklist.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ReviewChecklistList,
     handler: (params, context) =>
       refusing(async () => {
         const sources = {
-          repos: context.runtime.listVisibleRepos(),
+          repos: context.runtime.parts.catalog.listVisibleRepos(),
           groups: context.runtime.listVisibleProjectGroups(),
           folders: context.runtime.listVisibleFolderWorkspaces()
         }
@@ -139,6 +141,7 @@ export const REVIEW_CHECKLIST_METHODS = [
     name: 'reviewChecklist.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ReviewChecklistShow,
     handler: (params, context) =>
       refusing(async () =>
@@ -154,6 +157,7 @@ export const REVIEW_CHECKLIST_METHODS = [
     name: 'reviewChecklist.progress',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ReviewChecklistProgress,
     handler: (params, context) =>
       refusing(async () =>
@@ -172,6 +176,7 @@ export const REVIEW_CHECKLIST_METHODS = [
     name: 'reviewChecklist.import',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ReviewChecklistImport,
     handler: (params, context) =>
       refusing(async () => {

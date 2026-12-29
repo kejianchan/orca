@@ -3,7 +3,7 @@ import type { OrchestrationAccessRuleInput } from '../access/orchestration-metho
 import { AcceptParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { botOfCaller } from '../../../../../bots/bot-of-caller'
+import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import {
   acceptSessionRelationDispatch,
   MAX_ACCEPT_NOTE_LENGTH
@@ -36,8 +36,8 @@ export function acceptAccess({
       { effectsApplied: false }
     )
   }
-  const db = ctx.runtime.getOrchestrationDb()
-  const dispatch = db.getDispatchContextById(params.dispatch)
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
+  const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
   const callerSession = session?.orcaSessionId ?? null
   const ownWorker =
     dispatch !== undefined &&
@@ -104,6 +104,7 @@ export const ORCHESTRATION_ACCEPT_METHOD = defineOrchestrationMethod({
   name: 'orchestration.accept',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: AcceptParams,
   access: {
     kind: 'writes',
@@ -121,7 +122,7 @@ export const ORCHESTRATION_ACCEPT_METHOD = defineOrchestrationMethod({
     }
     const undo = params.undo === true
     const result = await acceptSessionRelationDispatch(
-      runtime.getOrchestrationDb(),
+      runtime.parts.orchestration.getOrchestrationDb(),
       getSessionRelationStore(getAppEnvironment().getPath('userData')),
       {
         dispatchId: params.dispatch,

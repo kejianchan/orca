@@ -1,6 +1,6 @@
 // What the Orchestration Board shows beside a dispatch's state, read fresh on each board read and never stored in the
 // relation records: the worker's live agent status and the bot items the dispatch works for.
-import type { BotItemStatus } from '../bots/bot-items'
+import type { BotItemStatus } from '../bots/items/bot-items'
 import type { OrchestrationSessionWorkerActivity } from '../orchestration-session-workers'
 
 /** A dispatch's worker as its execution host sees it now; only for dispatches that may still have a live worker. */

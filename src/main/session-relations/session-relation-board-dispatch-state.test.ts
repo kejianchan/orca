@@ -33,13 +33,13 @@ describe('board facts from live dispatch rows', () => {
   })
 
   function createWorker(objective: string): { runId: string; dispatchId: string } {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective,
       coordinatorHandle: `term_${objective}`,
       coordinatorPaneKey: `tab_${objective}:${PANE_LEAF}`
     })
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    const started = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -77,7 +77,7 @@ describe('board facts from live dispatch rows', () => {
            creator_pane_key = NULL WHERE id = ?`
       )
       .run('coordinator-chat', worker.dispatchId)
-    const { message } = db.createQuestion({
+    const { message } = db.questions.createQuestion({
       runId: worker.runId,
       dispatchId: worker.dispatchId,
       askerHandle: 'worker',
@@ -104,13 +104,13 @@ describe('board facts from live dispatch rows', () => {
         .run(dispatchId)
     }
     // A finished Dispatch still asks: its worker keeps talking to the coordinator after reporting.
-    const { message } = db.createQuestion({
+    const { message } = db.questions.createQuestion({
       runId: asked.runId,
       dispatchId: asked.dispatchId,
       askerHandle: 'worker',
       question: 'Which year?'
     })
-    const settled = db.createQuestion({
+    const settled = db.questions.createQuestion({
       runId: answered.runId,
       dispatchId: answered.dispatchId,
       askerHandle: 'worker',
@@ -143,7 +143,7 @@ describe('board facts from live dispatch rows', () => {
     db.db
       .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
       .run(continued.dispatchId)
-    const followUpTask = db.createTask({ spec: 'more work', runId: continued.runId })
+    const followUpTask = db.tasks.createTask({ spec: 'more work', runId: continued.runId })
     db.db
       .prepare(
         `INSERT INTO dispatch_contexts (id, run_id, task_id, status, follow_up_of_dispatch_id)
@@ -175,7 +175,7 @@ describe('board facts from live dispatch rows', () => {
         'UPDATE tasks SET result = ? WHERE id = (SELECT task_id FROM dispatch_contexts WHERE id = ?)'
       )
       .run(JSON.stringify({ awaiting: 'review' }), worker.dispatchId)
-    const followUpTask = db.createTask({ spec: 'more work', runId: worker.runId })
+    const followUpTask = db.tasks.createTask({ spec: 'more work', runId: worker.runId })
     db.db
       .prepare(
         `INSERT INTO dispatch_contexts (id, run_id, task_id, status, follow_up_of_dispatch_id)
@@ -237,8 +237,10 @@ describe('board facts from live dispatch rows', () => {
     db.db
       .prepare("UPDATE worker_dispatches SET state = 'ready' WHERE dispatch_id = ?")
       .run(worker.dispatchId)
-    expect(db.beginWorkerStop(worker.dispatchId, 'runtime_1').disposition).toBe('stopping')
-    expect(db.settleWorkerStop(worker.dispatchId).state).toBe('stopped')
+    expect(db.workerStops.beginWorkerStop(worker.dispatchId, 'runtime_1').disposition).toBe(
+      'stopping'
+    )
+    expect(db.workerStops.settleWorkerStop(worker.dispatchId).state).toBe('stopped')
 
     const [entry] = (await listSessionRelationsWithLiveState(db, store)).relations
     expect(entry.live).toMatchObject({ status: 'failed', failureReason: 'stopped' })

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DispatchReviewNote } from '../../../../../shared/session-relations/dispatch-review-types'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '../../../lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatDispatchReviewRow } from './NativeChatDispatchReviewRow'
 
 function renderRow(

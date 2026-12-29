@@ -45,7 +45,7 @@ beforeEach(() => {
     botIdOf: () => 'b1',
     botNameOf: () => 'Bot',
     sendMail: (mail) => {
-      const sent = db.insertMessage({
+      const sent = db.messages.insertMessage({
         ...mail,
         type: 'worker_done',
         priority: mail.priority === 'high' ? 'high' : 'normal'
@@ -73,7 +73,7 @@ afterEach(() => {
 })
 
 const workerDone = () =>
-  db.insertMessage({
+  db.messages.insertMessage({
     from: 'term_worker',
     to: HOME_ADDRESS,
     subject: 'Done',
@@ -84,7 +84,7 @@ const workerDone = () =>
   })
 
 const hookNotice = () =>
-  db.insertMessage({
+  db.messages.insertMessage({
     from: 'term_other',
     to: HOME_ADDRESS,
     subject: 'Input blocked by hook',
@@ -169,7 +169,7 @@ it('records a blocked mail in the owner chat as a banner, and sends it again as 
     }
   })
   // The stored message keeps the real path.
-  expect(db.getMessageById(done.id)?.body).toContain(homedir())
+  expect(db.inbox.getMessageById(done.id)?.body).toContain(homedir())
 
   const outcome = await resendBoardDispatch(null, {} as never, dispatches, {
     id: record.id,
@@ -177,7 +177,7 @@ it('records a blocked mail in the owner chat as a banner, and sends it again as 
     text: 'Edited body'
   })
   expect(outcome).toMatchObject({ ok: true, sent: 1 })
-  const resent = db.getMessageById(dispatches.get(record.id)?.resentAs ?? '')
+  const resent = db.inbox.getMessageById(dispatches.get(record.id)?.resentAs ?? '')
   expect(resent).toMatchObject({
     from_handle: 'term_worker',
     to_handle: HOME_ADDRESS,

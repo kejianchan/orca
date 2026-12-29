@@ -4,13 +4,13 @@ import { folderIdOfSelector } from '../../../../shared/workspace/identity/worksp
 import { normalizeSessionRelationWorkspaceId } from '../../../../shared/session-relations/session-relation-workspace-id'
 import { createDispatchWorkspaceReopen } from './dispatch-workspace-reopen'
 
-type ReopenRuntime = Pick<
-  OrcaRuntimeService,
-  | 'getExistingOrchestrationDb'
-  | 'onDispatchRowChanged'
-  | 'updateManagedWorktreeMeta'
-  | 'updateFolderWorkspace'
->
+type ReopenRuntime = Pick<OrcaRuntimeService, 'updateFolderWorkspace'> & {
+  parts: {
+    orchestration: Pick<OrcaRuntimeService['parts']['orchestration'], 'getExistingOrchestrationDb'>
+    crew: Pick<OrcaRuntimeService['parts']['crew'], 'onDispatchRowChanged'>
+    workspaces: Pick<OrcaRuntimeService['parts']['workspaces'], 'updateManagedWorktreeMeta'>
+  }
+}
 type ReopenStore = Pick<Store, 'getWorktreeMeta' | 'getFolderWorkspaces'>
 
 /** Moves a workspace marked done or todo back to in-progress when a new dispatch places a worker in it. */
@@ -20,15 +20,15 @@ export function installDispatchWorkspaceReopen(
 ): () => void {
   const reopen = createDispatchWorkspaceReopen({
     readDispatch: (dispatchId) => {
-      const db = runtime.getExistingOrchestrationDb()
-      const dispatch = db?.getDispatchContextById(dispatchId)
+      const db = runtime.parts.orchestration.getExistingOrchestrationDb()
+      const dispatch = db?.dispatches.getDispatchContextById(dispatchId)
       if (!db || !dispatch) {
         return null
       }
       return {
         active: dispatch.status === 'pending' || dispatch.status === 'dispatched',
         worktreeId: normalizeSessionRelationWorkspaceId(
-          db.getWorkerDispatch(dispatchId)?.worktree_id
+          db.workerDispatches.getWorkerDispatch(dispatchId)?.worktree_id
         )
       }
     },
@@ -43,8 +43,12 @@ export function installDispatchWorkspaceReopen(
       const folderId = folderIdOfSelector(worktreeId)
       return folderId
         ? runtime.updateFolderWorkspace(folderId, { workspaceStatus })
-        : runtime.updateManagedWorktreeMeta(`id:${worktreeId}`, { workspaceStatus }, undefined)
+        : runtime.parts.workspaces.updateManagedWorktreeMeta(
+            `id:${worktreeId}`,
+            { workspaceStatus },
+            undefined
+          )
     }
   })
-  return runtime.onDispatchRowChanged(reopen.dispatchChanged)
+  return runtime.parts.crew.onDispatchRowChanged(reopen.dispatchChanged)
 }

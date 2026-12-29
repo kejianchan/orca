@@ -32,13 +32,13 @@ describe('worker workspace backfill', () => {
   })
 
   function createWorker(objective: string, worktreeId: string | null): string {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective,
       coordinatorHandle: `term_${objective}`,
       coordinatorPaneKey: `tab_${objective}:${PANE_LEAF}`
     })
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    const started = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,

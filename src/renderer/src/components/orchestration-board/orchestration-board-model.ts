@@ -10,7 +10,7 @@ import type {
 } from '../../../../shared/session-relations/session-relation-types'
 import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
 import type { Bot } from '../../../../shared/bot-types'
-import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
+import { resolveWorkspaceAgent } from '../../../../shared/bots/work/workspace-agent-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { indexSessions, sessionTime } from './orchestration-board-session-index'
 import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'

@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
+import { BOT_WORK_CHOICE_DEFAULTS } from '../../shared/bots/settings/bot-work-choices'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { createBotTurnNotes, type BotTurnNoteSources } from './bot-turn-notes'
-import { BOT_WORK_NOTE_TIMEOUT_MS } from './bot-work-record'
+import { createBotTurnNotes, type BotTurnNoteSources } from './turns/bot-turn-notes'
+import { BOT_WORK_NOTE_TIMEOUT_MS } from './work/bot-work-record'
 
 const ownerMessage: AgentJournalMessageItem = {
   kind: 'message',
@@ -17,6 +18,7 @@ function notes(pendingReviews: NonNullable<BotTurnNoteSources['pendingReviews']>
     recentChats: async () => null,
     activeWork: async () => ({ key: '', text: '' }),
     bot: () => ({ shares: [] }),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     routeIdleItems: () => undefined,
     pendingReviews
   })

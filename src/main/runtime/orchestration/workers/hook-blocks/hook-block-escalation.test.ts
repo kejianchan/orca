@@ -31,15 +31,15 @@ let notified: string[]
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'hook-block-'))
   db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'ship it',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: COORDINATOR
   })
   runId = run.id
-  const task = db.createTask({ runId, spec: 'fix the build' })
-  dispatchId = db.createDispatchContext({
+  const task = db.tasks.createTask({ runId, spec: 'fix the build' })
+  dispatchId = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: formatOrcaSessionAddress(WORKER),
     creator: { kind: 'session', orcaSessionId: COORDINATOR },

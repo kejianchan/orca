@@ -27,6 +27,6 @@ export type MobileNativeChatToolRunProps = {
   viewedImages?: React.ReactNode
   /** Opens the message's actions from a generated screen. */
   onLongPress?: () => void
-  /** In an opened turn the turn's line already says what the run did, so its steps list without a header. */
+  /** Opened turns list steps directly unless a command shares a run with other calls. */
   flat?: boolean
 }

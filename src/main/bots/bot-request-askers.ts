@@ -1,6 +1,6 @@
 // Whom a bot request is for, as the receiving bot reads it ("your owner", "Dana on Slack").
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 
 type Askers = { askers: BotRequestAsker[]; askedBy?: BotRequestAsker[] }
 

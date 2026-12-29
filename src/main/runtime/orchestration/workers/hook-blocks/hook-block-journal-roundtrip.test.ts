@@ -145,14 +145,14 @@ function dispatcherEscalation(name = 'store') {
 
 /** A notice this feature already wrote for WORKER, so a later delivery of it can be recognised. */
 async function writeNotice(): Promise<string> {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'ship it',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: COORDINATOR
   })
-  const task = db.createTask({ runId: run.id, spec: 'fix the build' })
-  const dispatchId = db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: run.id, spec: 'fix the build' })
+  const dispatchId = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: formatOrcaSessionAddress(WORKER),
     creator: { kind: 'session', orcaSessionId: COORDINATOR },

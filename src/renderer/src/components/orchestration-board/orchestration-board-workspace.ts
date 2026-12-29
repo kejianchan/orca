@@ -3,9 +3,9 @@
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultWorktreeCompactPath,
-  buildAiVaultSessionWorktreeMap,
-  type AiVaultSessionOwnerRepo
+  createAiVaultSessionWorktreeResolver
 } from '../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionOwnerRepo } from '../../../../shared/ai-vault/session-display/ai-vault-session-worktree-candidates'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -104,7 +104,7 @@ export function buildBoardWorkspaceCatalog(args: {
   }
   return {
     byKey,
-    owners: aiVaultSessionOwnerWorkspaces(args.worktrees, args.folders),
+    owners: aiVaultSessionOwnerWorkspaces(args.worktrees, args.folders, null),
     repos: args.repos
   }
 }
@@ -145,34 +145,41 @@ function namedWorkspace(node: BoardNode): string | null {
 /**
  * Per board node id, where it runs: the workspace its record or chat names, else the workspace whose folder holds its
  * working directory (the longest match, so a branch folder registered as its own workspace wins over its parent).
- * A node with neither is absent.
+ * Workspaces sharing that folder are told apart by where the conversation dispatched from, else by the pane holding
+ * it; with neither, only the directory is shown. A node with no workspace and no directory is absent.
  */
 export function resolveBoardWorkspaces(
   roots: readonly BoardRoot[],
-  catalog: BoardWorkspaceCatalog
+  catalog: BoardWorkspaceCatalog,
+  paneOwnerWorkspaceId?: (session: AiVaultSession) => string | null
 ): Map<string, BoardNodeWorkspace> {
   const out = new Map<string, BoardNodeWorkspace>()
-  const byCwd: { nodeId: string; session: AiVaultSession }[] = []
+  const byCwd: { nodeId: string; session: AiVaultSession; dispatchedFrom?: string }[] = []
   for (const root of roots) {
     walkBoardNode(root.node, (node) => {
       const key = boardWorkspaceKey(namedWorkspace(node))
       if (key) {
         out.set(node.id, workspaceByKey(key, catalog))
       } else if (node.session?.cwd?.trim()) {
-        byCwd.push({ nodeId: node.id, session: node.session })
+        const dispatchedFrom = node.children
+          .map((child) => child.latest?.parentWorkspaceId)
+          .findLast(Boolean)
+        byCwd.push({ nodeId: node.id, session: node.session, dispatchedFrom })
       }
     })
   }
   if (byCwd.length === 0) {
     return out
   }
-  const owned = buildAiVaultSessionWorktreeMap({
-    sessions: byCwd.map((entry) => entry.session),
+  const resolveWorktree = createAiVaultSessionWorktreeResolver({
     repos: catalog.repos,
     worktrees: catalog.owners
   })
-  for (const { nodeId, session } of byCwd) {
-    const key = boardWorkspaceKey(owned.get(session.id)?.worktreeId)
+  for (const { nodeId, session, dispatchedFrom } of byCwd) {
+    const owner = dispatchedFrom
+      ? normalizeWorkspaceSessionKeyToWorkspaceId(physicalWorkspaceOf(dispatchedFrom))
+      : paneOwnerWorkspaceId?.(session)
+    const key = boardWorkspaceKey(resolveWorktree(session, owner)?.worktreeId)
     if (key) {
       out.set(nodeId, workspaceByKey(key, catalog))
       continue

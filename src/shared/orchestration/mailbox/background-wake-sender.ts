@@ -1,5 +1,5 @@
 import { isPluginSender } from './plugin-sender'
-import { BOT_ITEM_MAIL_SENDER } from '../../bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../bots/items/bot-item-mail-sender'
 
 export const AUTOMATION_RUN_OWNER_NOTICE_SENDER = 'orca:automations'
 export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
@@ -17,8 +17,8 @@ export function storedSenderName(from: string | undefined): string | undefined {
   return isBackgroundWakeSender(from) ? BACKGROUND_WAKE_SENDER : from
 }
 
-/** Whether mail from this sender gets a `[Reply: ...]` line: Orca's own system senders and plugins take no reply. */
-export function offersReplyHint(from: string | undefined): boolean {
+/** Whether mail gets a `[Reply: ...]` line: Orca's system senders and plugins have no reply route. */
+export function offersReplyHint(from: string | undefined, _type?: string): boolean {
   return (
     !isPluginSender(from) &&
     from !== BOT_ITEM_MAIL_SENDER &&

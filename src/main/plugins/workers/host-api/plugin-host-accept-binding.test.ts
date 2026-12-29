@@ -9,6 +9,7 @@ import {
   type AppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
 import SyncDatabase from '../../../sqlite/sync-database'
+import type { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
 import { getDispatchAcceptance } from '../../../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { getSessionRelationStore } from '../../../session-relations/session-relation-store'
 import { pluginRuntimeDelegate } from '../../runtime/plugin-runtime-binding'
@@ -47,12 +48,18 @@ it('records and removes the acceptance as the calling plugin', async () => {
     recordedAt: 1
   })
   const runtime = {
-    getOrchestrationDb: () => ({ db: sql }),
-    resolveActiveWorktreeContext: vi.fn(),
-    listTerminals: vi.fn(),
-    sendTerminal: vi.fn(),
-    dispatchPluginNotification: vi.fn(),
-    listAgentTasksByPaneKey: () => ({})
+    parts: {
+      events: { mobileNotifications: { dispatchPlugin: vi.fn() } },
+      host: { requireStore: () => ({ getSettings: () => ({}) }) },
+      crew: { listAgentTasksByPaneKey: () => ({}) },
+      input: { sendTerminal: vi.fn() },
+      orchestration: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acceptance reads only the SQL handle.
+        getOrchestrationDb: () => ({ db: sql }) as unknown as OrchestrationDb
+      },
+      queries: { listTerminals: vi.fn() },
+      workers: { resolveActiveWorktreeContext: vi.fn() }
+    }
   }
   const services = bindPluginHostServices({
     delegate: pluginRuntimeDelegate(runtime, () => []),

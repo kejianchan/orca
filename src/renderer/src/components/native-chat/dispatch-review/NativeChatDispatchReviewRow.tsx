@@ -2,7 +2,7 @@ import { Check, CircleCheck, CornerDownRight, MessageSquare, Undo2 } from 'lucid
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { DispatchReviewNote } from '../../../../../shared/session-relations/dispatch-review-types'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '../../../lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
   NATIVE_CHAT_TIMELINE_ROW_CLASS

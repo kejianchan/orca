@@ -6,6 +6,8 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import { setAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { getDispatchAcceptance } from '../../../../orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
+import { readReviewDecisions } from '../../../../orchestration/db/dispatch-acceptance/dispatch-review-store'
+import { isOpenDelivery, readDeliveryFacts } from '../../../../../session-relations/delivery-chain'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
 import {
@@ -56,18 +58,20 @@ const visible = new Set<string>()
 function finished(
   sessionId: string,
   awaiting: 'review' | 'reply',
-  creator: Parameters<typeof h.db.createStartingWorkerDispatch>[0]['creator']
+  creator: Parameters<typeof h.db.workerStarts.createStartingWorkerDispatch>[0]['creator'],
+  /** A question the worker asked before reporting, and nobody answered. */
+  question?: string
 ) {
   h.records.set(sessionId, sessionRecord(sessionId))
-  const { dispatch, task } = h.db.createStartingWorkerDispatch({
+  const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
     taskSpec: 'Export orders',
     taskRunId: runId,
     creator,
     maxDepth: 3,
     startOptions: { agent: 'claude' },
-    runtimeEpoch: h.runtime.getRuntimeId()
+    runtimeEpoch: h.runtime.parts.host.getRuntimeId()
   })
-  h.db.prepareStartingWorkerAuthority({
+  h.db.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: mintStructuredWorkerHandle(),
     paneKey: mintStructuredWorkerPaneKey(sessionId),
@@ -81,9 +85,17 @@ function finished(
   h.db.db
     .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
     .run(sessionId, dispatch.id)
-  h.db.markWorkerDispatchReady(dispatch.id)
+  h.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   visible.add(sessionId)
-  h.db.settleWorkerReport({
+  if (question) {
+    h.db.questions.createQuestion({
+      runId,
+      dispatchId: dispatch.id,
+      askerHandle: `dispatch:${dispatch.id}`,
+      question
+    })
+  }
+  h.db.workerReports.settleWorkerReport({
     taskId: task.id,
     dispatchId: dispatch.id,
     outcome: 'succeeded',
@@ -116,8 +128,10 @@ beforeEach(async () => {
   visible.add(SESSION_X)
   h = createSessionCallerHarness(hostRef, () => ({ present: true, sessionIds: [...visible] }))
   h.records.set(SESSION_X, sessionRecord(SESSION_X))
-  const accepted: Pick<StructuredAgentSessionHost, 'send' | 'isSessionTabVisible'> = {
-    isSessionTabVisible: (sessionId) => visible.has(sessionId),
+  const accepted: Pick<StructuredAgentSessionHost, 'send'> & {
+    tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
+  } = {
+    tabs: { isSessionTabVisible: (sessionId) => visible.has(sessionId) },
     send: async (_caller, request) => ({
       ok: true,
       replayed: false,
@@ -147,7 +161,7 @@ beforeEach(async () => {
     })
   })
   const git = { path: '/work/x', head: 'abc', branch: 'main', isBare: false, isMainWorktree: false }
-  vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue({
+  vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue({
     ...git,
     git,
     id: WORKSPACE_X,
@@ -166,13 +180,15 @@ beforeEach(async () => {
     sortOrder: 0,
     lastActivityAt: 0
   })
-  vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-  vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+  vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+  vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
     supported: true
   })
-  vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-    visible.add(input.sessionId)
-  })
+  vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+    async (input) => {
+      visible.add(input.sessionId)
+    }
+  )
   runId = idOf(
     resultOf(
       await h.dispatch(
@@ -199,7 +215,7 @@ it('refuses a follow-up that states nothing about a waiting delivery, and starts
 
   expect(await send(dispatchId)).toMatchObject({ ok: false, error: { code: 'review_required' } })
   expect(getFollowUpDispatch(h.db, dispatchId)).toBeUndefined()
-  expect(h.db.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
+  expect(h.db.inbox.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
 })
 
 it('records the stated acceptance once the follow-up started and says how to undo it', async () => {
@@ -215,14 +231,38 @@ it('records the stated acceptance once the follow-up started and says how to und
   expect(getDispatchAcceptance(h.db, dispatchId)?.note).toBe('随续派「Round two」记录')
 })
 
+it('leaves nothing waiting or accepted on a dispatch whose question is answered late', async () => {
+  const creator = { kind: 'session', orcaSessionId: SESSION_X } as const
+  const dispatchId = finished(WORKER, 'reply', creator, 'Which format?')
+  const questionId = h.db.inbox
+    .getAllMessages(`run:${runId}`)
+    .find(({ type }) => type === 'question')!.id
+
+  resultOf(
+    await h.dispatch(
+      orchestrationRequest(
+        'orchestration.reply',
+        { from: ADDRESS_X, id: questionId, body: 'CSV' },
+        { sessionId: SESSION_X }
+      )
+    )
+  )
+
+  await vi.waitFor(() => expect(getFollowUpDispatch(h.db, dispatchId)).toBeDefined())
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(getDispatchAcceptance(h.db, dispatchId)).toBeUndefined()
+  expect(readReviewDecisions(h.db, [dispatchId])).toEqual(new Map())
+  expect(isOpenDelivery(readDeliveryFacts(h.db, [dispatchId]), dispatchId)).toBe(false)
+})
+
 it("adds a helper's open decision after the report of the worker that sent it", () => {
   const parent = finished(WORKER, 'review', { kind: 'session', orcaSessionId: SESSION_X })
-  const row = h.db.getDispatchContextById(parent)!
+  const row = h.db.dispatches.getDispatchContextById(parent)!
   const helper = finished(HELPER, 'reply', { kind: 'session', orcaSessionId: WORKER })
   h.db.db
     .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
     .run(row.id, helper)
-  const report = h.db.insertMessage({
+  const report = h.db.messages.insertMessage({
     runId,
     from: `dispatch:${parent}`,
     to: `run:${runId}`,
@@ -231,7 +271,7 @@ it("adds a helper's open decision after the report of the worker that sent it", 
     payload: JSON.stringify({ dispatchId: parent })
   })
 
-  const banner = formatMessageBanner(report, { peerMail: h.db })
+  const banner = formatMessageBanner(report, { senderRecords: h.db })
 
   expect(banner).toContain('[Orca] 1 decision')
   expect(banner).toContain(`CSV or Excel (dispatch ${helper})`)

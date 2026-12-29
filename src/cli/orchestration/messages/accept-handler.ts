@@ -43,7 +43,7 @@ export const ORCHESTRATION_ACCEPT_HANDLER: Record<string, CommandHandler> = {
         "This Orca doesn't support orchestration accept yet. Update Orca, or mark the dispatch on the Orchestration Board."
       )
     }
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const note = flags.has('note') ? await readTextOrFileFlag(flags, cwd, 'note', false) : undefined
     const result = await client.call<AcceptReceiptView>('orchestration.accept', {
       dispatch: getRequiredStringFlag(flags, 'dispatch'),

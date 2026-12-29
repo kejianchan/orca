@@ -11,11 +11,11 @@ export async function stopPluginOrchestrationWorker(
   runtime: OrcaRuntimeService,
   dispatchId: string
 ): Promise<PluginStopResult> {
-  const db = runtime.getOrchestrationDb()
-  if (db.getFederatedDispatch(dispatchId)) {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  if (db.federatedDispatches.getFederatedDispatch(dispatchId)) {
     return { ok: false, reason: 'remote' }
   }
-  if (!db.getWorkerDispatch(dispatchId)) {
+  if (!db.workerDispatches.getWorkerDispatch(dispatchId)) {
     return { ok: false, reason: 'unknown' }
   }
   try {

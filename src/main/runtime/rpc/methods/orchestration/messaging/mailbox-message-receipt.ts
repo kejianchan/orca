@@ -7,8 +7,8 @@ import type { OrchestrationSessionCaller } from '../../../../orchestration/addre
 import { getMessagesByIds } from '../../../../orchestration/db/messages/messages-by-id'
 import { replyFollowUp } from './reply-follow-up'
 import { helperDecisionsNote } from '../../../../orchestration/mailbox/formatting/helper-decisions-note'
-import { botItemOfReport } from '../../../../../bots/bot-item-report-fact'
-import type { BotItemReportFact } from '../../../../../../shared/bots/bot-item-report-hint'
+import { botItemOfReport } from '../../../../../bots/items/bot-item-report-fact'
+import type { BotItemReportFact } from '../../../../../../shared/bots/items/bot-item-report-hint'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
 // Hide read/sequence, pointer_* and sender_pane_key: they are runtime delivery plumbing, not caller mailbox truth.
@@ -60,7 +60,7 @@ export function deliveryReceipt(args: {
       response.formatted = batch.messages
         .map((message, index) =>
           formatMessageBanner(message, {
-            peerMail: args.db,
+            senderRecords: args.db,
             followUp: saved.messages[index]?.follow_up
           })
         )
@@ -85,7 +85,7 @@ export function deliveryReceipt(args: {
       ? {
           formatted:
             batch?.messages
-              .map((message) => formatMessageBanner(message, { peerMail: args.db }))
+              .map((message) => formatMessageBanner(message, { senderRecords: args.db }))
               .join('\n\n') ?? ''
         }
       : {})
@@ -103,8 +103,19 @@ export function acknowledgedOnlyReceipt(
   }
 }
 
+/** A check that names a Dispatch its caller completed: it reads nothing, which is no reason to stop. */
+export function finishedDispatchReceipt(
+  mailbox: { runId: string; dispatchId: string },
+  format: boolean
+) {
+  return {
+    ...deliveryReceipt({ mailbox, batch: undefined, acknowledged: undefined, format }),
+    next: `Dispatch ${mailbox.dispatchId} is finished, so check no longer reads its mail. To see mail left there, run your Orca CLI's \`orchestration inbox --terminal dispatch:${mailbox.dispatchId}\`. Run check without --dispatch for your other mail.`
+  }
+}
+
 // A check ends the moment it hands over a batch: that batch's receipt is already final.
-export function handsOverBatch(result: unknown): boolean {
+export function handsOverBatch<T>(result: T): result is T & { deliveryAcknowledged: true } {
   return (
     typeof result === 'object' &&
     result !== null &&
@@ -153,7 +164,7 @@ export function withReplyFollowUps<T>(
       ? {
           formatted: rows
             .flatMap(({ row, followUp }) =>
-              row ? [formatMessageBanner(row, { peerMail: db, followUp })] : []
+              row ? [formatMessageBanner(row, { senderRecords: db, followUp })] : []
             )
             .join('\n\n')
         }
@@ -186,7 +197,7 @@ export async function withReportItems<T>(
     messages.map((message: ReportReceipt) => message.id)
   )
   const items = new Map<string, BotItemReportFact>()
-  const readItem = botItemOfReport(runtime.botItems)
+  const readItem = botItemOfReport(runtime.parts.bots.botItems)
   await Promise.all(
     reports.map(async (message: ReportReceipt) => {
       const row = rows.get(message.id)
@@ -214,7 +225,7 @@ export async function withReportItems<T>(
               return row
                 ? [
                     formatMessageBanner(row, {
-                      peerMail: db,
+                      senderRecords: db,
                       followUp: message.follow_up,
                       reportItem: items.get(message.id)
                     })

@@ -10,6 +10,7 @@ import {
 } from './peer-run-access'
 import { restartResumedCallerHandle } from './restart-resumed-caller'
 import { refusePluginAddressClaim } from './plugin-address-claim'
+import { isRecord } from '#shared/validation/record'
 
 type ParsedParams<TSchema extends ZodType | null> = TSchema extends ZodType
   ? TSchema['_output']
@@ -90,7 +91,12 @@ export function checkOrchestrationAccess<P, G>(
   }
   const scoped =
     caller?.kind === 'peer'
-      ? checkPeerAccess(access, params, ctx.runtime.getOrchestrationDb(), caller)
+      ? checkPeerAccess(
+          access,
+          params,
+          ctx.runtime.parts.orchestration.getOrchestrationDb(),
+          caller
+        )
       : withRestartResumedCaller(access.caller, params, ctx)
   if (access.server && fieldValue(access.server, scoped) !== undefined) {
     refuseServerCallFromPeerRun(ctx, declaredCaller(access.caller, scoped))
@@ -134,10 +140,6 @@ function declaredCaller<P>(
   params: P
 ): string | undefined {
   return field === undefined ? undefined : fieldValue(field, params)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function fieldValue(field: string, params: unknown): string | undefined {

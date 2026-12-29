@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { SessionRelationStore } from '../../../../../session-relations/session-relation-store'
 import type * as RelationStoreModule from '../../../../../session-relations/session-relation-store'
 import { getDispatchAcceptance } from '../../../../orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
@@ -17,6 +18,7 @@ vi.mock('../../../../../session-relations/session-relation-store', async (import
 })
 
 const WORKER = 'term_worker'
+const WORKER_PANE = 'tab_worker:11111111-1111-4111-8111-111111111111'
 
 describe('orchestration.accept', () => {
   const harness = createOrchestrationRpcHarness()
@@ -26,20 +28,48 @@ describe('orchestration.accept', () => {
   })
   afterAll(() => rmSync(storeDir, { recursive: true, force: true }))
 
+  function createWorkerDispatch(db: OrchestrationDb, taskId: string): DispatchContextRow {
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId,
+      startOptions: {}
+    })
+    db.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: WORKER,
+      paneKey: WORKER_PANE,
+      processIncarnation: `runtime_test:${WORKER}:1`,
+      worktreeId: 'repo::worktree',
+      setupState: 'not_applicable',
+      effects: []
+    })
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    return dispatch
+  }
+
   /**
    * A worker that reported, after asking a question nobody answered (`asked`, the default), or without asking one.
    * An unanswered question makes the report wait on a reply, whatever the worker declared.
    */
-  async function finishedWithQuestion(awaiting: 'review' | 'reply' | null, asked = true) {
+  async function finishedWithQuestion(
+    awaiting: 'review' | 'reply' | null,
+    asked = true,
+    outcome: 'succeeded' | 'failed' = 'succeeded'
+  ) {
     const { db, runtime, ctx, activeRunId } = harness.setup()
     if (!activeRunId) {
       throw new Error('the harness starts a Run')
     }
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-    const task = db.createTask({ spec: 'investigate' })
-    const dispatch = createRootDispatch(db, task.id, WORKER)
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
+      handle === WORKER ? WORKER_PANE : handle === 'term_coord' ? harness.coordinatorPaneKey : null
+    )
+    const task = db.tasks.createTask({ spec: 'investigate' })
+    // Only a dispatch with a worker of its own can be continued by a late answer.
+    const dispatch = createWorkerDispatch(db, task.id)
     const question = asked
-      ? db.createQuestion({
+      ? db.questions.createQuestion({
           runId: activeRunId,
           dispatchId: dispatch.id,
           askerHandle: WORKER,
@@ -55,7 +85,7 @@ describe('orchestration.accept', () => {
         payload: JSON.stringify({
           taskId: task.id,
           dispatchId: dispatch.id,
-          outcome: 'succeeded',
+          outcome,
           ...(awaiting ? { awaiting } : {})
         })
       },
@@ -64,25 +94,42 @@ describe('orchestration.accept', () => {
     return { db, ctx, dispatch, question }
   }
 
-  it('refuses a reply to the closed question with send and accept as the next steps', async () => {
+  it("takes the coordinator's late answer to a cleanly finished worker, accepting nothing", async () => {
     const { db, ctx, dispatch, question } = await finishedWithQuestion('review')
     if (!question) {
       throw new Error('the worker asked a question')
     }
-    expect(db.getQuestion(question.id)?.status).toBe('closed')
+    expect(db.questions.getQuestion(question.id)?.status).toBe('closed')
+    await harness.call(
+      'orchestration.reply',
+      { id: question.id, body: 'Yes', from: 'term_coord' },
+      ctx
+    )
+    expect(db.questions.getQuestion(question.id)).toMatchObject({
+      status: 'answered',
+      answer_body: 'Yes'
+    })
+    expect(getDispatchAcceptance(db, dispatch.id)).toBeUndefined()
+  })
+
+  it('still refuses a reply to the closed question of a worker that reported failure', async () => {
+    const { db, ctx, dispatch, question } = await finishedWithQuestion(null, true, 'failed')
+    if (!question) {
+      throw new Error('the worker asked a question')
+    }
     const messagesBefore = db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
     await expect(
       harness.call('orchestration.reply', { id: question.id, body: 'Yes', from: 'term_coord' }, ctx)
     ).rejects.toMatchObject({
       code: 'dispatch_inactive',
       message: expect.stringContaining(
-        `Question ${question.id} was closed when Dispatch ${dispatch.id} finished (its report waits on the user's reply)`
+        `Question ${question.id} was closed when Dispatch ${dispatch.id} finished`
       ),
-      data: { effectsApplied: false, awaiting: 'reply', dispatchId: dispatch.id }
+      data: { effectsApplied: false, dispatchId: dispatch.id }
     })
     await expect(
       harness.call('orchestration.reply', { id: question.id, body: 'Yes', from: 'term_coord' }, ctx)
-    ).rejects.toThrow(`orca orchestration accept --dispatch ${dispatch.id}`)
+    ).rejects.toThrow(`orca orchestration send --to dispatch:${dispatch.id}`)
     expect(db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual(messagesBefore)
   })
 
@@ -111,12 +158,6 @@ describe('orchestration.accept', () => {
       ctx
     )
     expect(again).toMatchObject({ duplicate: true, acceptance: { note: 'Looks right' } })
-    // Once accepted, the closed question's refusal stops offering accept.
-    const refusal = await harness
-      .call('orchestration.reply', { id: question.id, body: 'Yes', from: 'term_coord' }, ctx)
-      .catch((error: unknown) => error)
-    expect(String(refusal)).toContain(`was closed when Dispatch ${dispatch.id} finished, so`)
-    expect(String(refusal)).not.toContain('accept --dispatch')
 
     const undone = await harness.call(
       'orchestration.accept',

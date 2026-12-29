@@ -1,6 +1,6 @@
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
+import { BotItemStatusIcon } from '@/components/bots/items/status/BotItemStatusIcon'
 import type { BoardNode } from './orchestration-board-model'
 import type { BoardWorkerHint } from './orchestration-board-worker-hint'
 import { boardItemStatusLabel, boardNodeItems } from './orchestration-board-items'

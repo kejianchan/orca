@@ -15,7 +15,7 @@ import { useAiVaultPanelWorkspace } from '../right-sidebar/ai-vault/scope/use-ai
 import { useAiVaultPanelSessionResume } from '../right-sidebar/ai-vault/session-actions/use-ai-vault-panel-session-resume'
 import { useAiVaultOriginalPaneActions } from '../right-sidebar/ai-vault/session-actions/ai-vault-original-pane-actions'
 import { useAiVaultSessionLaunchActions } from '../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions'
-import { revealAiVaultSessionPath } from '../right-sidebar/ai-vault/session-actions/ai-vault-session-path-actions'
+import { revealAiVaultSessionPath } from '../../lib/agent-session/history/ai-vault-session-path-actions'
 import type { BoardNode } from './orchestration-board-model'
 import { openBoardNode } from './orchestration-board-open'
 

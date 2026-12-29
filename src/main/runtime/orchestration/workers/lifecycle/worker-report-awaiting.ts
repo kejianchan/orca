@@ -18,7 +18,7 @@ export function reportAwaiting(
   if (outcome !== 'succeeded') {
     return undefined
   }
-  if (!db.hasPendingQuestion(dispatchId)) {
+  if (!db.questions.hasPendingQuestion(dispatchId)) {
     return declared
   }
   if (declared !== 'reply') {

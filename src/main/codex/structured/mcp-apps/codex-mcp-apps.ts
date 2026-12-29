@@ -1,30 +1,41 @@
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
 import {
+  type AgentJournalMcpApp,
+  MCP_APP_MAX_SNAPSHOT_BYTES,
   mcpAppToolCallableByApp,
   readMcpAppResourceUri,
   readMcpAppToolResult
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
-  isStitchMcpAppResource,
-  readStitchGeneratedScreens
-} from '../../../../shared/native-chat/tools/generated-screens/stitch-generated-screens'
-import {
-  STITCH_DOWNLOAD_TOOL,
-  StitchScreenCapture,
-  type StitchDownload
-} from '../../../native-chat/generated-screens/stitch-screen-capture'
+  appCall,
+  MAX_QUEUED_CAPTURES,
+  cachedDocument,
+  keep,
+  appFilesAvailable,
+  forgetDocument,
+  recheckCachedApp,
+  fileChecks,
+  CodexAppQueue
+} from './codex-mcp-app-cache'
+import { isStitchMcpAppResource } from '../../../../shared/native-chat/tools/generated-screens/stitch-generated-screens'
+import { STITCH_DOWNLOAD_TOOL } from '../../../native-chat/generated-screens/stitch-screen-capture'
 import type { McpAppRowFields } from '../../../native-chat/mcp-apps/mcp-app-row-write'
+import { CodexStitchScreens } from './codex-stitch-screens'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { codexTurnItemKey, type CodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   CODEX_MCP_RPC_TIMEOUT_MS,
-  isRecord,
   type CodexMcpRequest
 } from '../session-lifecycle/codex-mcp-server-status'
+import type {
+  JournalRetainedOutput,
+  JournalStepOutcome
+} from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Codex asks no one before an app-server tool call; the person may take a while to confirm.
 const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
@@ -32,21 +43,17 @@ const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 // An app calling tools in a loop reads its server's listing once in this window, not per call.
 const LISTING_TTL_MS = 30_000
 const MAX_KEPT = 64
-const MAX_QUEUED_CAPTURES = 4
 const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
-// Captures already made or under way, by item: a resumed thread replays items it sent before.
-const captures = new Map<string, Promise<McpAppRowFields | null>>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
-const rowWriters = new Map<string, object>()
+const MAX_ROW_WRITERS = 4096
+const rowWriters = new Map<string, { live: object }>()
 
-function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
-  map.delete(key)
-  map.set(key, value)
-  for (const oldest of map.keys()) {
-    if (map.size <= max) {
-      break
+function cachedWithdrawal(row: string, writer: object, attached: Promise<void | (() => void)>) {
+  return async () => {
+    const withdraw = await attached
+    if (typeof withdraw === 'function' && rowWriters.get(row) === writer) {
+      withdraw()
     }
-    map.delete(oldest)
   }
 }
 
@@ -66,17 +73,17 @@ async function codexMcpTool(
       { threadId, serverName: server, detail: 'toolsAndAuthOnly' },
       { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
     ).then((reply) => {
-      const entry = (isRecord(reply) && Array.isArray(reply.data) ? reply.data : []).find(
-        (candidate) => isRecord(candidate) && candidate.name === server
+      const entry = (isPlainRecord(reply) && Array.isArray(reply.data) ? reply.data : []).find(
+        (candidate) => isPlainRecord(candidate) && candidate.name === server
       )
-      return isRecord(entry) && isRecord(entry.tools) ? entry.tools : {}
+      return isPlainRecord(entry) && isPlainRecord(entry.tools) ? entry.tools : {}
     })
     keep(listings, key, { at: Date.now(), tools }, MAX_KEPT)
     // Only this listing: a newer one may have replaced it while it failed.
     tools.catch(() => listings.get(key)?.tools === tools && listings.delete(key))
   }
   const definition = (await tools)[tool]
-  return isRecord(definition) ? definition : null
+  return isPlainRecord(definition) ? definition : null
 }
 
 function readResource(request: CodexMcpRequest, threadId: string, server: string, uri: string) {
@@ -87,76 +94,200 @@ function readResource(request: CodexMcpRequest, threadId: string, server: string
   )
 }
 
-function codexStitchDownload(
-  request: CodexMcpRequest,
-  threadId: string,
-  server: string
-): StitchDownload {
-  return async (name) => {
-    if (!(await codexMcpTool(request, threadId, server, STITCH_DOWNLOAD_TOOL))) {
-      throw new Error(`${server} has no ${STITCH_DOWNLOAD_TOOL}.`)
-    }
-    return request(
-      'mcpServer/tool/call',
-      { threadId, server, tool: STITCH_DOWNLOAD_TOOL, arguments: { name } },
-      { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
-    )
-  }
+export function appResourceUri(item: CodexThreadItem) {
+  const ui = isPlainRecord(item.mcpAppUi) ? item.mcpAppUi : {}
+  return readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
 }
 
 /** Captures a completed tool’s app, or Stitch’s new screens; any failure leaves the plain row. */
 export class CodexMcpAppCapture {
-  // One capture at a time, so a burst of results holds one document in memory, not one each.
-  private queue: Promise<unknown> = Promise.resolve()
-  private queued = 0
-  private readonly screens = new StitchScreenCapture()
-
+  private readonly queue = new CodexAppQueue()
+  private readonly screens = new CodexStitchScreens()
+  private pendingBytes = 0
+  private pending = 0
   constructor(private readonly request: () => CodexMcpRequest | null) {}
 
-  /** Called for each live write of an item's row; a completed MCP App call captures, and
-   *  `attach` adds the result to the row unless a later write has claimed that row since. */
+  /** A newer live write can arrive before the journal acknowledges the snapshot. */
+  afterSnapshot(
+    threadId: string,
+    turnId: string,
+    item: CodexThreadItem,
+    bytes: number,
+    attach: (app: AgentJournalMcpApp, output?: JournalRetainedOutput) => void,
+    withdraw: (app: AgentJournalMcpApp, extra: number) => void,
+    attachScreens?: (fields: McpAppRowFields) => void
+  ) {
+    const uri = appResourceUri(item)
+    if (item.type !== 'mcpToolCall' || item.status !== 'completed') {
+      return undefined
+    }
+    const call = codexTurnItemKey(threadId, turnId, item.id)
+    const { server, tool } = item
+    const key = JSON.stringify([call, server, tool, uri])
+    const invalidate = ({ retainedOutput, kind }: JournalStepOutcome) => {
+      const old = retainedOutput?.refresh && retainedOutput.app?.resourceUri
+      if (old && old !== uri) {
+        forgetDocument(JSON.stringify([call, server, tool, old]))
+      }
+      if ((retainedOutput?.refresh ?? kind === 'committed') && cachedDocument(key) !== null) {
+        forgetDocument(key, retainedOutput?.app ? 'replace' : 'enrich')
+      }
+    }
+    if (!uri || this.pendingBytes + bytes > 2 * MCP_APP_MAX_SNAPSHOT_BYTES * MAX_QUEUED_CAPTURES) {
+      return invalidate
+    }
+    this.pendingBytes += bytes
+    // Keep four raw results as before. Later calls can still use a result the replay owns.
+    const held = this.pending++ < MAX_QUEUED_CAPTURES ? item : new WeakRef(item)
+    const row = JSON.stringify([threadId, item.id])
+    const previous = rowWriters.get(row) ?? { live: {} }
+    keep(rowWriters, row, previous, MAX_ROW_WRITERS)
+    const recover = async (result: JournalStepOutcome) => {
+      if (
+        rowWriters.get(row)?.live !== previous.live ||
+        (result.kind === 'dropped' && result.reason !== 'item-settled')
+      ) {
+        return
+      }
+      let output = result.retainedOutput
+      const app = output?.refresh && result.kind === 'committed' ? undefined : output?.app
+      if (app && (app.resourceUri !== uri || app.server !== server || app.tool !== tool)) {
+        return
+      }
+      const writer = { live: previous.live }
+      keep(rowWriters, row, writer, MAX_ROW_WRITERS)
+      invalidate(result)
+      const cached = cachedDocument(key)
+      const check = fileChecks.pendingCount < MAX_ROW_WRITERS
+      const available = check && app && (await appFilesAvailable(app))
+      if (!check || (available && !output?.refresh)) {
+        return
+      }
+      if (cached && (await appFilesAvailable(cached))) {
+        if (rowWriters.get(row) === writer) {
+          attach(cached, output)
+        }
+        return
+      }
+      if (cached && cachedDocument(key) === cached) {
+        forgetDocument(key)
+      }
+      if (rowWriters.get(row) !== writer) {
+        return
+      }
+      if (app && output && !available) {
+        withdraw(app, output.bytes)
+        output = { ...output, revision: output.revision + 1 }
+      }
+      const raw = held instanceof WeakRef ? held.deref() : held
+      return (
+        raw &&
+        this.observe(
+          threadId,
+          turnId,
+          raw,
+          (ready) => attach(ready, output),
+          true,
+          false,
+          attachScreens
+        )
+      )
+    }
+    return (result: JournalStepOutcome) => {
+      void recover(result)
+        .catch(() => {})
+        .finally(() => {
+          this.pendingBytes -= bytes
+          this.pending--
+        })
+    }
+  }
+
+  /** Attach only if no later writer has claimed this row. */
   observe(
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
-    attach: (fields: McpAppRowFields) => void
-  ): void {
+    attach: (mcpApp: AgentJournalMcpApp) => void | (() => void),
+    snapshot = false,
+    repair = false,
+    attachScreens?: (fields: McpAppRowFields) => void
+  ): Promise<void> | undefined {
     const row = JSON.stringify([threadId, item.id])
-    const writer = {}
-    keep(rowWriters, row, writer, 4096)
+    // A sibling snapshot can still claim this row until a newer live write arrives.
+    const writer = { live: snapshot ? (rowWriters.get(row)?.live ?? {}) : {} }
+    keep(rowWriters, row, writer, MAX_ROW_WRITERS)
     const request = this.request()
-    const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
-    const resourceUri = readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
+    const resourceUri = appResourceUri(item)
     const { server, tool } = item
-    if (
-      !request ||
-      !resourceUri ||
-      item.type !== 'mcpToolCall' ||
-      item.status !== 'completed' ||
-      typeof server !== 'string' ||
-      typeof tool !== 'string'
-    ) {
+    if (item.type !== 'mcpToolCall' || typeof server !== 'string' || typeof tool !== 'string') {
+      this.queue.cancel(row)
       return
     }
     // Codex may reuse an item id in a later turn, for another call.
     const key = codexTurnItemKey(threadId, turnId, item.id)
-    let capture = captures.get(key)
-    if (!capture && isStitchMcpAppResource(resourceUri)) {
-      const screens = readStitchGeneratedScreens(item.result)
-      if (screens.length === 0) {
+    const owner = appCall(key, server, tool)
+    // A resource can change, but the same call cannot acquire another server or tool.
+    if (!owner) {
+      return
+    }
+    if (!request || !resourceUri || item.status !== 'completed') {
+      this.queue.cancel(row)
+      return
+    }
+    if (isStitchMcpAppResource(resourceUri)) {
+      this.queue.cancel(row)
+      return this.screens
+        .capture({
+          key,
+          request,
+          threadId,
+          server,
+          result: item.result,
+          hasDownloadTool: async () =>
+            (await codexMcpTool(request, threadId, server, STITCH_DOWNLOAD_TOOL)) !== null
+        })
+        ?.then((fields) => {
+          if (rowWriters.get(row) === writer) {
+            attachScreens?.(fields)
+          }
+        })
+        .catch(() => {})
+    }
+    const resource = JSON.stringify([key, server, tool, resourceUri])
+    this.queue.cancel(row, resource)
+    const cached = cachedDocument(resource)
+    if (cached !== undefined) {
+      if (!cached) {
         return
       }
-      // Titles only when full, and not remembered: a replay may fetch the pictures later.
-      const remember = !this.screens.full
-      capture = this.screens.capture(screens, codexStitchDownload(request, threadId, server))
-      if (remember) {
-        keep(captures, key, capture, 256)
+      // Keep the app in the same publication as the replayed call while checking its files.
+      const attached = Promise.resolve()
+        .then(() => {
+          if (rowWriters.get(row) === writer) {
+            return attach(cached)
+          }
+        })
+        .catch(() => {})
+      const withdraw = cachedWithdrawal(row, writer, attached)
+      if (fileChecks.pendingCount) {
+        return recheckCachedApp(resource, cached, withdraw)
       }
+      return recheckCachedApp(resource, cached, async () => {
+        await withdraw()
+        // New captures take priority. A replay can retry the missing document.
+        if (rowWriters.get(row) === writer && !this.queue.busy) {
+          return this.observe(threadId, turnId, item, attach, snapshot, true, attachScreens)
+        }
+        return undefined
+      })
     }
-    // A stalled server must not pile results up behind it; past this, rows stay plain.
-    if (!capture && this.queued < MAX_QUEUED_CAPTURES) {
-      this.queued++
-      const run = this.queue.then(() =>
+    const { arguments: input, result } = item
+    return this.queue.add(
+      row,
+      owner,
+      resource,
+      () =>
         codexMcpTool(request, threadId, server, tool)
           .catch(() => null)
           .then((definition) =>
@@ -166,21 +297,20 @@ export class CodexMcpAppCapture {
                 tool,
                 resourceUri,
                 ...(definition ? { toolDefinition: definition } : {}),
-                input: item.arguments,
-                result: readMcpAppToolResult(item.result)
+                input,
+                result: readMcpAppToolResult(result)
               },
               (name, uri) => readResource(request, threadId, name, uri)
             )
-          )
-          .then((mcpApp) => mcpApp && { mcpApp })
-      )
-      this.queue = run.catch(() => null).finally(() => this.queued--)
-      keep(captures, key, run, 256)
-      capture = run
-    }
-    void capture
-      ?.then((fields) => fields && rowWriters.get(row) === writer && attach(fields))
-      .catch(() => {})
+          ),
+      (app) => {
+        if (rowWriters.get(row) === writer) {
+          attach(app)
+        }
+      },
+      () => rowWriters.get(row) === writer,
+      repair
+    )
   }
 }
 
@@ -210,7 +340,7 @@ export function createCodexMcpApps(
       if (!definition || !mcpAppToolCallableByApp(definition._meta)) {
         throw new Error(`The app cannot call ${call.tool}.`)
       }
-      const annotations = isRecord(definition.annotations) ? definition.annotations : {}
+      const annotations = isPlainRecord(definition.annotations) ? definition.annotations : {}
       if (annotations.readOnlyHint !== true && !call.confirmed) {
         // The tool's real name: a server-supplied title could make a destructive tool look harmless.
         throw new McpAppConfirmationRequired(call.tool)

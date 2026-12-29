@@ -6,10 +6,10 @@ import { randomUUID } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { homedir } from 'node:os'
 import { delimiter, dirname } from 'node:path'
-import { readInheritedPath } from '../ipc/pty/host-env/path'
+import { readInheritedPath } from '../pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
 import type { ReviewLinkedItem, ReviewLinkedItemsReader } from './review-checklist-scan'
 import { reviewWorkspaceDirOf, type ReviewWorkspaceDirs } from './review-checklist-repo-derive'
 
@@ -117,7 +117,7 @@ export function runtimeReviewChecklistSource(
     workspaceDirOf: (key) => reviewWorkspaceDirOf(key, runtime.listVisibleFolderWorkspaces()),
     readLinkedItems: async (pathsByChecklist) => {
       const out = new Map<string, ReviewLinkedItem[]>()
-      const store = await runtime.botItems.existingStore(false)
+      const store = await runtime.parts.bots.botItems.existingStore(false)
       if (!store) {
         return out
       }
@@ -163,12 +163,12 @@ export function runtimeReviewChecklistSource(
       return out
     },
     deliverToBot: async ({ botId, chat, subject, text, sessionId: chosenId }) => {
-      runtime.bots.assertEnabled()
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      runtime.parts.bots.records.assertEnabled()
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       if (!bot) {
         throw new Error('bot_not_found')
       }
-      const { runtimeBotChats, startBotSession } = await import('../bots/bot-chat-session')
+      const { runtimeBotChats, startBotSession } = await import('../bots/chats/bot-chat-session')
       if (chat === 'home') {
         const delivered = await runtimeBotChats(runtime).sendToChat(botId, 'owner', text)
         if (delivered.outcome.kind === 'refused') {

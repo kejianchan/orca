@@ -21,5 +21,6 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   wslDriveLegacyGitRepoIds: [],
   experimentalOrchestrationPanel: false,
   experimentalSessionManager: false,
-  experimentalSlackQuestionCards: false
+  experimentalSlackQuestionCards: false,
+  experimentalShallowCloneRepack: false
 } satisfies Partial<GlobalSettings>

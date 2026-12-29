@@ -38,8 +38,8 @@ async function finished(
   round: { title?: string; subject?: string; follows?: string } = {}
 ): Promise<string> {
   const { title = 'Export', subject, follows = null } = round
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: title })
-  const id = db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'export', taskTitle: title })
+  const id = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `term_${task.id}`,
     creator: { kind: 'system' },

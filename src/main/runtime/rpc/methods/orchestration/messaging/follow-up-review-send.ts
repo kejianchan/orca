@@ -7,7 +7,7 @@ import type {
 } from '../../../../../../shared/session-relations/dispatch-review-types'
 import { getAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
 import { readOwnerMark } from '../../../../orchestration/db/dispatch-acceptance/dispatch-review-store'
-import { botOfCaller } from '../../../../../bots/bot-of-caller'
+import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import {
   checkFollowUpReview,
   reviewNotApplicable,
@@ -65,7 +65,7 @@ export function prepareFollowUpReview(
   if (isDispatchMutationMessageType(params.type) && !review) {
     return null
   }
-  const db = ctx.runtime.getOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const dispatchId = to.startsWith('dispatch:') ? to.slice('dispatch:'.length) : undefined
   const followUp =
     dispatchId && params.delivery !== 'immediate'
@@ -136,7 +136,7 @@ export async function recordFollowUpReview(
   if (typeof followUpDispatchId !== 'string' || state === 'failed') {
     return null
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const chatSessionId = sessionCallerOf(ctx.orchestrationCaller)?.sessionId
   // The follow-up already exists: nothing here may turn that into a failed send.
   try {
@@ -161,7 +161,7 @@ export async function recordFollowUpReview(
     notifyChatReviewsChanged()
     if (state === 'starting') {
       afterWorkerStartWait(followUpDispatchId, 'follow-up-review', () => {
-        const worker = db.getWorkerDispatch(followUpDispatchId)?.state
+        const worker = db.workerDispatches.getWorkerDispatch(followUpDispatchId)?.state
         if (worker === 'ready' || worker === 'succeeded') {
           void recordDeferredFollowUpReview(db, store, followUpDispatchId).catch(
             (error: unknown) => {
@@ -235,12 +235,12 @@ function receiptOf(
   }
 }
 
-export async function withFollowUpReview(
+export async function withFollowUpReview<R extends Record<string, unknown>>(
   ctx: Partial<RpcContext> & Pick<RpcContext, 'runtime'>,
   prepared: PreparedFollowUpReview,
-  receipt: Record<string, unknown>,
+  receipt: R,
   title: string
-): Promise<Record<string, unknown>> {
+): Promise<R & { review?: FollowUpReviewReceipt }> {
   const review = await recordFollowUpReview(ctx, prepared, { receipt, title })
   return review ? { ...receipt, review } : receipt
 }

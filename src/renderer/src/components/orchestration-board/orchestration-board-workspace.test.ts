@@ -214,6 +214,30 @@ describe('resolveBoardWorkspaces', () => {
       info: null
     })
   })
+  it('tells folders sharing a directory apart by record or pane, else shows only the directory', () => {
+    const shared = buildBoardWorkspaceCatalog({
+      worktrees: [],
+      folders: [folder('one', '/w/shared'), folder('two', '/w/shared')],
+      repos,
+      projectGroups: groups
+    })
+    const roots = buildOrchestrationBoard(
+      [
+        rel('recorded', 'worker', { parentWorkspaceId: 'folder:two' }),
+        rel('recorded', 'in-pane'),
+        rel('recorded', 'unknown')
+      ],
+      ['recorded', 'worker', 'in-pane', 'unknown'].map((id) => session(id, { cwd: '/w/shared' })),
+      NOW
+    )
+    const placed = resolveBoardWorkspaces(roots, shared, (entry) =>
+      entry.sessionId === 'in-pane' ? 'folder:two' : null
+    )
+    expect(placed.get('recorded')?.key).toBe('folder:two')
+    expect(placed.get('in-pane')?.key).toBe('folder:two')
+    expect(placed.get('unknown')).toMatchObject({ key: null, path: '/w/shared' })
+  })
+
   it('places a worker by the workspace its dispatch record kept before its chat or directory', () => {
     const roots = buildOrchestrationBoard(
       [

@@ -3,7 +3,9 @@
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { PendingReview } from '../../shared/session-relations/dispatch-review-types'
+import { getDispatchAcceptance } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import {
+  addReviewUndoNotice,
   claimReviewAsk,
   readReviewUndoNotices,
   removeReviewUndoNotice
@@ -15,10 +17,10 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { listChatPendingReviews } from '../session-relations/chat-reviews'
 import { getSessionRelationStore } from '../session-relations/session-relation-store'
-import type { BotTurnNote } from './bot-active-work'
-import { runtimeBotChats } from './bot-chat-session'
+import type { BotTurnNote } from './items/bot-idle-items-note'
+import { runtimeBotChats } from './chats/bot-chat-session'
 import { botMissedReviewNote, botPendingReviewNote, missedReviews } from './bot-pending-review-note'
-import { botOfSession } from './bot-session-tabs'
+import { botOfSession } from './chats/bot-session-tabs'
 
 type TurnStart = {
   ownerText: string
@@ -55,10 +57,10 @@ export async function readPendingReviewTurn(
   ownerText: string | null,
   clientMessageId: string | undefined
 ): Promise<BotTurnNote | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const rootOf = createChatOrcaSessionIdResolver()
   const chat = rootOf(sessionId)
-  const home = runtime.bots.list().find((bot) => bot.id === botId)?.chatSessionId
+  const home = runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.chatSessionId
   const undone = readReviewUndoNotices(db, chat)
   const list =
     ownerText === null
@@ -98,11 +100,22 @@ export async function readPendingReviewTurn(
       turnStarts.delete(turnStarts.keys().next().value!)
     }
   }
+  // The turn never ran: its undone records are told again, unless accepted since.
+  const unsay = (): void => {
+    for (const item of undone) {
+      if (!getDispatchAcceptance(db, item.dispatchId)) {
+        addReviewUndoNotice(db, chat, item)
+      }
+    }
+    if (turnStarts.get(chat)?.messageId === clientMessageId) {
+      turnStarts.delete(chat)
+    }
+  }
   if (!text && !list?.own.length) {
     turnStarts.delete(chat)
     return null
   }
-  return { text, given }
+  return { text, given, unsay }
 }
 
 export async function askAboutMissedReview(
@@ -116,12 +129,12 @@ export async function askAboutMissedReview(
     return
   }
   turnStarts.delete(chat)
-  const bot = botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost())
+  const bot = botOfSession(runtime.parts.bots.records, sessionId, getStructuredAgentSessionHost())
   // A turn the owner stopped, or that failed, is not asked to go on.
   if (!bot || (ended && ended.outcome !== 'success')) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const home = bot.chatSessionId
   const isHome = Boolean(home && createChatOrcaSessionIdResolver()(home) === chat)
   const now = await listChatPendingReviews(db, relationStore(), chat, isHome)

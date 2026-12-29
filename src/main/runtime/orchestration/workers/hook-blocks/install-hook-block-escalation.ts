@@ -7,7 +7,7 @@ import {
 } from '../../../../session-relations/session-hook-block-board'
 import { getBoardHookBlockStore } from '../../../../session-relations/board-hook-block-store'
 import { botHookBlockTarget } from '../../../../bots/bot-hook-block-target'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { BoardDispatchLedger } from '../../../../session-relations/board-dispatch-ledger'
 import {
   BoardDispatchReconciler,
@@ -27,21 +27,21 @@ export function installHookBlockEscalation(
     ledger: new BoardDispatchLedger(userDataPath),
     store,
     makeRootOf: () => createChatOrcaSessionIdResolver(),
-    botIdOf: (sessionId) => botOfSession(runtime.bots, sessionId)?.id ?? null,
-    botNameOf: (sessionId) => botOfSession(runtime.bots, sessionId)?.name ?? null,
+    botIdOf: (sessionId) => botOfSession(runtime.parts.bots.records, sessionId)?.id ?? null,
+    botNameOf: (sessionId) => botOfSession(runtime.parts.bots.records, sessionId)?.name ?? null,
     sendMail: (mail) => {
-      const db = runtime.getExistingOrchestrationDb()
+      const db = runtime.parts.orchestration.getExistingOrchestrationDb()
       if (!db) {
         return null
       }
-      const sent = db.insertMessage({
+      const sent = db.messages.insertMessage({
         ...mail,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the escalation only builds mails with the orchestration message type literals; the shared mail shape just types them as string.
         type: mail.type as MessageType,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same as type; priority is one of the orchestration priority literals or absent.
         priority: mail.priority as MessagePriority | undefined
       })
-      runtime.notifyMessageArrived(sent.to_handle, sent.type)
+      runtime.parts.mail.notifyMessageArrived(sent.to_handle, sent.type)
       return sent.id
     },
     onBlocked: broadcastBoardDispatchBlocked
@@ -50,8 +50,8 @@ export function installHookBlockEscalation(
   const escalate = createHookBlockEscalation({
     dispatches,
     store,
-    getDb: () => runtime.getExistingOrchestrationDb(),
-    notify: (handle, type) => runtime.notifyMessageArrived(handle, type),
+    getDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
+    notify: (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type),
     sessionName: (sessionId) =>
       readAgentSessionRecordStore()?.getRecord(sessionId)?.conversationName ?? null,
     botTarget: (sessionId) => botHookBlockTarget(runtime, sessionId)

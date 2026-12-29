@@ -14,12 +14,15 @@ export async function linkedUnaccepted(
   itemUid: string
 ): Promise<UnacceptedDispatch[]> {
   try {
-    const links = await context.runtime.botItems.store().links(itemUid)
+    const links = await context.runtime.parts.bots.botItems.store().links(itemUid)
     const dispatchIds = links.filter((link) => link.kind === 'dispatch').map((link) => link.ref)
     if (dispatchIds.length === 0) {
       return []
     }
-    return unacceptedLinkedDispatches(context.runtime.getOrchestrationDb(), dispatchIds)
+    return unacceptedLinkedDispatches(
+      context.runtime.parts.orchestration.getOrchestrationDb(),
+      dispatchIds
+    )
   } catch (error) {
     console.warn('[bots] could not read linked dispatch acceptance:', error)
     return []

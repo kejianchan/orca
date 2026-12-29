@@ -18,7 +18,7 @@ describe('dispatch workspace reopen on orchestration notices', () => {
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'orca-dispatch-workspace-reopen-'))
     db = new OrchestrationDb(join(directory, 'orchestration.db'))
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'reopen',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -34,11 +34,11 @@ describe('dispatch workspace reopen on orchestration notices', () => {
     const writeStatus = vi.fn().mockResolvedValue(undefined)
     const reopen = createDispatchWorkspaceReopen({
       readDispatch: (id) => {
-        const dispatch = db.getDispatchContextById(id)
+        const dispatch = db.dispatches.getDispatchContextById(id)
         return dispatch
           ? {
               active: dispatch.status === 'pending' || dispatch.status === 'dispatched',
-              worktreeId: db.getWorkerDispatch(id)?.worktree_id ?? null
+              worktreeId: db.workerDispatches.getWorkerDispatch(id)?.worktree_id ?? null
             }
           : null
       },
@@ -56,14 +56,14 @@ describe('dispatch workspace reopen on orchestration notices', () => {
   }
 
   function startWorker(worktreeId: string): string {
-    const task = db.createTask({ runId, spec: 'work' })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId, spec: 'work' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'terminal', handle: 'term_coordinator' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {}
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: `term_agent_${dispatch.id}`,
       paneKey: `tab_${dispatch.id}:leaf-agent`,

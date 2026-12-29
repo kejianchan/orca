@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepos } from '@/store/repos/use-repository-catalog'
+import { useAiVaultOriginalPaneActions } from '../right-sidebar/ai-vault/session-actions/ai-vault-original-pane-actions'
 import type { BoardRoot } from './orchestration-board-model'
 import {
   buildBoardWorkspaceCatalog,
@@ -33,5 +34,9 @@ export function useOrchestrationBoardWorkspaces(
   roots: readonly BoardRoot[]
 ): ReadonlyMap<string, BoardNodeWorkspace> {
   const catalog = useBoardWorkspaceCatalog()
-  return useMemo(() => resolveBoardWorkspaces(roots, catalog), [catalog, roots])
+  const { getSessionPaneOwnerWorkspaceId } = useAiVaultOriginalPaneActions()
+  return useMemo(
+    () => resolveBoardWorkspaces(roots, catalog, getSessionPaneOwnerWorkspaceId),
+    [catalog, getSessionPaneOwnerWorkspaceId, roots]
+  )
 }

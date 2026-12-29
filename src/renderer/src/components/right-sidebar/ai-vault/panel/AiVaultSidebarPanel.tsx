@@ -26,5 +26,5 @@ export default function AiVaultSidebarPanel({
       ? appStoreActions.openOrchestrationBoardPage
       : undefined
   )
-  return <AiVaultPanel ref={panelRef} onOpenOrchestrationBoard={openBoard} />
+  return <AiVaultPanel ref={panelRef} insetGroupScrollbar onOpenOrchestrationBoard={openBoard} />
 }

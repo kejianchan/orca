@@ -9,7 +9,7 @@ import { orchestrationCallerIdentity } from './orchestration/runs/run-scope'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import { pluginSenderAddress } from '../../../../shared/orchestration/mailbox/plugin-sender'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
-import { botNotFound } from '../../../bots/bot-request-policy'
+import { botNotFound } from '../../../bots/requests/bot-request-policy'
 import { botOfAddress } from '../../../../shared/bot-roster'
 
 /** Refusals a plugin tells apart; any other failure is the host's. */
@@ -39,6 +39,7 @@ export type BotPluginHandoffResult =
 export const BOT_PLUGIN_HANDOFF_METHOD = defineMethod({
   name: 'bots.pluginHandoff',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotPluginHandoff,
   handler: async (params, context): Promise<BotPluginHandoffResult> => {
     const { plugin, runtime } = context
@@ -49,14 +50,14 @@ export const BOT_PLUGIN_HANDOFF_METHOD = defineMethod({
       )
     }
     plugin.assertActive?.()
-    if (!runtime.bots.enabled()) {
+    if (!runtime.parts.bots.records.enabled()) {
       return {
         sent: false,
         reason: 'bots-disabled',
         message: 'Bots are off on this computer.'
       }
     }
-    const bots = runtime.bots.list()
+    const bots = runtime.parts.bots.records.list()
     const bot = botOfAddress(bots, params.bot)
     if (!bot) {
       return {

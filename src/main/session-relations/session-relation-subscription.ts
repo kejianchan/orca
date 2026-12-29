@@ -16,13 +16,16 @@ export function installSessionRelationSubscription(
 ): () => void {
   const store = getSessionRelationStore(userDataPath)
   const recorder = createSessionRelationRecorder({
-    hasAnyDispatches: () => runtime.getExistingOrchestrationDb()?.hasAnyDispatchContexts() ?? false,
+    hasAnyDispatches: () =>
+      runtime.parts.orchestration
+        .getExistingOrchestrationDb()
+        ?.dispatchLookup.hasAnyDispatchContexts() ?? false,
     findActiveDispatch: (paneKey) => {
-      const db = runtime.getExistingOrchestrationDb()
+      const db = runtime.parts.orchestration.getExistingOrchestrationDb()
       if (!db) {
         return undefined
       }
-      const byPane = db.findActiveDispatchForAssignee('', paneKey)
+      const byPane = db.dispatchLookup.findActiveDispatchForAssignee('', paneKey)
       if (byPane) {
         return byPane
       }
@@ -50,7 +53,7 @@ export function installSessionRelationSubscription(
       if (event.worktreeId) {
         return event.worktreeId
       }
-      const db = runtime.getExistingOrchestrationDb()
+      const db = runtime.parts.orchestration.getExistingOrchestrationDb()
       return db
         ? workerPlaceWorkspace(readWorkerPlaces(db, [dispatch.id]).get(dispatch.id), undefined)
         : null
@@ -82,7 +85,9 @@ export function installSessionRelationSubscription(
 }
 
 function findByAssigneeSession(
-  db: NonNullable<ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']>>,
+  db: NonNullable<
+    ReturnType<OrcaRuntimeService['parts']['orchestration']['getExistingOrchestrationDb']>
+  >,
   orcaSessionId: string
 ): RelationDispatch | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the columns RelationDispatch names.

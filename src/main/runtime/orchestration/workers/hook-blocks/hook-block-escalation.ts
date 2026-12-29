@@ -52,7 +52,7 @@ export function createHookBlockEscalation(
   /** The blocked mail's messages the database knows, split into this feature's own notices and the real ones. */
   const readBlockedMail = (db: OrchestrationDb, messageIds: readonly string[] | undefined) => {
     const rows = (messageIds ?? []).flatMap((id) => {
-      const row = db.getMessageById(id)
+      const row = db.inbox.getMessageById(id)
       return row ? [row] : []
     })
     return {
@@ -140,7 +140,7 @@ export function createHookBlockEscalation(
     const from = isOrcaSessionId(sessionId)
       ? formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
       : sessionId
-    const sent = db.insertMessage({
+    const sent = db.messages.insertMessage({
       id: messageId,
       from,
       to: target.to,
