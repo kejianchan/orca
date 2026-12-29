@@ -176,14 +176,17 @@ async function legacySuggestions(
 export async function listProjects(dataDir: string): Promise<{
   projects: AcceptanceProject[]
   suggestions: AcceptanceProjectDraft[]
+  /** 主目录，面板据此按 `~` 显示。 */
+  home: string
   error?: string
 }> {
+  const home = homedir()
   try {
     const projects = await withProjects(() => readProjects(dataDir))
-    return { projects, suggestions: await legacySuggestions(projects) }
+    return { projects, suggestions: await legacySuggestions(projects), home }
   } catch (error) {
     if (error instanceof AcceptanceError && error.code === 'projects_corrupt') {
-      return { projects: [], suggestions: [], error: error.message }
+      return { projects: [], suggestions: [], home, error: error.message }
     }
     throw error
   }

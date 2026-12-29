@@ -1,4 +1,6 @@
 // 指派给 Bot 的 handoff 消息：纯函数，不依赖 Node / Orca。
+import { evidenceLines, type EvidencePlaces } from './evidence-note'
+import { shellQuote } from './shell-quote'
 import { safeShots } from './shot-names'
 import {
   PRIORITY_LABELS,
@@ -10,14 +12,12 @@ import {
   type TaskShot
 } from './task-model'
 
-/** POSIX shell 单引号转义，路径里有空格（Application Support）也安全。 */
-export function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`
-}
+export { shellQuote }
 
 type Context = {
   bot: string
   scriptPath: string
+  evidence?: EvidencePlaces
   /** 截图的绝对路径；不带 file 是文件夹。 */
   shotPath?: (key: string, file?: string) => string
 }
@@ -263,7 +263,8 @@ export function buildAssignMessage(
       ...planCommands(registerIds, hasMore, context),
       ...conventions(registerIds, hasMore, context, true, task.needsRelease),
       '需要验几个子任务合在一起的效果时，才把整套用例登记到父任务；登记了就必须通过，父任务才会完成：',
-      `  ${acceptanceCommand(task.key, context)}`
+      `  ${acceptanceCommand(task.key, context)}`,
+      ...evidenceLines(context.evidence)
     ].join('\n')
   }
   return { subject: subjectOf(task.key, task.title), body: fitShots(context, build) }
@@ -303,7 +304,8 @@ export function buildSubtaskMessage(
       ...statusCommands(sub.key, context),
       ...subtaskCommands(sub.key, context),
       ...planCommands([sub.key], false, context),
-      ...conventions([sub.key], false, context)
+      ...conventions([sub.key], false, context),
+      ...evidenceLines(context.evidence)
     ].join('\n')
   }
   return { subject: subjectOf(sub.key, sub.title), body: fitShots(context, build) }

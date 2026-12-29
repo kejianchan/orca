@@ -1,6 +1,7 @@
 // 打回修复的消息正文。纯函数。用例标题、主人原因、测试输出一律不可信。
 import { parseAcceptanceRef } from './acceptance'
 import { commands, isVisible, shellQuote, subjectOf } from './assign-message'
+import { evidenceLines, type EvidencePlaces } from './evidence-note'
 import { singleLine, type AcceptanceRef, type SubTask, type Task } from './task-model'
 
 /** 同宿主 bots.handoff 的正文上限（按字符串长度算）。 */
@@ -31,6 +32,8 @@ export type SendBackMessageInput = {
   /** 人工标记文件。 */
   marksPath: string
   dispatches: readonly string[]
+  /** 过程文件放哪。 */
+  evidence?: EvidencePlaces
 }
 
 // oxlint-disable-next-line no-control-regex -- 正是要去掉终端颜色序列
@@ -157,7 +160,8 @@ function footer(input: SendBackMessageInput): string[] {
     `- 查看任务：${script} show ${shellQuote(task.key)}`,
     '',
     '用例本身写错的，改用例并重新登记，不要为了通过而放宽期望。',
-    '验收仍由主人在面板上运行，你不要代跑，也不要直接改数据文件。'
+    '验收仍由主人在面板上运行，你不要代跑，也不要直接改数据文件。',
+    ...evidenceLines(input.evidence)
   ]
 }
 

@@ -36,6 +36,7 @@ export const settingsAtom = atom<{ form: ProjectForm | null } | null>('acceptanc
 export type ProjectList = {
   projects: AcceptanceProject[]
   suggestions: AcceptanceProjectDraft[]
+  home?: string
   error: string
 }
 /** null = 还没读到。 */
@@ -119,7 +120,12 @@ export function addProject(): void {
 }
 
 export function editProject(project: AcceptanceProject): void {
-  showForm(project.id, project, false)
+  // 主目录不一定在 /Users、/home 下，这一项按后台给的主目录显示。
+  const home = read(projectsAtom)?.home
+  const { evidenceDir } = project
+  const shown =
+    home && evidenceDir.startsWith(`${home}/`) ? `~${evidenceDir.slice(home.length)}` : evidenceDir
+  showForm(project.id, { ...project, evidenceDir: shown }, false)
 }
 
 export function reviewSuggestion(draft: AcceptanceProjectDraft): void {
@@ -219,9 +225,14 @@ export function pressRemoveProject(token: number, id: string): Promise<void> {
 /** 每次面板运行一次：停在项目列表时重新读。 */
 export function startSettings(): void {
   const state = read(settingsAtom)
-  // 升级前存下的未完成表单没有用例目录。
-  if (state?.form && state.form.values.casesDir === undefined) {
-    const values = { ...state.form.values, casesDir: DEFAULT_CASES_DIR }
+  // 升级前存下的未完成表单缺后来新增的项。
+  if (
+    state?.form &&
+    (state.form.values.casesDir === undefined || state.form.values.evidenceDir === undefined)
+  ) {
+    const values = { ...state.form.values }
+    values.casesDir ??= DEFAULT_CASES_DIR
+    values.evidenceDir ??= ''
     set(settingsAtom, { form: { ...state.form, values } })
   }
   if (state && !state.form) {

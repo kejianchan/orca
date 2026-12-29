@@ -49,7 +49,8 @@ const isRunRecord = (v) =>
   ) &&
   typeof v.pid === 'number' &&
   Array.isArray(v.products) &&
-  Array.isArray(v.cases)
+  Array.isArray(v.cases) &&
+  (v.evidenceRoot === undefined || typeof v.evidenceRoot === 'string')
 
 const productKey = (products) => [...products].sort().join(' ')
 // 同 src/domain/acceptance.ts：验收脚本拿到和写出的引用可能在 cases/ 前带上级目录。
@@ -184,18 +185,39 @@ function isResultOf(json, record) {
   )
 }
 
+/** Runner 启动后打印的本次编号。输出里混有被测代码的内容：只认第一行，格式合格才用。 */
+async function runnerId(dir, caseName) {
+  const output = await readFile(join(dir, 'output.log'), 'utf8').catch(() => '')
+  const id = /^run_id=(\S*)/m.exec(output)?.[1] ?? ''
+  return new RegExp(`^${caseName}-\\d{14}-[0-9a-f]+$`).test(id) ? id : null
+}
+
+/**
+ * 这次执行的证据目录（权威执行与本地执行两种布局）。记了 evidenceRoot 的写在多次执行共用的目录里，
+ * 只认 Runner 编号那一份；没记的旧记录在执行目录 evidence/ 下。面板同用这一份。
+ */
+export async function evidenceRuns(dir, record) {
+  const shared = record.evidenceRoot
+  const own = shared ? await runnerId(dir, record.caseName) : null
+  if (shared && !own) {
+    return []
+  }
+  const base = shared || join(dir, 'evidence')
+  const found = await Promise.all(
+    [join(base, record.caseName), join(base, '_local', record.caseName)].map(async (root) =>
+      (await readdir(root, { withFileTypes: true }).catch(() => []))
+        .filter((e) => e.isDirectory() && (!shared || e.name === own))
+        .map((e) => join(root, e.name))
+    )
+  )
+  return found.flat()
+}
+
 async function findResult(dir, record) {
-  // 权威执行与本地执行两种布局。
-  for (const root of [
-    join(dir, 'evidence', record.caseName),
-    join(dir, 'evidence', '_local', record.caseName)
-  ]) {
-    const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
-    for (const entry of entries.filter((e) => e.isDirectory())) {
-      const json = await readJson(join(root, entry.name, 'result.json'))
-      if (isResultOf(json, record)) {
-        return json
-      }
+  for (const evidence of await evidenceRuns(dir, record)) {
+    const json = await readJson(join(evidence, 'result.json'))
+    if (isResultOf(json, record)) {
+      return json
     }
   }
   return null

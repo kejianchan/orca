@@ -15,11 +15,11 @@ const names = (path: string): Promise<string[]> => readdir(path).catch(() => [])
 const info = (path: string) => lstat(path).catch(() => null)
 
 export async function listShots(
-  runDir: string,
+  within: string,
   evidence: readonly string[],
   caseIds: readonly string[]
 ): Promise<Shots> {
-  const root = await realpath(runDir)
+  const root = await realpath(within)
   const paths = new Map<string, string>()
   for (const dir of evidence) {
     for (const suite of (await names(join(dir, 'raw'))).sort()) {

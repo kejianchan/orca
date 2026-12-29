@@ -94,6 +94,8 @@ export type AcceptanceProject = {
   /** 验收脚本仓库：本地路径或 http(s) 地址。 */
   runnerSource: string
   runnerSha: string
+  /** 验收证据与过程文件放哪，绝对路径；空串 = 没填，用项目根目录下的 .qa/evidence。 */
+  evidenceDir: string
   updatedAt: string
 }
 

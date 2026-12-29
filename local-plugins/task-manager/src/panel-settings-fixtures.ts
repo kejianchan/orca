@@ -10,7 +10,8 @@ const projectDraft = {
   profile: 'orca',
   envFile: '/Users/demo/.qa/demo.env',
   runnerSource: '/Users/demo/Documents/workspace/ai_standard',
-  runnerSha: sha
+  runnerSha: sha,
+  evidenceDir: ''
 }
 
 const settingsScenario = (
@@ -20,7 +21,7 @@ const settingsScenario = (
   requests: {
     'tasks.list': () => ({ tasks: withSubtasks }),
     'tasks.bots': () => ({ bots }),
-    'acceptance.projects': () => ({ projects: [], suggestions: [], ...answer })
+    'acceptance.projects': () => ({ projects: [], suggestions: [], home: '/Users/demo', ...answer })
   },
   persisted: { plugin: { acceptanceSettings: state } }
 })
