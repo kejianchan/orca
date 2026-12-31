@@ -230,10 +230,17 @@ test('原型页逐张读图，换了登记先留着旧图；方案页不列也�
   assert.deepEqual(asked, ['a', 'b', 'c', 'b'])
   assert.deepEqual(sources(), ['a-1.png', 'b-2.png', 'c-3.png'])
   assert.equal(view.find({ type: 'Skeleton' }), null)
+  // 旧图要写明，不能看起来像新版。
+  const reading = { text: '正在读新图，现在显示的还是改之前的' }
+  // planTick 是测试直接调的，不经宿主事件，测试宿主要等下一个事件才重画。
+  const redrawn = view.post('tasks.changed', { count: 1 })
+  await pause()
+  assert.ok(view.find(reading))
   pending[3]()
-  await Promise.all([posted, updated])
+  await Promise.all([posted, updated, redrawn])
   await view.settled()
   assert.deepEqual(sources(), ['a-1.png', 'b-4.png', 'c-3.png'])
+  assert.equal(view.find(reading), null)
   assert.deepEqual(view.errors, [])
 })
 

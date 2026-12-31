@@ -3,7 +3,7 @@ import { atom, plugin, read, set, update } from 'orca'
 import { REJECT_REASON_MAX } from './domain/plan-review'
 import type { PlanNotice, SubTask, Task } from './domain/task-model'
 import { codeOf } from './panel-acceptance-reads'
-import { readyPlanList, reloadPlan } from './panel-plan-state'
+import { changedSinceSeen, readyPlanList, reloadPlan } from './panel-plan-state'
 import { detailTabAtom, errorText, openDetail, refresh, tasksAtom } from './panel-state'
 
 /** 后台最晚 27 秒给打回结论；面板等得更久，免得先报超时而后台其实已发出。 */
@@ -27,11 +27,22 @@ export const reviewFormOf = (subId: string): ReviewForm => read(reviewFormsAtom)
 export const patchReviewForm = (subId: string, patch: Partial<ReviewForm>): void =>
   update(reviewFormsAtom, (map) => ({ ...map, [subId]: { ...(map[subId] ?? BLANK), ...patch } }))
 
+export const PLAN_CHANGED = '方案刚有改动，请刷新后再看'
+
 export function openReviewForm(sub: SubTask, mode: 'confirm' | 'reject'): void {
   const list = readyPlanList(sub)
-  if (list) {
-    patchReviewForm(sub.id, { mode, version: list.version, error: '' })
+  if (!list) {
+    return
   }
+  const form = reviewFormOf(sub.id)
+  // 确认框展开后变的，栏里已经写过提示了。
+  const told = form.mode === 'confirm' && form.version !== list.version
+  if (mode === 'confirm' && changedSinceSeen(sub) && !told) {
+    // 页面上已经是新内容：让主人看过再点一次。
+    patchReviewForm(sub.id, { mode: '', error: PLAN_CHANGED })
+    return
+  }
+  patchReviewForm(sub.id, { mode, version: list.version, error: '' })
 }
 
 export const closeReviewForm = (subId: string): void =>
@@ -67,6 +78,10 @@ async function act(sub: SubTask, request: () => Promise<Task>): Promise<void> {
       .flatMap((task) => task.subtasks ?? [])
       .find((item) => item.id === sub.id)
     const version = latest && readyPlanList(latest)?.version
+    // 这次提示过了，下次点「确认方案」不再提示一遍。
+    if (code === 'stale' && latest) {
+      changedSinceSeen(latest)
+    }
     const { mode } = reviewFormOf(sub.id)
     patchReviewForm(sub.id, {
       busy: false,
@@ -117,7 +132,6 @@ export function noticeLine({ state, bot, reason }: PlanNotice): string {
     case 'unsure':
       return '不确定有没有通知到，请先看 Bot 的会话'
     case 'none':
-    default:
       return '还没有负责人，没有通知'
   }
 }

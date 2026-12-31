@@ -24,8 +24,9 @@ function Cell({ taskId, subId, file }: { taskId: string; subId: string; file: Pl
   const version = planFileVersion(file)
   const stored = read(planFilesAtom)[key]
   const error = stored?.version === version ? stored.error : ''
-  // 登记刚换、新图还没读到时继续显示旧图。
+  // 登记刚换、新图还没读到时继续显示旧图，但要写明。
   const content = stored?.content
+  const old = stored !== undefined && (stored.version !== version || stored.old === true)
   const image = content?.kind === 'image' ? planImageView(content, SHOT_IMAGES) : null
   const name = file.path.split(/[/\\]/).at(-1) ?? file.path
   return (
@@ -61,6 +62,11 @@ function Cell({ taskId, subId, file }: { taskId: string; subId: string; file: Pl
           {hideHome(image.notice)}
         </Text>
       )}
+      {old && image && !error ? (
+        <Text size="xs" tone="warning">
+          正在读新图，现在显示的还是改之前的
+        </Text>
+      ) : null}
       <Box direction="row" gap="xs" align="center">
         <Box grow minWidth={0}>
           <Text size="xs" truncate>

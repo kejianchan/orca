@@ -174,13 +174,24 @@ export function openSubEdit(taskId: string, item: SubTask): void {
   })
 }
 
+/**
+ * 主人进这个子任务后第一次在方案 / 原型页看到的内容，确认前拿它比较。
+ * submittedAt 为空 = 当时还没提交过。
+ */
+export const seenPlanAtom = atom<{ subId: string; files: string; submittedAt: string } | null>(
+  'subPlanSeen',
+  null
+)
+
 export function openDetail(taskId: string, subId: string): void {
+  set(seenPlanAtom, null)
   set(actionErrorAtom, '')
   set(detailTabAtom, 'progress')
   set(detailAtom, { taskId, subId })
 }
 
 export function closeDetail(): void {
+  set(seenPlanAtom, null)
   set(actionErrorAtom, '')
   set(detailAtom, null)
 }

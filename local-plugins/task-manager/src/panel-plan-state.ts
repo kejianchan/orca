@@ -4,7 +4,15 @@ import { isPrototype, reviewOf } from './domain/plan-review'
 import { findSubtask } from './domain/subtask-rules'
 import type { SubTask } from './domain/task-model'
 import { codeOf } from './panel-acceptance-reads'
-import { detailAtom, detailTabAtom, draftAtom, errorText, refresh, tasksAtom } from './panel-state'
+import {
+  detailAtom,
+  detailTabAtom,
+  draftAtom,
+  errorText,
+  refresh,
+  seenPlanAtom,
+  tasksAtom
+} from './panel-state'
 import type { SubPlan, SubPlanFileContent, SubPlanList } from './protocol'
 
 const TICK_MS = 1000
@@ -20,6 +28,8 @@ export type PlanFileEntry = {
   /** 长文点「继续显示」接上的后几段。 */
   rest?: string[]
   moreError?: string
+  /** content 还是换登记之前的旧图。 */
+  old?: boolean
 }
 
 export const planAtom = atom<Record<string, PlanEntry>>('subPlans', {})
@@ -59,6 +69,42 @@ export function readyPlanList(item: SubTask): SubPlanList | null {
   return item.plan && entry && !entry.error && entry.registered === listKey(item, item.plan)
     ? entry.list
     : null
+}
+
+function seenNow(item: SubTask) {
+  const list = readyPlanList(item)
+  return (
+    list && {
+      subId: item.id,
+      files: JSON.stringify(list.files.map((file) => [file.id, file.at])),
+      submittedAt: reviewOf(item)?.submitted.at ?? ''
+    }
+  )
+}
+
+/** 记下进来后第一次看到的那版；停在页面上时第一次提交（文件没变）不算改动。 */
+function noteSeen(subId: string): void {
+  const detail = read(detailAtom)
+  const task = detail?.subId === subId && read(tasksAtom).find((t) => t.id === detail.taskId)
+  const item = task ? findSubtask(task, subId) : undefined
+  const now = item && seenNow(item)
+  const seen = read(seenPlanAtom)
+  if (now && (seen?.subId !== subId || (!seen.submittedAt && seen.files === now.files))) {
+    set(seenPlanAtom, now)
+  }
+}
+
+/** 看过之后文件变了或重新提交过则返回 true，并把现在这版记为看过。 */
+export function changedSinceSeen(item: SubTask): boolean {
+  const now = seenNow(item)
+  const seen = read(seenPlanAtom)
+  if (!now || seen?.subId !== item.id) {
+    return false
+  }
+  set(seenPlanAtom, now)
+  return (
+    seen.files !== now.files || (seen.submittedAt !== '' && seen.submittedAt !== now.submittedAt)
+  )
 }
 
 /** 宿主画不了图时只给文字：原因以后台返回的为准。 */
@@ -152,6 +198,7 @@ function loadList({ taskId, subId, registered, planned }: Shown): Promise<void> 
       const { plan } = await plugin.request('subtasks.plan', { taskId, subId })
       if (plan && planKey(plan) === planned) {
         put(plan, '')
+        noteSeen(subId)
       } else {
         put(null, '方案刚刚更新过，请重试')
         void refresh()
@@ -166,13 +213,15 @@ export function loadPlanFile(taskId: string, subId: string, file: PlanFileItem):
   const key = planFileKey(subId, file)
   const version = planFileVersion(file)
   return once(key, `${key}|${version}`, async (isLatest) => {
-    const put = (content: SubPlanFileContent | null, error: string): void => {
+    const put = (content: SubPlanFileContent | null, error: string, stale = false): void => {
       if (isLatest()) {
         update(planFilesAtom, (map) => {
           const old = map[key]
           // 同一版重读：接上的后几段和它们的 hasMore 保留。
           const next =
-            old?.version === version && old.rest && !error ? old : { version, content, error }
+            old?.version === version && old.rest && !error
+              ? old
+              : { version, content, error, old: stale }
           return { ...map, [key]: next }
         })
       }
@@ -180,7 +229,8 @@ export function loadPlanFile(taskId: string, subId: string, file: PlanFileItem):
     // 同一份内容重读时旧的留着，不闪占位块；图片换了登记也先留着旧图。
     const before = read(planFilesAtom)[key]
     const keep = before?.version === version || before?.content?.kind === 'image'
-    put(keep ? (before?.content ?? null) : null, '')
+    const stale = keep && (before?.version !== version || before.old)
+    put(keep ? (before?.content ?? null) : null, '', stale)
     try {
       put(await plugin.request('subtasks.planFile', { taskId, subId, fileId: file.id }), '')
     } catch (error) {

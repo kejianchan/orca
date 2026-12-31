@@ -36,6 +36,7 @@ import {
 } from './task-plan.mjs'
 import {
   isOwnerName,
+  isPrototype,
   reviewHint,
   reviewLabel,
   reviewOf,
@@ -439,7 +440,7 @@ async function runPlan([, rawKey], options, env) {
       const withdrawn =
         Boolean(options.remove) &&
         review?.state === 'submitted' &&
-        submitShortfall(staged.plan?.files ?? [], review.submitted.noPrototype) !== null
+        lacksForSubmit(staged.plan?.files ?? [], review.submitted.noPrototype)
       if (withdrawn) {
         after.planReview = review.rejected ? { ...review, state: 'withdrawn' } : undefined
       }
@@ -463,6 +464,10 @@ async function runPlan([, rawKey], options, env) {
     print(result.hint)
   }
 }
+
+/** 移除后剩下的还够不够：后来补了原型的，当初写的没有原型的原因不算冲突。 */
+const lacksForSubmit = (files, noPrototype) =>
+  submitShortfall(files, files.some(isPrototype) ? undefined : noPrototype) !== null
 
 async function runSubmit(key, options, by, dataDir) {
   const note = noteOf(options)

@@ -21,6 +21,7 @@ import { formatDateTime, hideHome } from './panel-format'
 import {
   approvePlan,
   closeReviewForm,
+  PLAN_CHANGED,
   noticeLine,
   notifyPlan,
   openReviewForm,
@@ -178,7 +179,7 @@ function Submitted({ task, sub, review }: { task: Task; sub: SubTask; review: Pl
   // 展开确认框后清单换了版本：收起，让主人重新看。
   const changed = mode === 'confirm' && list !== null && list.version !== version
   const rejecting = mode === 'reject' && bot !== null
-  const message = changed ? '方案刚有改动，请刷新后再看' : error
+  const message = changed ? PLAN_CHANGED : error
   return (
     <Box border radius="md" padding="sm" gap="sm" background="card">
       <Box direction="row" gap="xs" justify="between" wrap>
@@ -301,7 +302,7 @@ function ReviewState({ task, sub }: { task: Task; sub: SubTask }) {
 }
 
 export function PlanReviewBar({ task, sub }: { task: Task; sub: SubTask }) {
-  if (isClosed(sub.status)) {
+  if (isClosed(task.status) || isClosed(sub.status)) {
     return null
   }
   const since = read(reviewSinceAtom)

@@ -10,8 +10,7 @@ import { countDue, filterTasks } from '../domain/task-rules'
 import * as main from '../worker'
 import { errorCode } from '../type-guards'
 import { DATA_DIR_ENV, createTaskFileStore, type TaskFileStore } from './task-file-store'
-import { writeFutureReviewSince } from './task-cli-gate.fixture'
-import { registrationOf, writeFakeRun } from './task-cli-gate.fixture'
+import { registrationOf, writeFakeRun, writeFutureReviewSince } from './task-cli-gate.fixture'
 
 const PLUGIN_DIR = dirname(dirname(import.meta.dirname))
 const SCRIPT = join(PLUGIN_DIR, 'bin', 'task.mjs')

@@ -128,19 +128,24 @@ function FileBody({
   if (content.kind === 'image') {
     return null
   }
-  const parts = [content.content, ...(entry.rest ?? [])]
-  const count = parts.reduce((sum, part) => sum + part.length, 0)
+  // at 是这一段在全文里的起点，用作 key。
+  let count = 0
+  const parts = [content.content, ...(entry.rest ?? [])].map((text) => {
+    const at = count
+    count += text.length
+    return { at, text }
+  })
   const markdown = file.path === '' || /\.(?:md|markdown)$/i.test(file.path)
   const more = (): unknown => void loadMorePlanFile(taskId, subId, file)
   const room = shownSize.chars <= ROOM.chars && shownSize.bytes <= ROOM.bytes
   return (
     <>
       {/* 每段单独画：单个文档控件最多 64K 字，已显示的段也不用重画。 */}
-      {parts.map((part, index) =>
+      {parts.map(({ at, text }) =>
         markdown ? (
-          <Markdown key={String(index)} content={part} />
+          <Markdown key={String(at)} content={text} />
         ) : (
-          <CodeView key={String(index)} code={part} label={name} wrap maxHeight="lg" />
+          <CodeView key={String(at)} code={text} label={name} wrap maxHeight="lg" />
         )
       )}
       {entry.moreError ? (

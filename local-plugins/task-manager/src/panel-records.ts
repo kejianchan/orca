@@ -73,7 +73,6 @@ function reviewText({ kind, reason = '', bot }: ReviewMark, note: string): strin
         .join(' ')
         .trim()}（发给 ${bot}）`
     case 'approve':
-    default:
       return '确认方案'
   }
 }

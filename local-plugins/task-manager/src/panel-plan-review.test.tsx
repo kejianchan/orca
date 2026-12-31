@@ -161,3 +161,87 @@ test('长文逐段接着显示，失败可重试；面板快放不下时不再�
   assert.deepEqual(asked.slice(0, 3), [undefined, 1, 1])
   assert.deepEqual(view.errors, [])
 })
+
+test('看过之后登记换了或重新提交，先提示、再点一次才展开确认框；第一次提交不算改动', async () => {
+  // 请求应答里不能带值为 undefined 的字段。
+  const { planReview: _, ...unsubmitted } = subtask('s1', 'T-1.1')
+  let current: SubTask = unsubmitted
+  let fileAt = at
+  const host = mockHost({
+    requests: {
+      ...base,
+      'tasks.list': () => ({ tasks: [{ ...task, subtasks: [current] }], planReviewSince: at }),
+      'subtasks.plan': () => ({
+        plan: {
+          ...list().plan,
+          version: JSON.stringify([fileAt, current.planReview?.submitted.at]),
+          at: fileAt,
+          files: [{ ...file, at: fileAt, openable: true }]
+        }
+      })
+    }
+  })
+  const view = await mount(panelModule, { host, persisted })
+  panel = view
+  const change = async (submittedAt: string): Promise<void> => {
+    current = {
+      ...current,
+      plan: { path: file.path, by: 'Chen', at: fileAt },
+      planReview: { state: 'submitted', submitted: { at: submittedAt, by: 'Chen', note: '' } }
+    }
+    await view.post('tasks.changed', { count: 1 })
+    await view.select({ type: 'Tabs' }, 'prototype')
+    await view.select({ type: 'Tabs' }, 'plan')
+    await view.settled()
+  }
+  const confirm = { type: 'Button', text: '确认方案' } as const
+  const boxed = (): boolean => Boolean(view.find({ type: 'Button', text: '确认，可以进开发' }))
+  const told = (): boolean => Boolean(view.find({ text: '方案刚有改动，请刷新后再看' }))
+  const cancel = () => view.press({ type: 'Button', text: '取消' })
+
+  await view.select({ type: 'Tabs' }, 'plan')
+  await view.settled()
+  await change(at)
+  await view.press(confirm)
+  assert.deepEqual([boxed(), told()], [true, false], '第一次提交')
+  await cancel()
+
+  for (const [what, submittedAt, registeredAt] of [
+    ['重新登记', at, '2026-12-02T00:00:00.000Z'],
+    ['重新提交', '2026-12-03T00:00:00.000Z', '2026-12-02T00:00:00.000Z']
+  ]) {
+    fileAt = registeredAt
+    await change(submittedAt)
+    await view.press(confirm)
+    assert.deepEqual([boxed(), told()], [false, true], what)
+    await view.press(confirm)
+    assert.deepEqual([boxed(), told()], [true, false], what)
+    await cancel()
+  }
+
+  // 离开子任务再进来重新算起。
+  fileAt = '2026-12-04T00:00:00.000Z'
+  await view.press({ type: 'Button', text: '‹ 返回 T-1' })
+  if (view.find({ label: '展开 T-1' })) {
+    await view.press({ label: '展开 T-1' })
+  }
+  await view.press(view.findAll({ type: 'ListItem' }).find((el) => el.text.includes('T-1.1'))!)
+  await change('2026-12-03T00:00:00.000Z')
+  await view.press(confirm)
+  assert.deepEqual([boxed(), told()], [true, false], '重新进来')
+})
+
+test('父任务已关闭时不显示确认栏', async () => {
+  const host = mockHost({
+    requests: {
+      ...base,
+      'tasks.list': () => ({ tasks: [{ ...task, status: 'cancelled' }], planReviewSince: at }),
+      'subtasks.plan': () => list()
+    }
+  })
+  const view = await mount(panelModule, { host, persisted })
+  panel = view
+  await view.select({ type: 'Tabs' }, 'plan')
+  await view.settled()
+  assert.equal(view.find({ type: 'Button', text: '确认方案' }), null)
+})

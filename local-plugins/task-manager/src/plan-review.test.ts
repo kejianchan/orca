@@ -23,7 +23,7 @@ import { SEND_TIMEOUT_MS } from './integration/pass-notify'
 import { commandFailed } from './integration/pass-notify-fixtures'
 import { createPlanReview } from './integration/plan-review'
 import { RELATIONS_ENV } from './integration/dispatch-reader'
-import { readReviewSince } from './storage/plan-review-store'
+import { ensureReviewSince, readReviewSince } from './storage/plan-review-store'
 import { splitText } from './storage/plan-store'
 import { DATA_DIR_ENV, createTaskFileStore, type TaskFileStore } from './storage/task-file-store'
 import * as main from './worker'
@@ -338,6 +338,7 @@ test('发送 2 分钟没答复按不确定处理，迟到的已发出再更正�
   const gate = hold()
   onSend = () => gate.wait
   const seen = await version()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: 测试里只用到 (回调, 毫秒) 这一种调用
   globalThis.setTimeout = ((run: () => void, ms?: number) => {
     if (ms === SEND_TIMEOUT_MS) {
       fire = run
@@ -520,4 +521,33 @@ test('planReview 内容不对时只当未提交，数据照常读写，重新提
   await refused(['progress', 'T-1.1', '--stage', 'dev', '--note', 'x'], '还没有提交确认')
   await ok('plan', 'T-1.1', '--submit', '--no-prototype', '没有界面')
   assert.equal((await reviewNow())?.state, 'submitted')
+})
+
+test('待确认时移除无关文件，后来补过原型、当初写过没有原型原因的仍是待确认', async () => {
+  const extra = await file('extra.md', '附录')
+  await ok('plan', 'T-1.1', '--file', await file('spec.md', '正文'), extra)
+  await ok('plan', 'T-1.1', '--submit', '--no-prototype', '无界面')
+  await ok('plan', 'T-1.1', '--file', await file('page.html', '<p>'))
+  await ok('plan', 'T-1.1', '--remove', '--file', extra)
+  assert.equal((await reviewNow())?.state, 'submitted')
+})
+
+test('同时记启用时间拿到同一个值，之后读出来也是它', async () => {
+  await rm(join(dir, 'plan-review.json'))
+  const got = await Promise.all([1, 2, 3].map(() => ensureReviewSince(dir)))
+  assert.deepEqual(new Set(got), new Set([await readReviewSince(dir)]))
+})
+
+test('父任务已取消或已完成时，确认和打回都报 closed，不发消息', async () => {
+  await propose()
+  const seen = await version()
+  for (const status of ['cancelled', 'done'] as const) {
+    await store.transact((d) => ({
+      data: { ...d, tasks: d.tasks.map((t) => ({ ...t, status })) },
+      result: null
+    }))
+    assert.equal(await codeOf(approve(seen)), 'closed', status)
+    assert.equal(await codeOf(reject(seen)), 'closed', status)
+  }
+  assert.equal(sends.length, 0)
 })

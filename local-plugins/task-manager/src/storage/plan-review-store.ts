@@ -14,8 +14,19 @@ export async function readReviewSince(dataDir: string): Promise<string | null> {
   }
 }
 
-/** 已有且读得出来就不改；否则记下现在。 */
-export async function ensureReviewSince(dataDir: string): Promise<string> {
+const recording = new Map<string, Promise<string>>()
+
+/** 已有且读得出来就不改；否则记下现在。同时来的几个请求共用一次，拿到同一个值。 */
+export function ensureReviewSince(dataDir: string): Promise<string> {
+  let pending = recording.get(dataDir)
+  if (!pending) {
+    pending = recordSince(dataDir).finally(() => recording.delete(dataDir))
+    recording.set(dataDir, pending)
+  }
+  return pending
+}
+
+async function recordSince(dataDir: string): Promise<string> {
   const found = await readReviewSince(dataDir)
   if (found) {
     return found
