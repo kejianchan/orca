@@ -206,21 +206,24 @@ test('重新登记后进度读取失败时，旧提交的通过结果不出现',
   sub.acceptance = null
 })
 
-test('子任务先按状态、同状态按编号的数值排序，不改原数组', () => {
+test('子任务不分状态、只按编号的数值排序，不改原数组', () => {
   const list = (
     [
-      [1, 'cancelled'],
-      [2, 'done'],
-      [3, 'todo'],
+      [10, 'todo'],
       [4, 'release'],
+      [2, 'done'],
+      [9, 'doing'],
       [5, 'review'],
-      [10, 'doing'],
-      [9, 'doing']
+      [1, 'cancelled'],
+      [3, 'todo']
     ] as const
   ).map(([seq, status]) => ({ ...sub, key: `T-1.${seq}`, status }))
   const keys = sortSubtasks(list).map((item) => item.key.slice(4))
-  assert.deepEqual(keys, ['9', '10', '5', '4', '3', '2', '1'])
-  assert.equal(list[0].key, 'T-1.1')
+  assert.deepEqual(keys, ['1', '2', '3', '4', '5', '9', '10'])
+  assert.deepEqual(
+    list.map((item) => item.key.slice(4)),
+    ['10', '4', '2', '9', '5', '1', '3']
+  )
 })
 
 test('已结束的默认折叠；展开状态交给面板保存，重开后仍展开', async () => {
