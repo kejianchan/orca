@@ -160,8 +160,8 @@ export function recordLines(
     const change =
       count > 1
         ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
-        : // 打回条目的 note 与正文重复。
-          `${changeText(last)}${last.note && !last.sendBack && !reviewMarkOf(last) && last.from !== last.to ? `（${last.note}）` : ''}`
+        : // 打回条目和状态没动的状态记录，note 与正文重复。
+          `${changeText(last)}${last.note && !last.sendBack && !reviewMarkOf(last) && !(last.action === 'status' && last.from === last.to) ? `（${last.note}）` : ''}`
     let notice = 'notice' in last && last.notice ? noticeText(last.notice) : ''
     if (approved && reviewMarkOf(last)?.kind === 'approve' && last.at === approved.at) {
       const state = noticeStateOf(approved.notice, Date.now())

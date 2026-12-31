@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.27.0`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.28.1`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -408,7 +408,7 @@ T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人�
 [进度] [方案] [原型] [用例] [记录 N]
 [进度]（每次打开默认）派发（N）与更新时间；每条一行、整行可点打开会话：状态胶囊、标题、「工作区 · 活动时间 · 报告：路径」、›，失败原因红字在下，打开失败的说明红字在该行下方
 [方案] 只有文档和文字说明（图片在原型页）。标题「方案（N 个文件）」（N 不含网页原型和图片），按登记顺序每项一块：文件名、路径（用户目录写成 `~`）· 登记人 · 时间，能打开的类型带「打开」；所有项（含只有一项、文字说明）默认收起，点「查看」才读内容，可同时展开多个，面板本次运行期间记住；md 按 Markdown、其他文本按代码块显示。
-超出 60000 字时末尾写「已显示前 N 字」并有「继续显示」，一段一段接着看到全文（展开的正文接近宿主单次画面上限时改为提示点「打开」：中文约 18 万字、英文约 44 万字）；单项读不到或打不开只在该项下显示错误与「重试」；没有文档和文字说明写「还没有登记方案」。停在该页时登记变化自动刷新，已展开的保持展开。
+超出 60000 字时末尾写「已显示前 N 字」并有「继续显示」，一段一段接着看到全文（展开的正文接近宿主单次画面上限时改为提示点「打开」：中文约 18 万字、英文约 44 万字）；单项读不到只在该项下显示错误与「重试」；打不开只在该项下写「打开失败：原因」，没有「重试」，可再点「打开」；没有文档和文字说明写「还没有登记方案」。停在该页时登记变化自动刷新，已展开的保持展开。
 [原型] 网页原型（`.html` / `.htm`，带「打开」）排在前面，标题如「原型（1 个网页 · 5 张图）」；登记的图片（png / jpg / webp / gif）按登记顺序排成网格（`Grid minItemWidth="sm"`，列数随面板宽度变）：每格正方形居中裁切缩略图（点开看大图）、截断的文件名、「打开」。
 切到该页才读图，逐张读（同一时间只读一张）；停在该页时登记变化自动更新，新图读到前旧图留着。某张读不到只在那一格写原因和「重试」，打不开只在那一格写原因；
 显示不了（gif、动图、旧版 Orca 等）在那一格写原因，仍可「打开」。网页和图片都没有才写「还没有登记原型」。「打开」的是登记的那份时，在该文件下写「原文件登记后改过（或已不在），打开的是登记的那份」。
