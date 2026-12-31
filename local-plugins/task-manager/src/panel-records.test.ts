@@ -101,15 +101,18 @@ test('没发到派出会话的记录：去向和原因照记下的写', () => {
 
 test('前后相同：进展和指派照附备注，状态记录正文就是备注、不重复', () => {
   type Entry = Parameters<typeof recordLines>[0][number]
-  const text = (entry: object): string =>
-    recordLines([{ ...status(at(20, 10, 0), 'Dev Bot'), ...entry } as Entry])[0].text
-  const progress = { action: 'progress' as const, from: 'dev', to: 'dev' }
+  const text = (entry: Entry): string => recordLines([entry])[0].text
+  const base = status(at(20, 10, 0), 'Dev Bot')
+  const progress = { ...base, action: 'progress' as const, from: 'dev', to: 'dev' }
   assert.equal(text({ ...progress, note: '按钮已接好' }), 'Dev Bot · 更新进展（按钮已接好）')
   assert.equal(text(progress), 'Dev Bot · 更新进展')
   const note = '状态由「待处理」自动转为「进行中」'
   assert.equal(
-    text({ action: 'assign', from: 'A', to: 'A', note }),
+    text({ ...base, action: 'assign', from: 'A', to: 'A', note }),
     `Dev Bot · 指派 A → A（${note}）`
   )
-  assert.equal(text({ from: 'done', to: 'done', note: '重新验收通过' }), 'Dev Bot · 重新验收通过')
+  assert.equal(
+    text({ ...base, from: 'done', to: 'done', note: '重新验收通过' }),
+    'Dev Bot · 重新验收通过'
+  )
 })
