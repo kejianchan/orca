@@ -61,20 +61,52 @@ export async function isOriginalInPlace(path: string, location: string): Promise
   }
 }
 
+/** 长文分段：首尾相接等于全文，尽量断在换行后，不拆开代理对。 */
+export function splitText(text: string): string[] {
+  const parts: string[] = []
+  let start = 0
+  while (text.length - start > CONTENT_MAX) {
+    const newline = text.lastIndexOf('\n', start + CONTENT_MAX - 1)
+    // 换行太靠前时硬切，免得分出很多小段。
+    let end = newline >= start + CONTENT_MAX / 2 ? newline + 1 : start + CONTENT_MAX
+    if (/[\ud800-\udbff]/.test(text.charAt(end - 1))) {
+      end -= 1
+    }
+    parts.push(text.slice(start, end))
+    start = end
+  }
+  parts.push(text.slice(start))
+  return parts
+}
+
 /** 存档读不到返回 null。 */
-export async function readPlanText(
-  archive: Archive
-): Promise<{ content: string; truncated: boolean } | null> {
-  let text: string
+export async function readPlanText(archive: Archive): Promise<string | null> {
   try {
-    text = await readFile(archive.path, 'utf8')
+    return await readFile(archive.path, 'utf8')
   } catch {
     return null
   }
-  const truncated = text.length > CONTENT_MAX
-  // 不在代理对中间截断。
-  const content = truncated ? text.slice(0, CONTENT_MAX).replace(/[\ud800-\udbff]$/, '') : text
-  return { content, truncated }
+}
+
+/** 原文件与登记的内容一样；文本按存档时的口径去掉 BOM 再比。 */
+export async function isSameAsArchive(
+  path: string,
+  archive: Archive,
+  kind: SubPlanFile['kind']
+): Promise<boolean> {
+  try {
+    const saved = await readFile(archive.path)
+    // 先比大小：原文件可能已被换成很大的东西。
+    if ((await lstat(path)).size > saved.length + 3) {
+      return false
+    }
+    const now = await readFile(path)
+    const bom = kind === 'text' && now[0] === 0xef && now[1] === 0xbb && now[2] === 0xbf
+    const content = bom ? now.subarray(3) : now
+    return saved.length === content.length && saved.every((byte, i) => byte === content[i])
+  } catch {
+    return false
+  }
 }
 
 async function writeAtomic(target: string, content: string | Uint8Array): Promise<void> {

@@ -197,11 +197,11 @@ test('plan：存档、覆盖、截断、缺失与取消', async () => {
   await rm(doc)
   const [first] = await list()
   assert.deepEqual([first.path, first.by, first.openable], [doc, 'A', true])
-  assert.deepEqual(await read(), { kind: 'text', content: '# 方案', truncated: false })
+  assert.deepEqual(await read(), { kind: 'text', content: '# 方案', hasMore: false })
 
   await cli(['plan', 'T-1.1', '--remove'])
   await cli(['plan', 'T-1.1', '--text', `${'字'.repeat(60_000)}尾`])
-  assert.deepEqual(await read(), { kind: 'text', content: '字'.repeat(60_000), truncated: true })
+  assert.deepEqual(await read(), { kind: 'text', content: '字'.repeat(60_000), hasMore: true })
 
   await rm(join(dir, 'plans', 's1'), { recursive: true })
   await assert.rejects(read(), (e: unknown) => errorCode(e) === 'plan_missing')

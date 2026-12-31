@@ -19,6 +19,8 @@ import {
   resolveDataDir,
   type TaskFileStore
 } from './storage/task-file-store'
+import { createPlanReview, type PlanReviewActions } from './integration/plan-review'
+import { ensureReviewSince, readReviewSince } from './storage/plan-review-store'
 import { removePlans } from './storage/plan-store'
 import { registerAcceptanceHandlers } from './worker-acceptance'
 import { registerCancelledHandlers } from './worker-cancelled'
@@ -68,6 +70,8 @@ let watcher: TaskFileWatcher | null = null
 
 let linker: Linker | null = null
 
+let planReview: PlanReviewActions | null = null
+
 /** 仅测试用：等后台联动跑完。 */
 export const linkSettled = async (): Promise<void> => linker?.settled()
 
@@ -75,8 +79,12 @@ export const linkSettled = async (): Promise<void> => linker?.settled()
 export function deactivate(): Promise<void> | undefined {
   watcher?.close()
   watcher = null
-  const closing = linker?.close()
+  if (!linker) {
+    return undefined
+  }
+  const closing = Promise.all([linker.close(), planReview?.close()]).then(() => {})
   linker = null
+  planReview = null
   return closing
 }
 
@@ -123,7 +131,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   store()
   const context: WorkerContext = { orca, store, changed, link: link.request, deps: resolveDeps }
   registerSubtaskHandlers(context)
-  registerPlanHandlers(context)
+  planReview = createPlanReview(context)
+  registerPlanHandlers(context, planReview)
   registerProgressHandlers(context)
   registerSyncHandlers(context, sync)
   registerAcceptanceHandlers(context)
@@ -138,6 +147,14 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('tasks.list', async () => {
     const listed = store()
+    // 启用时间要在同步命令脚本之前记下：新脚本一落地就按它判断老任务。停用后不再写。
+    const planReviewSince =
+      linker === link
+        ? await ensureReviewSince(listed.dataDir).catch((error: unknown) => {
+            orca.log(`记录方案确认启用时间失败：${reason(error)}`)
+            return null
+          })
+        : await readReviewSince(listed.dataDir)
     firstSync ??= syncCli(context)
     await firstSync
     firstCleanup ??= cleanStaleUploads(context)
@@ -149,7 +166,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     // 面板关着时跑完的，不等下一次定时，打开后在这里补改。
     link.request()
     sync.request()
-    return listTasks(listed)
+    return { ...(await listTasks(listed)), planReviewSince }
   })
 
   orca.panels.handle('tasks.create', async (input) => {

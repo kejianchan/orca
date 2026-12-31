@@ -1,6 +1,6 @@
 // 「记录」页：合并后的操作记录（默认最近 3 条，子任务详情也用）；任务卡片另列全部指派历史。
 import { Box, Button, Separator, Stack, Text, atom, read, update } from 'orca'
-import type { AssignRecord, SubActivity, Task } from './domain/task-model'
+import type { AssignRecord, PlanReview, SubActivity, Task } from './domain/task-model'
 import { formatDateTime } from './panel-format'
 import { recordLines } from './panel-records'
 
@@ -16,12 +16,15 @@ function timeWidth(times: string[]): number {
 
 export function RecordLog({
   id,
-  activity
+  activity,
+  approved
 }: {
   id: string
   activity: Task['activity'] | SubActivity[]
+  /** 子任务方案的确认记录：通知结果跟着确认那条显示。 */
+  approved?: PlanReview['approved']
 }) {
-  const lines = recordLines(activity)
+  const lines = recordLines(activity, approved)
   const open = read(openAtom)[id] === true
   const shown = open ? lines : lines.slice(0, RECENT)
   const width = timeWidth(shown.map((line) => line.time))

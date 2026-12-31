@@ -50,6 +50,39 @@ export type PassNotice = {
   triedAt?: string
 }
 
+/** 方案确认写在阶段记录上；from / to 是当时的阶段，不改阶段。 */
+export type ReviewMark = { kind: 'submit' | 'approve' | 'reject'; reason?: string; bot?: string }
+
+/** 「方案已确认」通知的结果；at 同时用来认是哪一次发送。 */
+export type PlanNotice = {
+  state: 'sending' | 'sent' | 'failed' | 'unsure' | 'none'
+  at: string
+  bot?: string
+  reason?: string
+  detour?: string
+}
+
+export type PlanSubmitted = { at: string; by: string; note: string; noPrototype?: string }
+
+/** 最近一次打回；name 是登记路径，hash 是当时内容的 SHA-256。 */
+export type PlanRejected = {
+  at: string
+  bot: string
+  reason: string
+  detour?: string
+  files: { id: string; name: string; hash: string }[]
+}
+
+/** 内容要经 reviewOf 检查后才能用。 */
+export type PlanReview = {
+  /** withdrawn = 提交后又移除到不够条件，算未提交。 */
+  state: 'submitted' | 'approved' | 'rejected' | 'withdrawn'
+  submitted: PlanSubmitted
+  approved?: { at: string; notice: PlanNotice }
+  /** 再次提交、确认后仍保留。 */
+  rejected?: PlanRejected
+}
+
 export type SubActivity = {
   at: string
   by: string
@@ -60,6 +93,7 @@ export type SubActivity = {
   link?: ActivityLink
   sendBack?: SendBackRecord
   notice?: PassNotice
+  review?: ReviewMark
 }
 
 export type SubAssignRecord = { bot: string; at: string; chatId: string }
@@ -125,13 +159,23 @@ export type SubPlan = {
 }
 
 /** 面板读到的清单（不含正文）；旧单份登记是一项，id 为 'legacy'。 */
-export type SubPlanEntry = SubPlanFile & { openable: boolean }
+export type SubPlanEntry = SubPlanFile & {
+  openable: boolean
+  /** 与上次打回时相比；没有可比的不带。 */
+  change?: 'new' | 'changed' | 'same'
+}
 
-export type SubPlanList = Omit<SubPlan, 'files'> & { files: SubPlanEntry[] }
+export type SubPlanList = Omit<SubPlan, 'files'> & {
+  files: SubPlanEntry[]
+  /** 确认、打回时原样带回，用来发现看的过程中又变了。 */
+  version: string
+  /** 上次打回时有、现在没了的登记路径。 */
+  removed?: string[]
+}
 
-/** 单项内容：文本最多前 60000 字；图片给 `<Image source="data">` 的 src，显示不了给原因。 */
+/** 单项内容：文本每段最多 60000 字，hasMore 时接着取下一段；图片给 `<Image source="data">` 的 src，显示不了给原因。 */
 export type SubPlanFileContent =
-  | { kind: 'text'; content: string; truncated: boolean }
+  | { kind: 'text'; content: string; hasMore: boolean }
   | { kind: 'image'; src: string }
   | { kind: 'image'; reason: string }
 
@@ -163,6 +207,8 @@ export type SubTask = {
   acceptedAs?: AcceptedAs
   /** 缺少或 null 为未登记。 */
   plan?: SubPlan | null
+  /** 缺少 = 未提交确认。 */
+  planReview?: PlanReview
   /** 缺少 = 没有截图。 */
   shots?: TaskShot[]
   activity: SubActivity[]

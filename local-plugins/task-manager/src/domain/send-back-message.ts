@@ -37,9 +37,9 @@ export type SendBackMessageInput = {
 }
 
 // oxlint-disable-next-line no-control-regex -- 正是要去掉终端颜色序列
-const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
+export const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
 // oxlint-disable-next-line no-control-regex -- 控制类换行符也要分行
-const LINE_BREAK = /\r\n|[\n\r\u000b\u000c\u0085\u2028\u2029]/
+export const LINE_BREAK = /\r\n|[\n\r\u000b\u000c\u0085\u2028\u2029]/
 const DISPATCH_LIMIT = 10
 
 export const clean = (text: string): string => [...singleLine(text)].filter(isVisible).join('')

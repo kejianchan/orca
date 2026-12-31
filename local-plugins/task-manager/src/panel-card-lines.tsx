@@ -1,10 +1,12 @@
 // 任务卡片上的胶囊、信息行与进度条。
-import { Badge, Box, Progress, Text } from 'orca'
+import { Badge, Box, Progress, Text, read } from 'orca'
+import { pendingSubs } from './domain/plan-review'
 import { isClosed, type Task, type TaskPriority, type TaskStatus } from './domain/task-model'
 import { dueState, overdueDays } from './domain/task-rules'
 import { allPassed } from './panel-acceptance'
 import { registrationKey } from './panel-progress-state'
 import { subtaskCounts } from './panel-format'
+import { reviewSinceAtom } from './panel-state'
 import { RICH } from './panel-ui'
 
 type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -89,6 +91,7 @@ export function SubtaskLine({ task }: { task: Task }) {
   } else if (review > 0) {
     text += ` · ${review} 个待验收`
   }
+  const pending = pendingSubs(task, read(reviewSinceAtom)).length
   return (
     <Box direction="row" gap="sm" wrap>
       <Box grow width={120}>
@@ -97,6 +100,7 @@ export function SubtaskLine({ task }: { task: Task }) {
       <Text size="xs" muted>
         {text}
       </Text>
+      {pending > 0 ? <Pill tone="warning">{`${pending} 个方案待确认`}</Pill> : null}
     </Box>
   )
 }

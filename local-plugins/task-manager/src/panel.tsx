@@ -23,6 +23,7 @@ import {
   taskAssignees,
   type Task
 } from './domain/task-model'
+import { pendingReviews } from './domain/plan-review'
 import { findSubtask } from './domain/subtask-rules'
 import {
   countDue,
@@ -39,6 +40,7 @@ import { openSettings, settingsAtom, startSettings } from './panel-settings-stat
 import { cancelledHolders, startCancelled } from './panel-cancelled-state'
 import { TaskCard } from './panel-card'
 import { FormView } from './panel-form'
+import { openPlanPage } from './panel-plan-review-state'
 import { startPlan } from './panel-plan-state'
 import { startPolling } from './panel-progress-state'
 import { loadBots } from './panel-assign-state'
@@ -54,6 +56,7 @@ import {
   openCreate,
   priorityFilterAtom,
   refresh,
+  reviewSinceAtom,
   sortAtom,
   statusFilterAtom,
   tasksAtom,
@@ -135,6 +138,8 @@ function ListView() {
     }))
   ]
   const due = countDue(tasks, day)
+  // 不受筛选影响。
+  const pending = loaded && !loadError ? pendingReviews(tasks, read(reviewSinceAtom)) : []
 
   let body
   if (!loaded) {
@@ -254,6 +259,17 @@ function ListView() {
               {`今天到期 ${due.today}`}
             </Text>
           ) : null}
+        </Row>
+      ) : null}
+      {pending.length > 0 ? (
+        <Row>
+          <Button
+            size="xs"
+            variant="outline"
+            onPress={() => openPlanPage(pending[0].taskId, pending[0].subId)}
+          >
+            {`${pending.length} 个方案待你确认 ›`}
+          </Button>
         </Row>
       ) : null}
       <SaveNotices />

@@ -10,6 +10,7 @@ import { countDue, filterTasks } from '../domain/task-rules'
 import * as main from '../worker'
 import { errorCode } from '../type-guards'
 import { DATA_DIR_ENV, createTaskFileStore, type TaskFileStore } from './task-file-store'
+import { writeFutureReviewSince } from './task-cli-gate.fixture'
 import { registrationOf, writeFakeRun } from './task-cli-gate.fixture'
 
 const PLUGIN_DIR = dirname(dirname(import.meta.dirname))
@@ -26,6 +27,7 @@ beforeEach(async () => {
   previous = process.env[DATA_DIR_ENV]
   process.env[DATA_DIR_ENV] = dir
   store = createTaskFileStore({ dataDir: dir })
+  await writeFutureReviewSince(dir)
   main.setWorkerDeps({
     pluginDir: PLUGIN_DIR,
     runOrca: async (args) => {
@@ -129,6 +131,17 @@ test('需要发版：done 提示改用 release，release 通过检查后进待�
 test('拒绝顺序：发版 → 子任务没完成 → 用例；子任务没有待发布，但可 done', async () => {
   const task = await create(true)
   await w().request('subtasks.create', { taskId: task.id, title: 's' })
+  // 当作装方案确认之前就在开发的老子任务。
+  await store.transact((d) => ({
+    data: {
+      ...d,
+      tasks: d.tasks.map((t) => ({
+        ...t,
+        subtasks: t.subtasks?.map((s) => ({ ...s, stage: 'dev' as const }))
+      }))
+    },
+    result: null
+  }))
   await expectRefused(['T-1', 'done'], NEED_RELEASE)
   await expectRefused(['T-1', 'release'], 'T-1 不能改为「待发布」：还有子任务没完成：T-1.1')
   await expectRefused(['T-1.1', 'release'], SUB_RELEASE)

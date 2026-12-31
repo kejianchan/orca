@@ -32,6 +32,8 @@ export type {
   ActivityLink,
   DispatchState,
   DispatchView,
+  PlanNotice,
+  PlanReview,
   SendBackRecord,
   ShotInput,
   SubActivity,
@@ -133,7 +135,9 @@ declare module 'orca' {
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declare module 声明合并只对 interface 生效
   interface PluginRequests {
     /** 全部任务；数据文件损坏时 tasks 为空并带 error。 */
-    'tasks.list': { output: { tasks: Task[]; error?: string } }
+    'tasks.list': {
+      output: { tasks: Task[]; error?: string; planReviewSince?: string | null }
+    }
     'tasks.create': { input: TaskInput; output: Task }
     'tasks.update': { input: { id: string; patch: Partial<TaskInput> }; output: Task }
     'tasks.setStatus': { input: { id: string; status: TaskStatus }; output: Task }
@@ -207,20 +211,43 @@ declare module 'orca' {
       input: { taskId: string; subId: string }
       output: { plan: SubPlanList | null }
     }
-    /** 一项的内容。没有这一项 'not_found'；存档读不到 'plan_missing'。 */
+    /**
+     * 一项的内容；part 从 0 起，只对文本分段。没有这一项 'not_found'；存档读不到 'plan_missing'；
+     * part 不是整数、为负或超出段数 'invalid'。
+     */
     'subtasks.planFile': {
-      input: { taskId: string; subId: string; fileId: string }
+      input: { taskId: string; subId: string; fileId: string; part?: number }
       output: SubPlanFileContent
     }
     /**
-     * 用系统默认程序打开：原文件还在开原文件，否则开存档。不在登记里 'not_found'；
+     * 用系统默认程序打开：原文件与登记内容一致时开原文件，否则开存档。不在登记里 'not_found'；
      * 文字说明或不允许打开的类型 'unsupported'；原文件与存档都读不到 'plan_missing'；
      * 系统打不开 'open_failed'。
      */
     'subtasks.openPlanFile': {
       input: { taskId: string; subId: string; fileId: string }
-      output: { ok: true }
+      output: { ok: true; opened: 'original' | 'archive' }
     }
+    /**
+     * 主人确认方案；version 取自 subtasks.plan。先记下确认就返回，通知在后台发，结果经 tasks.changed 推送。
+     * 失败 code：'not_found'、'closed'、'stale'（看过之后又变了）、'not_submitted'（不是待确认）、
+     * 'busy'（打回消息还在发）、'invalid'。
+     */
+    'subtasks.approvePlan': {
+      input: { taskId: string; subId: string; version: string }
+      output: Task
+    }
+    /**
+     * 打回方案：消息发出去才记录，27 秒内给结论。失败 code 同上，另有 'no_assignee'、
+     * 'cli_install_failed'、'not_sent'（message 带原因）、'unsure'；已发出但没记成时 message 以
+     * 「已发给 Bot」开头，再点一次只补记录。意见为空或超过 2000 字 'invalid'。
+     */
+    'subtasks.rejectPlan': {
+      input: { taskId: string; subId: string; version: string; reason: string }
+      output: Task
+    }
+    /** 重新发「方案已确认」。没确认 'not_submitted'；已关闭 'closed'；正在发 'busy'。 */
+    'subtasks.notifyPlan': { input: { taskId: string; subId: string }; output: Task }
     /** 按清单顺序；原图没了的给 error。subId 为 null = 任务本身。 */
     'shots.images': {
       input: { taskId: string; subId: string | null }

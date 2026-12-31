@@ -5,6 +5,7 @@ import type { Task } from './domain/task-model'
 import { dispatchScenarios } from './panel-card-dispatches-fixtures'
 import { formatLocalDate } from './domain/task-rules'
 import { manualScenarios } from './panel-manual-fixtures'
+import { planReviewScenarios } from './panel-plan-review-fixtures'
 import { settingsScenarios } from './panel-settings-fixtures'
 import { subtaskListScenarios } from './panel-subtask-list-fixtures'
 import { subtaskTabScenarios } from './panel-subtask-tabs-fixtures'
@@ -173,6 +174,7 @@ export default defineCheck({
   ...settingsScenarios,
   ...manualScenarios,
   ...syncScenarios,
+  ...planReviewScenarios,
   空列表: withTasks([]),
   有数据: {
     ...withTasks(sample),

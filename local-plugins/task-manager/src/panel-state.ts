@@ -45,6 +45,8 @@ export const DELETE_CONFIRM_MS = 3000
 // 数据（来自 worker）
 export const tasksAtom = atom<Task[]>('tasks', [])
 export const loadedAtom = atom('loaded', false)
+/** 方案确认的启用时间，判断老任务用；null = 读不到，按都要确认处理。 */
+export const reviewSinceAtom = atom<string | null>('planReviewSince', null)
 export const loadErrorAtom = atom('loadError', '')
 export const actionErrorAtom = atom('actionError', '')
 
@@ -118,6 +120,8 @@ export function refresh(): Promise<void> {
       refreshAgain = false
       try {
         const answer = await plugin.request('tasks.list')
+        // 先于任务写入：任务画出来时老任务就能认出来。
+        set(reviewSinceAtom, answer.planReviewSince ?? null)
         if (JSON.stringify(answer.tasks) !== JSON.stringify(read(tasksAtom))) {
           set(tasksAtom, answer.tasks)
         }

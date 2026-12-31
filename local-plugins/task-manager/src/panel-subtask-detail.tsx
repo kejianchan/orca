@@ -13,6 +13,7 @@ import {
   read,
   set
 } from 'orca'
+import { reviewOf } from './domain/plan-review'
 import { subtaskDeleteRefusal } from './domain/task-delete'
 import type { SubTask, Task } from './domain/task-model'
 import { reloadDetailCases } from './panel-acceptance-state'
@@ -21,6 +22,7 @@ import { loadBots } from './panel-assign-state'
 import { CancelledSessionList } from './panel-cancelled'
 import { MenuButton, MenuRows, type MenuTarget } from './panel-card-menu'
 import { RecordLog } from './panel-card-records'
+import { PlanReviewBar } from './panel-plan-review'
 import { reloadPlan } from './panel-plan-state'
 import { loadProgress } from './panel-progress-state'
 import { RegistrationNotice } from './panel-registration-notice'
@@ -120,17 +122,23 @@ export function SubtaskDetail({ task, sub }: { task: Task; sub: SubTask }) {
           <DispatchTab task={task} sub={sub} />
         </Tab>
         <Tab value="plan" label="方案">
-          <PlanTab taskId={task.id} sub={sub} />
+          <Stack gap="sm">
+            <PlanReviewBar task={task} sub={sub} />
+            <PlanTab taskId={task.id} sub={sub} />
+          </Stack>
         </Tab>
         <Tab value="prototype" label="原型">
-          <PrototypeTab taskId={task.id} sub={sub} />
+          <Stack gap="sm">
+            <PlanReviewBar task={task} sub={sub} />
+            <PrototypeTab taskId={task.id} sub={sub} />
+          </Stack>
         </Tab>
         <Tab value="acceptance" label="用例">
           <CasesTab task={task} sub={sub} />
         </Tab>
         <Tab value="records" label={`记录 ${sub.activity.length}`}>
           <Stack gap="sm">
-            <RecordLog id={sub.id} activity={sub.activity} />
+            <RecordLog id={sub.id} activity={sub.activity} approved={reviewOf(sub)?.approved} />
           </Stack>
         </Tab>
       </Tabs>

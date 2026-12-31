@@ -6,9 +6,13 @@ import {
   isTaskStatus,
   type ActivityEntry,
   type PassNotice,
+  type PlanReview,
+  type ReviewMark,
   type SubActivity
 } from './domain/task-model'
-import { formatDateTime } from './panel-format'
+import { noticeStateOf } from './domain/plan-review'
+import { formatDateTime, hideHome } from './panel-format'
+import { noticeLine } from './panel-plan-review-state'
 
 /** 相邻两条状态修改间隔不超过它才合并。 */
 export const MERGE_GAP_MS = 30 * 60 * 1000
@@ -55,7 +59,30 @@ function whereText({ detour, home }: Pick<PassNotice, 'detour' | 'home'>): strin
   return `，发到主会话：${home === 'gone' ? '原会话已关闭或删除' : '没有当初指派的会话'}`
 }
 
+const reviewMarkOf = (entry: Entry): ReviewMark | undefined =>
+  'review' in entry ? entry.review : undefined
+
+/** 提交、确认、打回方案；多行意见合成一行。 */
+function reviewText({ kind, reason = '', bot }: ReviewMark, note: string): string {
+  switch (kind) {
+    case 'submit':
+      return `提交方案，等主人确认${note ? `（${note}）` : ''}`
+    case 'reject':
+      return `打回方案：${reason
+        .split(/\s*\n\s*/)
+        .join(' ')
+        .trim()}（发给 ${bot}）`
+    case 'approve':
+    default:
+      return '确认方案'
+  }
+}
+
 function changeText(entry: Entry): string {
+  const review = reviewMarkOf(entry)
+  if (review) {
+    return reviewText(review, entry.note)
+  }
   if (entry.action === 'create') {
     return '添加子任务'
   }
@@ -103,7 +130,10 @@ function noticeText(notice: PassNotice): string {
 }
 
 /** 入参按写入先后，返回最新写入的在最前。 */
-export function recordLines(activity: readonly Entry[]): RecordLine[] {
+export function recordLines(
+  activity: readonly Entry[],
+  approved?: PlanReview['approved']
+): RecordLine[] {
   // from / to 是组内最早和最晚的时间，写入顺序不一定按时间。
   const groups: {
     index: number
@@ -132,8 +162,12 @@ export function recordLines(activity: readonly Entry[]): RecordLine[] {
       count > 1
         ? `状态切换 ${count} 次，最后为「${statusName(last.to)}」`
         : // 打回条目的 note 与正文重复。
-          `${changeText(last)}${last.note && !last.sendBack && last.from !== last.to ? `（${last.note}）` : ''}`
-    const notice = 'notice' in last && last.notice ? noticeText(last.notice) : ''
+          `${changeText(last)}${last.note && !last.sendBack && !reviewMarkOf(last) && last.from !== last.to ? `（${last.note}）` : ''}`
+    let notice = 'notice' in last && last.notice ? noticeText(last.notice) : ''
+    if (approved && reviewMarkOf(last)?.kind === 'approve' && last.at === approved.at) {
+      const state = noticeStateOf(approved.notice, Date.now())
+      notice = hideHome(noticeLine({ ...approved.notice, state }))
+    }
     return {
       key: String(index),
       time: timeRange(from, to),

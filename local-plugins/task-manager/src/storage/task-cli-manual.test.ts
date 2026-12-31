@@ -18,7 +18,13 @@ import {
 import { markAcceptance, type MarkRequest } from '../integration/acceptance-marks'
 import { RELATIONS_ENV } from '../integration/dispatch-reader'
 import { DATA_DIR_ENV, createTaskFileStore, type TaskFileStore } from './task-file-store'
-import { PRODUCT_A, PRODUCT_B, writeFakeRun, type FakeRun } from './task-cli-gate.fixture'
+import {
+  PRODUCT_A,
+  PRODUCT_B,
+  writeFakeRun,
+  type FakeRun,
+  writeFutureReviewSince
+} from './task-cli-gate.fixture'
 
 const exec = promisify(execFile)
 const SCRIPT = join(dirname(dirname(import.meta.dirname)), 'bin', 'task.mjs')
@@ -37,12 +43,18 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'task-manager-manual-'))
   dir = join(root, 'data')
   store = createTaskFileStore({ dataDir: dir })
+  await mkdir(dir, { recursive: true })
+  await writeFutureReviewSince(dir)
   const input = validateInput({ title: '父' })
   if (!input.ok) {
     throw new Error(input.message)
   }
   await store.transact((d) => ({
-    data: { ...d, nextSeq: 2, tasks: [createTask(input.value, { id: 't', seq: 1, now: '' })] },
+    data: {
+      ...d,
+      nextSeq: 2,
+      tasks: [createTask(input.value, { id: 't', seq: 1, now: '2026-12-01T00:00:00.000Z' })]
+    },
     result: null
   }))
 })

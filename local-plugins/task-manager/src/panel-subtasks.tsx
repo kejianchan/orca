@@ -1,5 +1,6 @@
 // 卡片「子任务」页：状态筛选、清单与添加入口。
 import { Box, Button, List, ListItem, Stack, Text, read, update } from 'orca'
+import { isViolation, pendingSubs } from './domain/plan-review'
 import { subtaskAddRefusal } from './domain/subtask-rules'
 import { STATUS_LABELS, isClosed, type SubTask, type Task } from './domain/task-model'
 import { isReleased } from './domain/task-release'
@@ -9,6 +10,7 @@ import {
   closedShownAtom,
   openDetail,
   openSubCreate,
+  reviewSinceAtom,
   subtaskFilterAtom,
   toggleClosedShown,
   type SubtaskFilter
@@ -19,9 +21,25 @@ import { RICH } from './panel-ui'
 const ownerText = (task: Task, sub: SubTask): string =>
   sub.assignee ?? (task.assignee ? `跟随 ${task.assignee}` : '未指派')
 
+/** 方案没确认就进了开发、或在等确认时，换掉状态标签。 */
+function RowPill({ task, sub }: { task: Task; sub: SubTask }) {
+  const since = read(reviewSinceAtom)
+  if (isViolation(sub, since)) {
+    return <Pill tone="danger">方案未确认</Pill>
+  }
+  if (pendingSubs(task, since).includes(sub)) {
+    return <Pill tone="warning">方案待确认</Pill>
+  }
+  const label = STATUS_LABELS[sub.status]
+  return (
+    <Pill tone={STATUS_TONE[sub.status]}>
+      {RICH ? label : `${STATUS_DOT[sub.status]} ${label}`}
+    </Pill>
+  )
+}
+
 /** 固定一行（标题截断），整行进详情。 */
 function SubtaskRow({ task, sub }: { task: Task; sub: SubTask }) {
-  const label = STATUS_LABELS[sub.status]
   return (
     <List label={`子任务 ${sub.key}`}>
       <ListItem onPress={() => openDetail(task.id, sub.id)}>
@@ -37,9 +55,7 @@ function SubtaskRow({ task, sub }: { task: Task; sub: SubTask }) {
             </Text>
           </Box>
           <Box shrink={false}>
-            <Pill tone={STATUS_TONE[sub.status]}>
-              {RICH ? label : `${STATUS_DOT[sub.status]} ${label}`}
-            </Pill>
+            <RowPill task={task} sub={sub} />
           </Box>
           {/* 负责人名字长时也截断，给标题留位置。 */}
           <Box shrink={false} maxWidth="35%">

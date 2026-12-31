@@ -47,9 +47,9 @@ function checkRequest({ taskId, subId, ref, products, runId, caseIds }: SendBack
 }
 
 /** 从收到请求起，这么久之内一定给出结论；面板等得比它长（见 panel-send-back-state）。 */
-const DEADLINE_MS = 27_000
+export const DEADLINE_MS = 27_000
 /** 只剩这么点时间就不发了：发出去多半等不到答复。 */
-const SEND_MIN_MS = 5_000
+export const SEND_MIN_MS = 5_000
 
 const stale = (): Error => fail('stale', '情况已经变了，请刷新后再看')
 const notSent = (why: string): Error => fail('not_sent', `没发出去：${why}`)

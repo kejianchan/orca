@@ -107,7 +107,9 @@ function w(): TestWorker {
 }
 
 test('空数据：列表为空，不创建文件', async () => {
-  assert.deepEqual(await w().request('tasks.list'), { tasks: [] })
+  const { planReviewSince, ...listed } = await w().request('tasks.list')
+  assert.deepEqual(listed, { tasks: [] })
+  assert.ok(planReviewSince)
   await assert.rejects(readFile(join(dir, 'tasks.json'), 'utf8'))
 })
 
@@ -531,7 +533,9 @@ test('首次读列表把固定位置的旧命令更新到新版', async () => {
   const bin = join(dir, 'bin')
   await mkdir(bin, { recursive: true })
   await writeFile(join(bin, 'task.mjs'), 'stale', 'utf8')
-  assert.deepEqual(await w().request('tasks.list'), { tasks: [] })
+  const { planReviewSince, ...listed } = await w().request('tasks.list')
+  assert.deepEqual(listed, { tasks: [] })
+  assert.ok(planReviewSince)
   for (const name of ['task.mjs', 'task-data.mjs', 'task-gate.mjs']) {
     assert.equal(
       await readFile(join(bin, name), 'utf8'),
