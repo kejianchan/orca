@@ -238,14 +238,14 @@ test('聊天临时目录里的文件整条拒收，已有登记和存档不变�
     [linkedDir]
   ]) {
     const ran = await cli('plan', 'T-1.1', '--file', ...given)
-    assert.equal(ran.code, 2, `${given} ${ran.stderr}`)
+    assert.equal(ran.code, 2, `${given.join('、')} ${ran.stderr}`)
     assert.ok(
       ran.stderr.includes(
         '：这是聊天临时目录里的文件，不是正式方案。请登记按项目规范写的 spec 和原型；给主人看的导读、汇报留在消息里'
       ),
       ran.stderr
     )
-    assert.deepEqual(await snapshot(), before, `${given}`)
+    assert.deepEqual(await snapshot(), before, given.join('、'))
   }
 
   // 旧版登记过的：直接改数据里的路径造出来。
