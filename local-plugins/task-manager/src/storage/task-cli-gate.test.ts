@@ -17,6 +17,7 @@ import {
   PRODUCT_B,
   registrationOf,
   writeFakeRun,
+  writeFutureReviewSince,
   type FakeRun
 } from './task-cli-gate.fixture'
 
@@ -29,12 +30,17 @@ let store: TaskFileStore
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'task-manager-gate-'))
   store = createTaskFileStore({ dataDir: dir })
+  await writeFutureReviewSince(dir)
   const input = validateInput({ title: '父' })
   if (!input.ok) {
     throw new Error(input.message)
   }
   await store.transact((d) => ({
-    data: { ...d, nextSeq: 2, tasks: [createTask(input.value, { id: 't', seq: 1, now: '' })] },
+    data: {
+      ...d,
+      nextSeq: 2,
+      tasks: [createTask(input.value, { id: 't', seq: 1, now: '2026-12-01T00:00:00.000Z' })]
+    },
     result: null
   }))
 })
@@ -86,13 +92,17 @@ async function addSubs(...statuses: SubTask['status'][]): Promise<void> {
     let task = initial
     for (const [index, status] of statuses.entries()) {
       const id = `s${index + 1}`
-      const added = addSubtask(task, { title: id }, { id, now: '', by: '主人' })
+      const added = addSubtask(
+        task,
+        { title: id },
+        { id, now: '2026-12-01T00:00:00.000Z', by: '主人' }
+      )
       assert.ok(added.ok)
       if (added.ok) {
         const subtasks = added.task.subtasks ?? []
         task = {
           ...added.task,
-          subtasks: subtasks.map((s) => (s.id === id ? { ...s, status } : s))
+          subtasks: subtasks.map((s) => (s.id === id ? { ...s, status, stage: 'dev' } : s))
         }
       }
     }
@@ -289,7 +299,10 @@ test('父任务：先报未取消且未完成的子任务，全部完成后登�
 
 test('没登记的父任务：子任务都完成即可；全部取消仍拒绝', async () => {
   await addSubs('cancelled', 'cancelled')
-  await expectRefused('T-1', NONE)
+  await expectRefused(
+    'T-1',
+    '还没有子任务。请先用 add 登记子任务，给每个子任务登记方案并经主人确认'
+  )
   await edit((task) => ({
     ...task,
     subtasks: task.subtasks?.map((s) => (s.id === 's1' ? { ...s, status: 'done' } : s))

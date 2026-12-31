@@ -45,6 +45,8 @@ export const DELETE_CONFIRM_MS = 3000
 // 数据（来自 worker）
 export const tasksAtom = atom<Task[]>('tasks', [])
 export const loadedAtom = atom('loaded', false)
+/** 方案确认的启用时间，判断老任务用；null = 读不到，按都要确认处理。 */
+export const reviewSinceAtom = atom<string | null>('planReviewSince', null)
 export const loadErrorAtom = atom('loadError', '')
 export const actionErrorAtom = atom('actionError', '')
 
@@ -118,6 +120,8 @@ export function refresh(): Promise<void> {
       refreshAgain = false
       try {
         const answer = await plugin.request('tasks.list')
+        // 先于任务写入：任务画出来时老任务就能认出来。
+        set(reviewSinceAtom, answer.planReviewSince ?? null)
         if (JSON.stringify(answer.tasks) !== JSON.stringify(read(tasksAtom))) {
           set(tasksAtom, answer.tasks)
         }
@@ -170,13 +174,24 @@ export function openSubEdit(taskId: string, item: SubTask): void {
   })
 }
 
+/**
+ * 主人进这个子任务后第一次在方案 / 原型页看到的内容，确认前拿它比较。
+ * submittedAt 为空 = 当时还没提交过。
+ */
+export const seenPlanAtom = atom<{ subId: string; files: string; submittedAt: string } | null>(
+  'subPlanSeen',
+  null
+)
+
 export function openDetail(taskId: string, subId: string): void {
+  set(seenPlanAtom, null)
   set(actionErrorAtom, '')
   set(detailTabAtom, 'progress')
   set(detailAtom, { taskId, subId })
 }
 
 export function closeDetail(): void {
+  set(seenPlanAtom, null)
   set(actionErrorAtom, '')
   set(detailAtom, null)
 }

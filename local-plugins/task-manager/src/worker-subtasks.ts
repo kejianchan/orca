@@ -1,4 +1,5 @@
 // subtasks.* 处理器。
+import { stageRefusal } from '../bin/task-plan-review.mjs'
 import { buildSubtaskMessage } from './domain/assign-message'
 import {
   addSubtask,
@@ -15,6 +16,7 @@ import {
 import { LIMITS, OWNER_NAME, type Task } from './domain/task-model'
 import { installCli } from './integration/cli-installer'
 import { HandoffError, hostCanHandoff } from './integration/orca-host-handoff'
+import { readReviewSince } from './storage/plan-review-store'
 import { removePlans } from './storage/plan-store'
 import { errorCode } from './type-guards'
 import {
@@ -59,8 +61,16 @@ export function registerSubtaskHandlers(context: WorkerContext): void {
 
   orca.panels.handle('subtasks.update', async ({ taskId, subId, patch }) => {
     const task = await savingShots(context, (saving) =>
-      mutateTask(context, taskId, (current) => {
+      mutateTask(context, taskId, async (current) => {
         const at = now()
+        const sub = findSubtask(current, subId)
+        if (sub && patch?.stage && patch.stage !== sub.stage) {
+          const since = await readReviewSince(context.store().dataDir)
+          const refusal = stageRefusal(sub, since, patch.stage)
+          if (refusal) {
+            throw fail('plan_unconfirmed', refusal)
+          }
+        }
         const updated = unwrap(updateSubtask(current, subId, patch ?? {}, at, OWNER_NAME))
         return withSubShots(saving, updated, subId, patch?.shots, at)
       })

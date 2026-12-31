@@ -1,4 +1,5 @@
 // 指派给 Bot 的 handoff 消息：纯函数，不依赖 Node / Orca。
+import { canDevelop } from '../../bin/task-plan-review.mjs'
 import { evidenceLines, type EvidencePlaces } from './evidence-note'
 import { shellQuote } from './shell-quote'
 import { safeShots } from './shot-names'
@@ -17,6 +18,8 @@ export { shellQuote }
 type Context = {
   bot: string
   scriptPath: string
+  /** 方案确认的启用时间；没有则都当作要确认。 */
+  planSince?: string | null
   evidence?: EvidencePlaces
   /** 截图的绝对路径；不带 file 是文件夹。 */
   shotPath?: (key: string, file?: string) => string
@@ -48,10 +51,12 @@ export const isVisible = (char: string): boolean => {
   return !INVISIBLE_RANGES.some(([low, high]) => code >= low && code <= high)
 }
 
-export function subjectOf(key: string, raw: string): string {
+export function headline(raw: string): string {
   const title = [...singleLine(raw)].filter(isVisible).join('')
-  return `任务 ${key}：${title.length > 80 ? `${title.slice(0, 80)}…` : title}`
+  return title.length > 80 ? `${title.slice(0, 80)}…` : title
 }
+
+export const subjectOf = (key: string, raw: string): string => `任务 ${key}：${headline(raw)}`
 
 /** 整条消息最多列的截图张数，超过的只写所在文件夹。 */
 const MAX_LISTED_SHOTS = 100
@@ -177,10 +182,27 @@ function subtaskCommands(id: string, context: Context): string[] {
   ]
 }
 
+/** id 是示例命令里写的子任务编号。 */
+function planReviewRules(id: string, context: Context): string[] {
+  const { script, by } = commands(context)
+  return [
+    '',
+    '—— 方案确认 ——',
+    '进开发之前，主人必须在任务面板看过完整方案并点「确认方案」，否则命令会拒绝进开发和交付。',
+    '- 完整方案指 spec 全文和原型，不是摘要或大纲。网页原型做成单个 HTML 文件，并附截图。',
+    '- 确认对整个子任务有效。分几批做的，每批用 add 单独建子任务，各自登记、各自提交确认。',
+    `- 登记完后提交确认：${script} plan ${id} --submit --note "<一句话说明>" ${by}；没有界面改动、不需要原型的，加 --no-prototype "<原因>"。`,
+    '- 提交后告诉主人到面板的「方案」页查看，然后停下来等。确认或打回都会发消息给你。',
+    '- 主人在聊天里对摘要说「同意」不算确认，请主人到面板点。',
+    '- 确认前不要写代码，也不要派人开发。派 worker 时把这几条一并转交，不要写「不用再确认方案」。'
+  ]
+}
+
 function conventions(
   ids: string[],
   rest: boolean,
   context: Context,
+  review: string[],
   parent = false,
   needsRelease = false
 ): string[] {
@@ -188,6 +210,7 @@ function conventions(
   return [
     '--note 在 status 命令里可省略；命令成功会打印结果，失败会给出原因。',
     '派 worker 时，请把子任务编号和命令一并转交。',
+    ...review,
     '',
     '—— 完成与验收约定 ——',
     parent
@@ -226,6 +249,11 @@ export function buildAssignMessage(
         ? [ANY_ID]
         : own.slice(0, REGISTER_EXAMPLES).map((sub) => sub.key)
   const hasMore = own.length > REGISTER_EXAMPLES
+  const unconfirmed = own.find((sub) => !canDevelop(sub, context.planSince ?? null))
+  const review =
+    subtasks.length === 0 || unconfirmed
+      ? planReviewRules(unconfirmed?.key ?? registerIds[0], context)
+      : []
   const build = (shots: ShotSection): string => {
     const taskShots = shots(task, `任务 ${task.key} 的截图：`)
     return [
@@ -244,7 +272,9 @@ export function buildAssignMessage(
       '',
       '—— 子任务与范围 ——',
       ...(subtasks.length === 0
-        ? ['还没有子任务。请先提出拆分，随方案给主人确认，确认后再用 add 登记并开工。']
+        ? [
+            '还没有子任务。请先用 add 登记拆分出的子任务（登记不等于开工），再给每个子任务登记完整方案并提交确认。'
+          ]
         : [
             ...subtasks.flatMap((sub) => [
               subtaskLine(sub, task, context.bot),
@@ -261,7 +291,7 @@ export function buildAssignMessage(
       `- 子任务状态：${script} status ${example} <doing|review|done> ${by}`,
       ...subtaskCommands(example, context),
       ...planCommands(registerIds, hasMore, context),
-      ...conventions(registerIds, hasMore, context, true, task.needsRelease),
+      ...conventions(registerIds, hasMore, context, review, true, task.needsRelease),
       '需要验几个子任务合在一起的效果时，才把整套用例登记到父任务；登记了就必须通过，父任务才会完成：',
       `  ${acceptanceCommand(task.key, context)}`,
       ...evidenceLines(context.evidence)
@@ -304,7 +334,12 @@ export function buildSubtaskMessage(
       ...statusCommands(sub.key, context),
       ...subtaskCommands(sub.key, context),
       ...planCommands([sub.key], false, context),
-      ...conventions([sub.key], false, context),
+      ...conventions(
+        [sub.key],
+        false,
+        context,
+        canDevelop(sub, context.planSince ?? null) ? [] : planReviewRules(sub.key, context)
+      ),
       ...evidenceLines(context.evidence)
     ].join('\n')
   }

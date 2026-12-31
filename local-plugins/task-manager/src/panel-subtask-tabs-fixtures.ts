@@ -85,9 +85,13 @@ const planScenario = () => {
       ...base.requests,
       'tasks.list': listOn('plan', tasks),
       'subtasks.plan': () => ({
-        plan: { ...plan, files: files.map((item) => ({ ...item, openable: item.path !== '' })) }
+        plan: {
+          ...plan,
+          version: 'v',
+          files: files.map((item) => ({ ...item, openable: item.path !== '' }))
+        }
       }),
-      'subtasks.planFile': () => ({ kind: 'text' as const, content: planDoc, truncated: false })
+      'subtasks.planFile': () => ({ kind: 'text' as const, content: planDoc, hasMore: false })
     }
   }
 }
@@ -124,7 +128,7 @@ const prototypeScenario = () => {
       ...base.requests,
       'tasks.list': listOn('prototype', tasks),
       'subtasks.plan': () => ({
-        plan: { ...plan, files: files.map((item) => ({ ...item, openable: true })) }
+        plan: { ...plan, version: 'v', files: files.map((item) => ({ ...item, openable: true })) }
       }),
       // 示例数据没有真实图片文件，缩略图位置只占位。
       'subtasks.planFile': ({ fileId }: { fileId: string }) =>

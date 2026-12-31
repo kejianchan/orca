@@ -4,12 +4,21 @@ import { inspectImage } from './domain/image-header'
 import { isOpenablePlanPath, planItems } from './domain/plan-files'
 import { findSubtask } from './domain/subtask-rules'
 import type { SubPlanFileContent, SubTask } from './domain/task-model'
-import { copyPlanImage, findArchive, isOriginalInPlace, readPlanText } from './storage/plan-store'
+import type { PlanReviewActions } from './integration/plan-review'
+import { planVersion, withChanges } from './integration/plan-review-files'
+import {
+  copyPlanImage,
+  findArchive,
+  isOriginalInPlace,
+  isSameAsArchive,
+  readPlanText,
+  splitText
+} from './storage/plan-store'
 import { fail, findTask, imagesDir, reason, type WorkerContext } from './worker-shared'
 
 const MISSING = '方案内容读不到，请让 Bot 重新登记'
 
-export function registerPlanHandlers(context: WorkerContext): void {
+export function registerPlanHandlers(context: WorkerContext, review: PlanReviewActions): void {
   const { orca } = context
 
   const findSub = async (taskId: string, subId: string): Promise<SubTask> => {
@@ -33,27 +42,38 @@ export function registerPlanHandlers(context: WorkerContext): void {
   }
 
   orca.panels.handle('subtasks.plan', async ({ taskId, subId }) => {
-    const { plan } = await findSub(taskId, subId)
+    const sub = await findSub(taskId, subId)
+    const { plan } = sub
     if (!plan) {
       return { plan: null }
     }
-    const files = planItems(plan).map((f) => ({ ...f, openable: isOpenablePlanPath(f.path) }))
-    return { plan: { path: plan.path, by: plan.by, at: plan.at, files } }
+    const listed = planItems(plan).map((f) => ({ ...f, openable: isOpenablePlanPath(f.path) }))
+    const compared = await withChanges(context.store().dataDir, sub, listed)
+    return {
+      plan: { path: plan.path, by: plan.by, at: plan.at, version: planVersion(sub), ...compared }
+    }
   })
 
   orca.panels.handle(
     'subtasks.planFile',
-    async ({ taskId, subId, fileId }): Promise<SubPlanFileContent> => {
+    async ({ taskId, subId, fileId, part = 0 }): Promise<SubPlanFileContent> => {
+      if (!Number.isInteger(part) || part < 0) {
+        throw fail('invalid', '段号不正确')
+      }
       const { sub, item, archive } = await findItem(taskId, subId, fileId)
       if (!archive) {
         throw fail('plan_missing', MISSING)
       }
       if (item.kind === 'text') {
         const text = await readPlanText(archive)
-        if (!text) {
+        if (text === null) {
           throw fail('plan_missing', MISSING)
         }
-        return { kind: 'text', ...text }
+        const parts = splitText(text)
+        if (part >= parts.length) {
+          throw fail('invalid', `段号超出范围，共 ${parts.length} 段`)
+        }
+        return { kind: 'text', content: parts[part], hasMore: part < parts.length - 1 }
       }
       let bytes: Uint8Array
       try {
@@ -92,17 +112,23 @@ export function registerPlanHandlers(context: WorkerContext): void {
         item.path === '' ? '文字说明没有可打开的文件' : '这种文件只能在面板里查看，不能直接打开'
       )
     }
-    // 原文件还在原处就开原文件（最新内容），否则开存档。
-    const original = await isOriginalInPlace(item.path, archive?.location ?? '0')
-    const target = original ? item.path : archive?.path
-    if (!target) {
+    if (!archive) {
       throw fail('plan_missing', MISSING)
     }
+    // 主人确认的是登记的内容：原文件还在原处且一字未改才开它。
+    const original =
+      (await isOriginalInPlace(item.path, archive.location)) &&
+      (await isSameAsArchive(item.path, archive, item.kind))
+    const target = original ? item.path : archive.path
     try {
       await context.deps().openFile(target)
     } catch (error) {
       throw fail('open_failed', `系统打不开这个文件：${reason(error)}`)
     }
-    return { ok: true as const }
+    return { ok: true as const, opened: original ? ('original' as const) : ('archive' as const) }
   })
+
+  orca.panels.handle('subtasks.approvePlan', (input) => review.approve(input))
+  orca.panels.handle('subtasks.rejectPlan', (input) => review.reject(input))
+  orca.panels.handle('subtasks.notifyPlan', (input) => review.notify(input))
 }

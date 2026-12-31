@@ -18,6 +18,7 @@ import {
   startAcceptance
 } from './acceptance-runner'
 import { EVIDENCE_DIR_ENV } from './acceptance-result-files'
+import { writeFutureReviewSince } from '../storage/task-cli-gate.fixture'
 import { detectFromRegistration, detectFromRoot, listProjects } from './acceptance-suggest'
 
 const exec = promisify(execFile)
@@ -226,7 +227,9 @@ test('erp-docs：保存、读清单、执行用完整写法；结果在面板、
   if (!input.ok) {
     return
   }
-  const task = createTask(input.value, { id: 't', seq: 1, now: '' })
+  const task = createTask(input.value, { id: 't', seq: 1, now: '2026-12-01T00:00:00.000Z' })
+  await mkdir(dataDir, { recursive: true })
+  await writeFutureReviewSince(dataDir)
   await store.transact((d) => ({
     data: { ...d, nextSeq: 2, tasks: [{ ...task, acceptance: target.acceptance }] },
     result: null

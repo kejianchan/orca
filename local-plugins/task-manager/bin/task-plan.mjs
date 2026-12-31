@@ -17,6 +17,7 @@ import { homedir } from 'node:os'
 import { extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CliError } from './task-data.mjs'
+import { canDevelop, isClosedStatus, reviewOf, submitShortfall } from './task-plan-review.mjs'
 
 const PLAN_MAX_FILES = 50
 const SKIPPED_MAX = 50
@@ -134,12 +135,23 @@ export function planReport(key, by, result, { file, remove }) {
 
 const usage = (message) => new CliError(message, 2)
 
-export function checkPlanOptions({ file, text, remove }) {
+export function checkPlanOptions(options) {
+  const { file, text, remove, submit, note } = options
+  const noPrototype = options['no-prototype']
+  if (submit) {
+    if (file !== undefined || text !== undefined || remove) {
+      throw usage('--submit 不能和 --file / --text / --remove 一起用')
+    }
+    return
+  }
+  if (note !== undefined || noPrototype !== undefined) {
+    throw usage('--note / --no-prototype 只能和 --submit 一起用')
+  }
   if (text !== undefined && (file !== undefined || remove)) {
     throw usage('--text 不能和 --file / --remove 一起用')
   }
   if (file === undefined && text === undefined && !remove) {
-    throw usage('请给出 --file、--text 或 --remove')
+    throw usage('请给出 --file、--text、--remove 或 --submit')
   }
   if (text !== undefined && text.trim() === '') {
     throw usage('--text 不能为空')
@@ -178,6 +190,62 @@ export async function preparePlan(dataDir, item, { file, remove, sources, by }) 
   summary.total = staged.plan?.files.length ?? 0
   summary.written = staged.written
   return { summary, staged, left: [] }
+}
+
+// ---------- 提交确认 ----------
+
+/** 每一项登记的内容都读得出来。 */
+async function isReadable(dataDir, subId, plan) {
+  if (!PLAN_ID.test(subId)) {
+    return false
+  }
+  const names = await tryList(planDir(dataDir, subId))
+  for (const item of planItems(plan)) {
+    const name = names.find((n) => n.startsWith(versionPrefix(item)))
+    const path = !plan.files
+      ? mirrorPath(dataDir, subId)
+      : name && join(planDir(dataDir, subId), name)
+    if (!path || !(await readFile(path).catch(() => null))) {
+      return false
+    }
+  }
+  return true
+}
+
+/** 在数据锁内提交确认：返回改好的子任务；不用提交返回 null，不能提交时抛错。 */
+export async function submitPlan(dataDir, item, { by, note, noPrototype, since }) {
+  if (isClosedStatus(item.status)) {
+    throw new CliError('子任务已关闭，不能提交方案')
+  }
+  if (canDevelop(item, since)) {
+    return null
+  }
+  const shortfall = submitShortfall(planItems(item.plan), noPrototype)
+  if (shortfall) {
+    throw new CliError(shortfall)
+  }
+  if (!(await isReadable(dataDir, item.id, item.plan))) {
+    throw new CliError('方案内容读不到，请重新登记')
+  }
+  const at = new Date().toISOString()
+  const rejected = reviewOf(item)?.rejected
+  const submitted = { at, by, note, ...(noPrototype ? { noPrototype } : {}) }
+  // to 不能为 null：旧版会把整个数据文件判为损坏。
+  const entry = {
+    at,
+    by,
+    action: 'progress',
+    from: item.stage,
+    to: item.stage ?? 'plan',
+    note,
+    review: { kind: 'submit' }
+  }
+  return {
+    ...item,
+    planReview: { state: 'submitted', submitted, ...(rejected ? { rejected } : {}) },
+    activity: [...item.activity, entry],
+    updatedAt: at
+  }
 }
 
 // ---------- 读方案文件 ----------

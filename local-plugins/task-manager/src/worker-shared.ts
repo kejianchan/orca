@@ -7,6 +7,7 @@ import { installCli } from './integration/cli-installer'
 import type { RunOrca } from './integration/orca-cli'
 import { HandoffError, sendHandoff } from './integration/orca-host-handoff'
 import type { OpenFile } from './integration/open-file'
+import { readReviewSince } from './storage/plan-review-store'
 import type { TaskFileStore } from './storage/task-file-store'
 import { isRecord } from './type-guards'
 
@@ -73,7 +74,8 @@ export async function assignContext(
     dataDir,
     items.map((item) => item.acceptance)
   )
-  return { bot, scriptPath, shotPath: shotPathIn(dataDir), evidence }
+  const planSince = await readReviewSince(dataDir)
+  return { bot, scriptPath, shotPath: shotPathIn(dataDir), evidence, planSince }
 }
 
 export async function findTask(context: WorkerContext, id: string): Promise<Task> {

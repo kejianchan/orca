@@ -69,11 +69,13 @@ test('登记更新后换成新内容，晚回来的旧请求不盖掉它', async
       'subtasks.plan': () => {
         const { by, at: time } = sub.plan!
         const file = { id: 'legacy', kind: 'text' as const, path: '', by, at: time }
-        return { plan: { path: '', by, at: time, files: [{ ...file, openable: false }] } }
+        return {
+          plan: { version: 'v', path: '', by, at: time, files: [{ ...file, openable: false }] }
+        }
       },
       'subtasks.planFile': () =>
         new Promise<SubPlanFileContent>((resolve) =>
-          pending.push((content) => resolve({ kind: 'text', content, truncated: false }))
+          pending.push((content) => resolve({ kind: 'text', content, hasMore: false }))
         )
     }
   })
@@ -118,14 +120,18 @@ test('默认全部收起，展开的才读正文，读过的失败不自动重�
       'tasks.bots': () => ({ bots: [] }),
       'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
       'subtasks.plan': () => ({
-        plan: { ...sub.plan!, files: files.map((file) => ({ ...file, openable: true })) }
+        plan: {
+          ...sub.plan!,
+          version: 'v',
+          files: files.map((file) => ({ ...file, openable: true }))
+        }
       }),
       'subtasks.planFile': ({ fileId }: { fileId: string }) => {
         asked.push(fileId)
         if (fileId === 'b') {
           throw new Error('存档读不到')
         }
-        return { kind: 'text' as const, content: `正文 ${fileId}`, truncated: false }
+        return { kind: 'text' as const, content: `正文 ${fileId}`, hasMore: false }
       }
     }
   })
@@ -155,32 +161,6 @@ test('默认全部收起，展开的才读正文，读过的失败不自动重�
   assert.deepEqual(asked, ['a', 'b'])
 })
 
-test('正文截断时，只有能打开的项提示点「打开」', async () => {
-  for (const [openable, notice] of [
-    [true, '内容过长，只显示前 60000 字，完整内容请点「打开」'],
-    [false, '内容过长，只显示前 60000 字']
-  ] as const) {
-    sub.plan = { path: '/work/run.sh', by: 'Chen', at }
-    const file = { id: 'legacy', kind: 'text' as const, path: '/work/run.sh', by: 'Chen', at }
-    const host = mockHost({
-      requests: {
-        'tasks.list': () => ({ tasks: [task] }),
-        'tasks.bots': () => ({ bots: [] }),
-        'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
-        'subtasks.plan': () => ({ plan: { ...sub.plan!, files: [{ ...file, openable }] } }),
-        'subtasks.planFile': () => ({ kind: 'text' as const, content: '长', truncated: true })
-      }
-    })
-    const view = await mount(panelModule, { host, persisted: { plugin: detail } })
-    panel = view
-    await view.select({ type: 'Tabs' }, 'plan')
-    await view.press({ type: 'Button', text: '查看' })
-    assert.ok(view.find({ text: notice }))
-    await view.unmount()
-    panel = undefined
-  }
-})
-
 test('原型页逐张读图，换了登记先留着旧图；方案页不列也不读图片', async () => {
   const image = (id: string, time = at) => ({
     id,
@@ -202,7 +182,11 @@ test('原型页逐张读图，换了登记先留着旧图；方案页不列也�
       'tasks.bots': () => ({ bots: [] }),
       'tasks.progress': () => ({ subtasks: {}, unclassified: [], acceptance: {}, fetchedAt: at }),
       'subtasks.plan': () => ({
-        plan: { ...sub.plan!, files: files.map((file) => ({ ...file, openable: true })) }
+        plan: {
+          ...sub.plan!,
+          version: 'v',
+          files: files.map((file) => ({ ...file, openable: true }))
+        }
       }),
       'subtasks.planFile': ({ fileId }: { fileId: string }) => {
         asked.push(fileId)
@@ -246,10 +230,17 @@ test('原型页逐张读图，换了登记先留着旧图；方案页不列也�
   assert.deepEqual(asked, ['a', 'b', 'c', 'b'])
   assert.deepEqual(sources(), ['a-1.png', 'b-2.png', 'c-3.png'])
   assert.equal(view.find({ type: 'Skeleton' }), null)
+  // 旧图要写明，不能看起来像新版。
+  const reading = { text: '正在读新图，现在显示的还是改之前的' }
+  // planTick 是测试直接调的，不经宿主事件，测试宿主要等下一个事件才重画。
+  const redrawn = view.post('tasks.changed', { count: 1 })
+  await pause()
+  assert.ok(view.find(reading))
   pending[3]()
-  await Promise.all([posted, updated])
+  await Promise.all([posted, updated, redrawn])
   await view.settled()
   assert.deepEqual(sources(), ['a-1.png', 'b-4.png', 'c-3.png'])
+  assert.equal(view.find(reading), null)
   assert.deepEqual(view.errors, [])
 })
 

@@ -3,6 +3,7 @@
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { sinceOf } from './task-plan-review.mjs'
 
 const SCHEMA_VERSION = 2
 export const DATA_FILE = 'tasks.json'
@@ -349,6 +350,15 @@ export async function readData(filePath) {
     throw new CliError(`还没有任务数据文件（${filePath}），请先在「任务管理」面板里创建任务`)
   }
   return parseFile(text, filePath)
+}
+
+/** 方案确认的启用时间；读不出来返回 null，这时都要确认。 */
+export async function readReviewSince(dataDir) {
+  try {
+    return sinceOf(JSON.parse(await readFile(join(dataDir, 'plan-review.json'), 'utf8')))
+  } catch {
+    return null
+  }
 }
 
 /** fn 在锁内执行，可以是异步的；返回的 after 在数据写完后、解锁前执行，它抛错则数据退回原样。 */

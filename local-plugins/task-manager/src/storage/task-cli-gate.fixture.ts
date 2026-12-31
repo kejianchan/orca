@@ -14,6 +14,13 @@ export const registrationOf = (product: string = PRODUCT_A): AcceptanceRef => ({
   at: '2026-12-22T00:00:00.000Z'
 })
 
+/** 把测试数据当作装方案确认之前的老数据：启用时间写在将来，这里只测验收门槛。 */
+export const writeFutureReviewSince = (dataDir: string): Promise<void> =>
+  writeFile(
+    join(dataDir, 'plan-review.json'),
+    JSON.stringify({ schemaVersion: 1, since: '2099-01-01T00:00:00.000Z' })
+  )
+
 export type FakeRun = {
   taskId: string
   itemId: string

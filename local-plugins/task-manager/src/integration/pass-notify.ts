@@ -16,7 +16,7 @@ const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
 /** 后台定时器不该让进程退不出来。插件类型把定时器当数字；Node 里是带 unref 的对象。 */
-function unref(timer: unknown): void {
+export function unref(timer: unknown): void {
   if (
     typeof timer === 'object' &&
     timer !== null &&

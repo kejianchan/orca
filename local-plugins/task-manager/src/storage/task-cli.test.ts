@@ -7,7 +7,7 @@ import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { createTask, validateInput } from '../domain/task-rules'
 import { DATA_DIR_ENV, createTaskFileStore, type TaskFileStore } from './task-file-store'
 import { LOCK_SUFFIX } from './file-lock'
-import { registrationOf, writeFakeRun } from './task-cli-gate.fixture'
+import { registrationOf, writeFakeRun, writeFutureReviewSince } from './task-cli-gate.fixture'
 import type { TaskFile } from '../domain/task-model'
 
 const SCRIPT = join(dirname(dirname(import.meta.dirname)), 'bin', 'task.mjs')
@@ -18,6 +18,7 @@ let store: TaskFileStore
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'task-manager-cli-'))
   store = createTaskFileStore({ dataDir: dir })
+  await writeFutureReviewSince(dir)
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

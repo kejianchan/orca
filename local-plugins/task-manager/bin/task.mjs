@@ -6,19 +6,18 @@ import { statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CliError,
-  DATA_DIR_ENV,
   DATA_FILE,
   DISPATCH_ID,
-  RELATIONS_ENV,
   STAGES,
   STATUSES,
   findOwnDispatch,
   readData,
+  readReviewSince,
   resolveDataDir,
   transact
 } from './task-data.mjs'
 import { stampAccepted } from './task-accepted.mjs'
-import { parseArgs } from './task-args.mjs'
+import { ACTOR_MAX, DEFAULT_ACTOR, HELP, NOTE_MAX, parseArgs } from './task-args.mjs'
 import { cancelledLines } from './task-cancelled.mjs'
 import {
   checkGate,
@@ -28,13 +27,23 @@ import {
   reopenForSubtask
 } from './task-gate.mjs'
 import {
-  PLAN_NOTE,
   checkPlanOptions,
   planLines,
   planReport,
   preparePlan,
-  readPlanChange
+  readPlanChange,
+  submitPlan
 } from './task-plan.mjs'
+import {
+  isOwnerName,
+  isPrototype,
+  reviewHint,
+  reviewLabel,
+  reviewOf,
+  stageRefusal,
+  statusRefusal,
+  submitShortfall
+} from './task-plan-review.mjs'
 
 const STATUS_LABELS = {
   todo: '待处理',
@@ -45,9 +54,6 @@ const STATUS_LABELS = {
   cancelled: '已取消'
 }
 const STAGE_LABELS = { plan: '方案', dev: '开发', test: '测试', review: '审查' }
-const NOTE_MAX = 500
-const ACTOR_MAX = 50
-const DEFAULT_ACTOR = '命令行'
 const TITLE_MAX = 200
 const DESCRIPTION_MAX = 5000
 const MAX_SUBTASKS = 50
@@ -60,52 +66,6 @@ const ACCEPTANCE_REF = /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:cases\/[a-z0-9][a-z0-9
 const PREFIXED_REF =
   /^[a-z0-9][a-z0-9_-]*@[0-9a-f]{40}:(?:[a-z0-9._-]+\/)+cases\/[a-z0-9][a-z0-9-]*$/
 const PRODUCT = /^[a-z0-9][a-z0-9_-]*=[0-9a-f]{40}$/
-
-const HELP = `任务回写命令（Orca「任务管理」插件）
-
-用法：
-  node task.mjs status <T-3 或 T-3.1> <状态> [--note "说明"] [--by "回写人"]
-  node task.mjs add <T-3> --title "标题" [--desc "描述"] [--by "回写人"]
-  node task.mjs progress <T-3.1> [--stage plan|dev|test|review] --note "说明" [--by "回写人"]
-  node task.mjs show <T-3> [--json]
-  node task.mjs acceptance <T-3 或 T-3.1> --ref <引用> --product <仓库>=<40位SHA> [--product …] [--workdir <目录>] [--by "回写人"]
-  node task.mjs acceptance <T-3 或 T-3.1> --remove
-  node task.mjs plan <T-3.1> --file <文件或目录> […] [--by "回写人"]
-  node task.mjs plan <T-3.1> --text "方案说明" [--by "回写人"]
-  node task.mjs plan <T-3.1> --remove [--file <路径> […]]
-  node task.mjs link <T-3.1> --dispatch <ctx_…> [--remove]
-  node task.mjs --help
-
-参数：
-  <状态>     todo(待处理) | doing(进行中) | review(待验收) | release(待发布) | done(已完成) | cancelled(已取消)
-             改为 done / release 前检查验收用例：当前登记的用例最近一次面板验收须全部通过（子任务没登记时看
-             父任务的），否则拒绝。验收只能由主人在面板运行
-             父任务另要求未取消的子任务都已完成；有子任务且没登记用例的父任务，子任务都完成（至少一个
-             done，全部取消不算）就能改
-             清单里的人工用例（manifest.json 的 manual）还须主人在面板全部看过并通过
-             需要发版的任务：改为 release，「已完成」由主人发版后在面板点「发版」登记；
-             不需要发版的任务和子任务没有 release，用 done。是否需要发版只能在面板修改
-  --note     说明（status 可省略，progress 必填，最多 ${NOTE_MAX} 字）
-  --by       回写人（可选，最多 ${ACTOR_MAX} 字）；缺省取环境变量 ORCA_TASK_BY，都没有则记为「${DEFAULT_ACTOR}」
-  --ref      验收引用：<QA仓库名>@<40位SHA>:cases/<用例名>
-  --product  待验收的提交，可写 1–5 个
-  --workdir  登记所在的项目目录，面板据此认项目；缺省为当前目录
-  --file     方案文件或目录，可一次给多个或重复写；追加登记，同一路径再登记即更新。支持 UTF-8 文本
-             （不超过 1 MB）和 png / jpg / webp / gif 图片（原型图，不超过 8 MB），每个子任务最多 50 项；
-             登记时存一份，文件改了要重新登记
-  --text     文字说明（每个子任务一条；不要填文件路径，不能与 --file、--remove 同时用）
-  --remove   plan：单独用取消全部登记；配 --file 只移除这些路径（目录 = 其下全部；「${PLAN_NOTE}」= 文字说明）
-
-派发关联：一条派发可关联多个子任务，link 只改目标子任务。worker 对子任务执行 status / progress 时，
-按环境变量 CLAUDE_CODE_SESSION_ID 自动关联自己的派发；派发记录文件可用 ${RELATIONS_ENV} 指定。
-
-示例：
-  node task.mjs status T-3 doing --note "开始处理" --by Chen
-  node task.mjs progress T-3.1 --stage test --note "在跑交互测试" --by Chen
-
-数据文件：默认在 Orca 用户数据目录下的 task-manager/tasks.json，可用环境变量 ${DATA_DIR_ENV} 指定目录。
-退出码：0 成功；1 失败（编号不存在 / 数据损坏 / 版本过新 / 被占用等，原因见输出）；2 用法有误。
-`
 
 // ---------- 命令 ----------
 
@@ -212,6 +172,12 @@ async function runStatus([, rawKey, status], options, env) {
       return { data: null, result: { unchanged, item } }
     }
     // 在锁内检查；拒绝时抛错，状态、操作记录、派发关联都不写。
+    if (!unchanged) {
+      const refusal = statusRefusal(task, item, await readReviewSince(dataDir), status)
+      if (refusal) {
+        throw new CliError(refusal)
+      }
+    }
     if (!unchanged && (status === 'done' || status === 'release')) {
       const refusal = releaseRefusal(task, item, status)
       if (refusal) {
@@ -318,8 +284,15 @@ async function runProgress([, rawKey], options, env) {
   }
   const by = actorOf(options, env)
   const own = await findOwnDispatch(env)
-  const { sub, linked } = await transact(resolveDataDir(env), (data) => {
+  const dataDir = resolveDataDir(env)
+  const { sub, linked } = await transact(dataDir, async (data) => {
     const { task, item } = find(data, key)
+    if (stage !== undefined) {
+      const refusal = stageRefusal(item, await readReviewSince(dataDir), stage)
+      if (refusal) {
+        throw new CliError(refusal)
+      }
+    }
     const linked = dispatchToAdd(item, own)
     const now = new Date().toISOString()
     const next = stage ?? item.stage
@@ -343,7 +316,7 @@ async function runProgress([, rawKey], options, env) {
   printLinked(linked)
 }
 
-function describeTask(task) {
+function describeTask(task, since) {
   const acceptance = (a, pad) => (a ? [`${pad}验收用例：${a.ref}（${a.products.join(' ')}）`] : [])
   const lines = [
     `${task.key}「${task.title}」 ${STATUS_LABELS[task.status]}`,
@@ -367,6 +340,9 @@ function describeTask(task) {
       lines.push(`  关联派发：${s.dispatches.join(' ')}`)
     }
     lines.push(...planLines(s.plan))
+    if (s.status !== 'cancelled' || reviewOf(s)) {
+      lines.push(`  方案确认：${reviewLabel(s, since)}`)
+    }
     lines.push(...acceptance(s.acceptance, '  '))
   }
   return lines.join('\n')
@@ -375,8 +351,10 @@ function describeTask(task) {
 async function runShow([, rawKey], options, env) {
   const key = keyOf('show', rawKey, 'task')
   // 只读：写入是原子替换，不需要加锁。
-  const { task } = find(await readData(join(resolveDataDir(env), DATA_FILE)), key)
-  print(options.json ? JSON.stringify(task, null, 2) : describeTask(task))
+  const dataDir = resolveDataDir(env)
+  const { task } = find(await readData(join(dataDir, DATA_FILE)), key)
+  const since = await readReviewSince(dataDir)
+  print(options.json ? JSON.stringify(task, null, 2) : describeTask(task, since))
 }
 
 /** 面板靠它认项目：存绝对路径，目录必须存在。 */
@@ -439,6 +417,10 @@ async function runPlan([, rawKey], options, env) {
   const key = keyOf('plan', rawKey, 'sub')
   checkPlanOptions(options)
   const by = actorOf(options, env)
+  if (options.submit) {
+    await runSubmit(key, options, by, resolveDataDir(env))
+    return
+  }
   const read = await readPlanChange(options)
   const dataDir = resolveDataDir(env)
   let staged
@@ -453,9 +435,20 @@ async function runPlan([, rawKey], options, env) {
         return { data: null, result: change.summary }
       }
       const after = { ...item, plan: staged.plan, updatedAt: new Date().toISOString() }
+      const review = reviewOf(item)
+      // 待确认期间移除到不够提交条件的，回到未提交。
+      const withdrawn =
+        Boolean(options.remove) &&
+        review?.state === 'submitted' &&
+        lacksForSubmit(staged.plan?.files ?? [], review.submitted.noPrototype)
+      if (withdrawn) {
+        after.planReview = review.rejected ? { ...review, state: 'withdrawn' } : undefined
+      }
+      const hint =
+        !options.remove || withdrawn ? reviewHint(after, await readReviewSince(dataDir)) : null
       return {
         data: withTask(data, replaceItem(task, item, after, by)),
-        result: change.summary,
+        result: { ...change.summary, hint },
         after: async () => {
           await staged.commit()
           const left = await staged.prune()
@@ -467,6 +460,35 @@ async function runPlan([, rawKey], options, env) {
     await staged?.discard()
   }
   planReport(key, by, { ...result, skipped: read.skipped }, options).forEach(print)
+  if (result.hint) {
+    print(result.hint)
+  }
+}
+
+/** 移除后剩下的还够不够：后来补了原型的，当初写的没有原型的原因不算冲突。 */
+const lacksForSubmit = (files, noPrototype) =>
+  submitShortfall(files, files.some(isPrototype) ? undefined : noPrototype) !== null
+
+async function runSubmit(key, options, by, dataDir) {
+  const note = noteOf(options)
+  const noPrototype = options['no-prototype']?.trim()
+  if (noPrototype !== undefined && (noPrototype === '' || noPrototype.length > NOTE_MAX)) {
+    throw usage(`--no-prototype 要写明原因，最多 ${NOTE_MAX} 字`)
+  }
+  const { sub, skipped } = await transact(dataDir, async (data) => {
+    const { task, item } = find(data, key)
+    const since = await readReviewSince(dataDir)
+    const after = await submitPlan(dataDir, item, { by, note, noPrototype, since })
+    return {
+      data: after && withTask(data, replaceItem(task, item, after, by)),
+      result: { sub: item, skipped: !after }
+    }
+  })
+  print(
+    skipped
+      ? `${key} 不用提交：${reviewLabel(sub, await readReviewSince(dataDir))}`
+      : `已提交 ${key}「${sub.title}」的方案，等主人确认。请告诉主人在任务面板的「方案」页查看，确认前不要开发`
+  )
 }
 
 async function runLink([, rawKey], options, env) {
@@ -544,9 +566,9 @@ const COMMANDS = {
   plan: {
     run: runPlan,
     args: 2,
-    options: ['file', 'text', 'remove', 'by'],
+    options: ['file', 'text', 'remove', 'by', 'submit', 'note', 'no-prototype'],
     usage:
-      'plan <子任务编号> --file <文件或目录> […] | --text "方案说明" | --remove [--file <路径> […]] [--by "回写人"]'
+      'plan <子任务编号> --file <文件或目录> […] | --text "方案说明" | --remove [--file <路径> […]] | --submit [--note "说明"] [--no-prototype "原因"] [--by "回写人"]'
   },
   link: {
     run: runLink,
@@ -561,6 +583,10 @@ async function main(argv, env) {
   if (options.help || positional.length === 0) {
     process.stdout.write(HELP)
     return positional.length === 0 && !options.help ? 2 : 0
+  }
+  // 按实际生效的回写人判断，含不写数据的命令。
+  if (isOwnerName(options.by ?? env.ORCA_TASK_BY ?? '')) {
+    throw usage('回写人不能填「主人」，请填自己的名字')
   }
   const name = positional[0]
   if (!Object.hasOwn(COMMANDS, name)) {

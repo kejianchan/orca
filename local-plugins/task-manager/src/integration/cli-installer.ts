@@ -12,6 +12,7 @@ export function stableCliPath(dataDir: string): string {
 
 /** 脚本依赖在前，入口最后替换。 */
 const CLI_SOURCES = [
+  'task-plan-review.mjs',
   'task-data.mjs',
   'task-gate.mjs',
   'task-plan.mjs',
