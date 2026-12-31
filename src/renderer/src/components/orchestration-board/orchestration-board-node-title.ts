@@ -1,4 +1,4 @@
-import { AUTO_FOLLOW_UP_TITLE } from '../../../../shared/session-relations/auto-follow-up-title'
+import { AUTO_FOLLOW_UP_TITLE } from '#shared/session-relations/auto-follow-up-title'
 import type { BoardNode } from './orchestration-board-model'
 
 function shortId(sessionId: string): string {

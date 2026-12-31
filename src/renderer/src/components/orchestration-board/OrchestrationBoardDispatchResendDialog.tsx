@@ -12,14 +12,16 @@ import {
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BoardDispatchRecord } from '../../../../shared/session-relations/board-dispatch'
-import { replaceHomePrefix } from '../../../../shared/session-relations/review-checklist-home-path'
+import { errorMessage } from '#shared/errors/error-message'
+import type { BoardDispatchRecord } from '#shared/session-relations/board-dispatch'
+import { replaceHomePrefix } from '#shared/session-relations/review-checklist-home-path'
 import {
   boardBlockedToastId,
   boardDispatchTargetName,
   closeBoardDispatchResend,
   refreshBoardDispatches
 } from './orchestration-board-dispatch-ledger'
+import { whileBusy } from './orchestration-board-busy'
 
 function Field({
   label,
@@ -67,27 +69,26 @@ export function OrchestrationBoardDispatchResendDialog({
   }, [])
 
   const send = async (): Promise<void> => {
-    setSending(true)
     setError(null)
-    try {
-      const outcome = await window.api.aiVault.resendBoardDispatch({
-        id: record.id,
-        subject,
-        text: body
-      })
-      if (!outcome.ok) {
-        setError(outcome.reason)
-        return
+    await whileBusy(setSending, async () => {
+      try {
+        const outcome = await window.api.aiVault.resendBoardDispatch({
+          id: record.id,
+          subject,
+          text: body
+        })
+        if (!outcome.ok) {
+          setError(outcome.reason)
+          return
+        }
+        toast.success(t('orchestrationBoard.boardDispatch.toast.resent', 'Sent again'))
+        toast.dismiss(boardBlockedToastId(record.id))
+        await refreshBoardDispatches()
+        closeBoardDispatchResend()
+      } catch (failure) {
+        setError(errorMessage(failure))
       }
-      toast.success(t('orchestrationBoard.boardDispatch.toast.resent', 'Sent again'))
-      toast.dismiss(boardBlockedToastId(record.id))
-      await refreshBoardDispatches()
-      closeBoardDispatchResend()
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
-    } finally {
-      setSending(false)
-    }
+    })
   }
 
   return (

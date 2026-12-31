@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import type {
   ReviewItemProgress,
   ReviewRevisionDelta
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import { reviewProgressOf, tildePath, type ReviewLinkedItemsReader } from './review-checklist-scan'
 import type { ReviewRevisionRow } from './review-checklist-db'
 

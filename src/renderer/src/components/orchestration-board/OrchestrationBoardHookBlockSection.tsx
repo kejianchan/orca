@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { whileBusy } from './orchestration-board-busy'
 import type { BoardNode } from './orchestration-board-model'
 import { hookBlockKindLabel, hookBlockNotifiedText } from './orchestration-board-hook-block'
 import { formatBoardMarkedAt } from './orchestration-board-manual'
@@ -38,15 +39,14 @@ export function BoardDrawerHookBlock({
   }
 
   const dismiss = async (): Promise<void> => {
-    setBusy(true)
-    try {
-      await window.api.aiVault.clearSessionHookBlock(node.id)
-      onCleared()
-    } catch (error) {
-      console.warn('[orchestration-board] could not clear the hook block:', error)
-    } finally {
-      setBusy(false)
-    }
+    await whileBusy(setBusy, async () => {
+      try {
+        await window.api.aiVault.clearSessionHookBlock(node.id)
+        onCleared()
+      } catch (error) {
+        console.warn('[orchestration-board] could not clear the hook block:', error)
+      }
+    })
   }
 
   return (

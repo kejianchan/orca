@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
+import type { SessionRelation } from '#shared/session-relations/session-relation-types'
 import { SessionRelationStore } from './session-relation-store'
 import {
   acceptSessionRelationDispatch,

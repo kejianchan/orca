@@ -2,7 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
 import { buildOrchestrationBoard } from './orchestration-board-model'
 
 const state = vi.hoisted(() => {

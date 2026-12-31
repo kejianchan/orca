@@ -1,4 +1,4 @@
-import type { FollowUpReviewReceipt } from '../../../shared/session-relations/dispatch-review-types'
+import type { FollowUpReviewReceipt } from '#shared/session-relations/dispatch-review-types'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {

@@ -3,7 +3,7 @@
 import type {
   SessionRelationHelperDecision,
   SessionRelationView
-} from '../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import type { BoardDispatch, BoardNode } from './orchestration-board-model'
 
 /**

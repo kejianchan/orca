@@ -9,7 +9,7 @@ import type {
   McpAppSnapshot,
   NativeChatMcpAppRef
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
-import { nativeChatShownMcpApp } from '../../../../../shared/native-chat/tools/generated-screens/native-chat-generated-screens'
+import { nativeChatShownMcpApp } from '#shared/native-chat/tools/generated-screens/native-chat-generated-screens'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner

@@ -1,6 +1,6 @@
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { TopLevelView } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { TopLevelView } from '#shared/ui-chrome/ui-chrome-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { sanitizeHydratedActiveView } from './ui-slice-hydration-sanitizers'
 
 /** Startup restores the persisted view; a 'sync' broadcast keeps this window's own view. */

@@ -8,7 +8,7 @@ import {
   hasLifecycleAuthority
 } from './worker-done-authority'
 import { reportAwaiting } from './worker-report-awaiting'
-import { isSessionRelationAwaiting } from '../../../../../shared/session-relations/session-relation-types'
+import { isSessionRelationAwaiting } from '#shared/session-relations/session-relation-types'
 import { parseObjectPayload } from '../../../rpc/methods/orchestration/messaging/message-payload'
 
 /** The sender the home's relay import stores a federated Dispatch's reports under. */

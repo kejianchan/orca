@@ -1,5 +1,5 @@
 // The absolute report path of one recorded dispatch, placing the worker by its record, else by its live rows.
-import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
+import type { SessionRelation } from '#shared/session-relations/session-relation-types'
 import { absoluteReportPath } from './report-path'
 import { sessionRelationChatWorkspace } from './session-relation-chat-workspace'
 import { readWorkerPlaces, workerPlaceWorkspace } from './session-relation-child-workspace-backfill'

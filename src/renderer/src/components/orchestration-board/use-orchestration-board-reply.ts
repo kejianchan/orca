@@ -5,6 +5,8 @@ import { translate } from '@/i18n/i18n'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { useBoardReviewChecklists } from './orchestration-board-review-checklists'
+import { errorMessage } from '#shared/errors/error-message'
+import { whileBusy } from './orchestration-board-busy'
 import type { BoardNode } from './orchestration-board-model'
 import {
   boardReplyMessage,
@@ -43,37 +45,36 @@ export function useOrchestrationBoardReply(
       if (!target) {
         return false
       }
-      setSending(true)
-      try {
-        const result = await sendMessageToAgent({
-          worktreeId: target.worktreeId,
-          target: target.messageTarget,
-          prompt: boardReplyMessage(node, kind, body, translate, homeDir)
-        })
-        if (result.status === 'sent' || result.status === 'unconfirmed') {
-          toast.success(
-            result.status === 'sent'
-              ? translate('orchestrationBoard.reply.toast.sent', 'Sent to the main session')
-              : translate(
-                  'orchestrationBoard.reply.toast.unconfirmed',
-                  'Sent, but the main session has not confirmed it yet'
-                )
-          )
-          return true
-        }
-        toast.error(
-          activeAgentNotesSendFailureMessage(result.status, {
-            explicitTarget: true,
-            ...(result.code ? { code: result.code } : {})
+      return whileBusy(setSending, async () => {
+        try {
+          const result = await sendMessageToAgent({
+            worktreeId: target.worktreeId,
+            target: target.messageTarget,
+            prompt: boardReplyMessage(node, kind, body, translate, homeDir)
           })
-        )
-        return false
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
-        return false
-      } finally {
-        setSending(false)
-      }
+          if (result.status === 'sent' || result.status === 'unconfirmed') {
+            toast.success(
+              result.status === 'sent'
+                ? translate('orchestrationBoard.reply.toast.sent', 'Sent to the main session')
+                : translate(
+                    'orchestrationBoard.reply.toast.unconfirmed',
+                    'Sent, but the main session has not confirmed it yet'
+                  )
+            )
+            return true
+          }
+          toast.error(
+            activeAgentNotesSendFailureMessage(result.status, {
+              explicitTarget: true,
+              ...(result.code ? { code: result.code } : {})
+            })
+          )
+          return false
+        } catch (error) {
+          toast.error(errorMessage(error))
+          return false
+        }
+      })
     },
     [homeDir, node, target]
   )

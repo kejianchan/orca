@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
-import type { SessionRelationItemRef } from '../../../../shared/session-relations/session-relation-board-facts'
+import type { Bot } from '#shared/bot-types'
+import type { SessionRelationItemRef } from '#shared/session-relations/session-relation-board-facts'
 
 const calls: string[] = []
 const store = {

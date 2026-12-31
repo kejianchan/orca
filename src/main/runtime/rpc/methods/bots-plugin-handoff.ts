@@ -2,15 +2,15 @@
 // handoff. Reached only in process, by the plugin host (`bots.handoff`): the sender is the plugin,
 // named by Orca from the call's plugin, never by a param, so no terminal, script or CLI call can send
 // as one. The mail then goes the way `orca orchestration send --chat new --type handoff` goes.
-import { BotPluginHandoff } from '../../../../shared/rpc-contract/bots-plugin-handoff-params'
+import { BotPluginHandoff } from '#shared/rpc-contract/bots-plugin-handoff-params'
 import { defineMethod, notShared } from '../core'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { orchestrationCallerIdentity } from './orchestration/runs/run-scope'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
-import { pluginSenderAddress } from '../../../../shared/orchestration/mailbox/plugin-sender'
-import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
+import { pluginSenderAddress } from '#shared/orchestration/mailbox/plugin-sender'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { botNotFound } from '../../../bots/requests/bot-request-policy'
-import { botOfAddress } from '../../../../shared/bot-roster'
+import { botOfAddress } from '#shared/bot-roster'
 
 /** Refusals a plugin tells apart; any other failure is the host's. */
 function refusalReason(

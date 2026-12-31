@@ -1,4 +1,4 @@
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 
 export function sessionTime(session: AiVaultSession | null): number {
   const parsed = Date.parse(session?.updatedAt ?? session?.modifiedAt ?? '')

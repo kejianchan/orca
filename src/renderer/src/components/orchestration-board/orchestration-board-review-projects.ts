@@ -1,12 +1,12 @@
 // The review view's grouping and selection rules: repositories, the workspaces with entries in them, counts, and the
 // cross-workspace selection that marking and dispatch read. Pure functions; the components hold no rules.
-import type { ReviewChecklistFile } from '../../../../shared/session-relations/review-checklist-board'
-import { REVIEW_UNKNOWN_REPO } from '../../../../shared/session-relations/review-checklist-repos'
+import type { ReviewChecklistFile } from '#shared/session-relations/review-checklist-board'
+import { REVIEW_UNKNOWN_REPO } from '#shared/session-relations/review-checklist-repos'
 import {
   reviewProjectOf,
   type ReviewProject,
   type ReviewProjectSources
-} from '../../../../shared/session-relations/review-checklist-projects'
+} from '#shared/session-relations/review-checklist-projects'
 import {
   isReviewEntryUnhandled,
   type BoardReviewEntry

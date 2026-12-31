@@ -5,7 +5,7 @@ import {
   type SessionRelationAwaiting,
   type SessionRelationLiveStatus,
   type SessionRelationSettledStatus
-} from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 
 export type DbHandle = Pick<OrchestrationDb, 'db'>
 

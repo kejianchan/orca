@@ -2,16 +2,16 @@
 // resolves the current directory to a worktree selector; the host turns it into the workspace key the records use.
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
-import type { ReviewChecklistReviewer } from '../../../../../shared/session-relations/review-checklist-board'
+import type { ReviewChecklistReviewer } from '#shared/session-relations/review-checklist-board'
 import {
   ReviewChecklistImport,
   ReviewChecklistList,
   ReviewChecklistProgress,
   ReviewChecklistShow,
   ReviewChecklistSubmit
-} from '../../../../../shared/rpc-contract/review-checklist-params'
-import { expandTildeSelector } from '../../../../../shared/session-relations/review-checklist-home-path'
-import { normalizeSessionRelationWorkspaceId } from '../../../../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/rpc-contract/review-checklist-params'
+import { expandTildeSelector } from '#shared/session-relations/review-checklist-home-path'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 import { botOfCaller } from '../../../../bots/access/bot-of-caller'
 import { getReviewChecklistDb } from '../../../../session-relations/review-checklist-db'
 import { listReviews, showReview } from '../../../../session-relations/review-checklist-read'
@@ -28,7 +28,7 @@ import {
   type ReviewImportFile
 } from '../../../../session-relations/review-checklist-submit'
 import { reviewWorkspaceDirOf } from '../../../../session-relations/review-checklist-repo-derive'
-import { reviewProjectOf } from '../../../../../shared/session-relations/review-checklist-projects'
+import { reviewProjectOf } from '#shared/session-relations/review-checklist-projects'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 

@@ -17,7 +17,7 @@ import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/p
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { CrewActivityPart } from '../../runtime/orchestration/crew/crew-activity-part'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'

@@ -4,12 +4,12 @@
 import type {
   SessionRelationItemRef,
   SessionRelationWorkerActivity
-} from '../../shared/session-relations/session-relation-board-facts'
+} from '#shared/session-relations/session-relation-board-facts'
 import type {
   SessionRelationsResult,
   SessionRelationView
-} from '../../shared/session-relations/session-relation-types'
-import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
+} from '#shared/session-relations/session-relation-types'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 
 export type SessionRelationBoardSource = {
   /** These dispatches' workers as their execution hosts see them now. */

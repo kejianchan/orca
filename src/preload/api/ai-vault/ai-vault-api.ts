@@ -1,29 +1,26 @@
-import type {
-  ChatReviews,
-  ChatReviewsArgs
-} from '../../../shared/session-relations/dispatch-review-types'
-import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
+import type { ChatReviews, ChatReviewsArgs } from '#shared/session-relations/dispatch-review-types'
+import type { SessionHookBlockClearResult } from '#shared/session-relations/session-hook-block'
 import type {
   SessionRelationAcceptArgs,
   SessionRelationAcceptResult,
   SessionRelationManualStateArgs,
   SessionRelationManualStateResult,
   SessionRelationsResult
-} from '../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import type {
   BoardDispatchBlockedEvent,
   BoardDispatchDismissResult,
   BoardDispatchRecord,
   BoardDispatchResendArgs,
   BoardDispatchResendOutcome
-} from '../../../shared/session-relations/board-dispatch'
+} from '#shared/session-relations/board-dispatch'
 import type {
   ReviewChecklistsResult,
   ReviewDispatchArgs,
   ReviewDispatchOutcome,
   ReviewMarkArgs,
   ReviewMarkOutcome
-} from '../../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,

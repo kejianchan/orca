@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import { i18n, translate } from '@/i18n/i18n'
+import { i18n } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
@@ -22,16 +23,16 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import type { ReviewChecklistEntry } from '../../../../shared/session-relations/review-checklist'
+import type { ReviewChecklistEntry } from '#shared/session-relations/review-checklist'
 import type {
   ReviewChecklistFile,
   ReviewDispatchTarget
-} from '../../../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import {
   defaultReviewBotId,
   reviewProjectOf
-} from '../../../../shared/session-relations/review-checklist-projects'
-import { normalizeSessionRelationWorkspaceId } from '../../../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/review-checklist-projects'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 import { isReviewOnlyBot, REVIEW_ENTRIES_PLACEHOLDER } from './orchestration-board-review-dispatch'
 import {
   buildReviewUnitArgs,
@@ -43,6 +44,7 @@ import {
   type ReviewDispatchSegment,
   type ReviewSplit
 } from './orchestration-board-review-dispatch-plan'
+import { whileBusy } from './orchestration-board-busy'
 import { projectRecordKeys } from './orchestration-board-review-projects'
 import { useBoardReviewChecklists } from './orchestration-board-review-checklists'
 import { useReviewProjectSources } from './use-orchestration-board-review-projects'
@@ -99,9 +101,13 @@ export function OrchestrationBoardReviewDispatchDialog({
   /** `sent`: something went out, so the selection is done with. */
   onClose: (sent: boolean) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const api = useBoardReviewChecklists()
   const bots = useBots(useBotsEnabled())
   const sources = useReviewProjectSources()
+  const homeDir = api?.homeDir
+  const recordKeys = api?.recordKeys
+  const state = api?.state
   const segments = useMemo<ReviewDispatchSegment[]>(
     () =>
       inputs.map(({ workspace, file, entries }) => ({
@@ -110,13 +116,13 @@ export function OrchestrationBoardReviewDispatchDialog({
           file,
           workspaceName: workspace.name,
           workspaceId: normalizeSessionRelationWorkspaceId(workspace.key) ?? workspace.key,
-          ...(api?.homeDir ? { homeDir: api.homeDir } : {})
+          ...(homeDir ? { homeDir } : {})
         },
         file,
         entries,
         project: reviewProjectOf(file.workspaceKey, sources)
       })),
-    [api?.homeDir, inputs, sources]
+    [homeDir, inputs, sources]
   )
   const defaultBotIds = useMemo(() => {
     const byProject = new Map<string, string | null>()
@@ -127,14 +133,14 @@ export function OrchestrationBoardReviewDispatchDialog({
           defaultReviewBotId({
             project,
             bots,
-            state: api?.state ?? {},
-            workspaceKeys: projectRecordKeys(project, api?.recordKeys ?? [], sources)
+            state: state ?? {},
+            workspaceKeys: projectRecordKeys(project, recordKeys ?? [], sources)
           })
         )
       }
     }
     return byProject
-  }, [api?.recordKeys, api?.state, bots, segments, sources])
+  }, [recordKeys, state, bots, segments, sources])
   const defaultBotIdOf = (segment: ReviewDispatchSegment): string | null =>
     defaultBotIds.get(segment.project.key) ?? null
 
@@ -176,10 +182,9 @@ export function OrchestrationBoardReviewDispatchDialog({
       toast.error(text('请为每个工作区选择 Bot', 'Pick a bot for every workspace'))
       return
     }
-    setSending(true)
-    const done: string[] = []
-    let sentMessages = 0
-    try {
+    await whileBusy(setSending, async () => {
+      const done: string[] = []
+      let sentMessages = 0
       for (const [index, unit] of units.entries()) {
         const bot = bots.find((candidate) => candidate.id === unit.botId)
         const target: ReviewDispatchTarget =
@@ -206,9 +211,7 @@ export function OrchestrationBoardReviewDispatchDialog({
       }
       toast.success(text(`已派发 ${sentMessages} 条消息`, `Sent ${sentMessages} message(s)`))
       onClose(true)
-    } finally {
-      setSending(false)
-    }
+    })
   }
 
   return (
@@ -236,7 +239,7 @@ export function OrchestrationBoardReviewDispatchDialog({
             >
               <Choice
                 value="bot"
-                label={translate('orchestrationBoard.reviewDialogs.dispatchBot', 'Bot')}
+                label={t('orchestrationBoard.reviewDialogs.dispatchBot', 'Bot')}
               />
               <Choice
                 value="worker"
@@ -254,15 +257,12 @@ export function OrchestrationBoardReviewDispatchDialog({
                 <Choice value="new" label={text('Bot 新会话', 'New chat')} />
                 <Choice
                   value="home"
-                  label={translate(
-                    'orchestrationBoard.reviewDialogs.dispatchHomeChat',
-                    'Home Chat'
-                  )}
+                  label={t('orchestrationBoard.reviewDialogs.dispatchHomeChat', 'Home Chat')}
                 />
               </RadioGroup>
             </Field>
           ) : (
-            <Field label={translate('orchestrationBoard.reviewDialogs.dispatchAgent', 'Agent')}>
+            <Field label={t('orchestrationBoard.reviewDialogs.dispatchAgent', 'Agent')}>
               <Select value={agent} onValueChange={setAgent}>
                 <SelectTrigger size="sm" className="w-32">
                   <SelectValue />

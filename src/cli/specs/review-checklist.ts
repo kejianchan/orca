@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const WORKSPACE_NOTE =
   '--workspace 是工作区选择器（如 path:/w/proj/dev_a、branch:xxx、id:xxx），省略时取当前目录所在的 Orca 工作区。'

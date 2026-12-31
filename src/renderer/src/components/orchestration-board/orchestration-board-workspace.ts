@@ -1,21 +1,21 @@
 // Which Orca workspace each board conversation runs in, read from the renderer's workspace catalog only: a chat names
 // its workspace, a terminal conversation is placed by its working directory. Nothing here is recorded.
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultWorktreeCompactPath,
   createAiVaultSessionWorktreeResolver
-} from '../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
-import type { AiVaultSessionOwnerRepo } from '../../../../shared/ai-vault/session-display/ai-vault-session-worktree-candidates'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionOwnerRepo } from '#shared/ai-vault/session-display/ai-vault-session-worktree-candidates'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey,
   workspaceKeyOfRow
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { aiVaultSessionOwnerWorkspaces } from '../right-sidebar/ai-vault/session-list/ai-vault-session-worktree'
 import { walkBoardNode, type BoardNode, type BoardRoot } from './orchestration-board-model'
 

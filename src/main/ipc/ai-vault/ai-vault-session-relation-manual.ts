@@ -1,10 +1,10 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import type { SessionHookBlockClearResult } from '../../../shared/session-relations/session-hook-block'
+import type { SessionHookBlockClearResult } from '#shared/session-relations/session-hook-block'
 import type {
   SessionRelationAcceptResult,
   SessionRelationManualStateResult
-} from '../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import { getSessionRelationDispatchDb } from '../../session-relations/session-relation-dispatch-source'
 import { setSessionRelationManualCompleted } from '../../session-relations/session-relation-manual-state'
@@ -19,7 +19,7 @@ import {
   CHAT_REVIEWS_CHANGED_CHANNEL,
   parseChatReviewsArgs,
   type ChatReviews
-} from '../../../shared/session-relations/dispatch-review-types'
+} from '#shared/session-relations/dispatch-review-types'
 
 /**
  * The Orchestration Board's manual write: "mark as completed" / undo, which writes only the permanent relation record.

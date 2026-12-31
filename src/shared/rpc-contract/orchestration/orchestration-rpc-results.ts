@@ -1,4 +1,5 @@
 import type { DisplacedCoordinator } from '../../orchestration/displaced-coordinator'
+import type { SessionRelationAcceptance } from '../../session-relations/session-relation-types'
 import type { OrchestrationAskResult } from '../../orchestration/mailbox/orchestration-ask-result'
 import type {
   OrchestrationCheckResult,
@@ -94,6 +95,13 @@ type FederationWorkerShowResult = {
 
 /** Hosts store and send more columns than these; only what a caller reads is named. */
 export type OrchestrationRpcResults = {
+  'orchestration.accept': {
+    dispatchId: string
+    /** Null after an undo. */
+    acceptance: SessionRelationAcceptance | null
+    undone: boolean
+    duplicate: boolean
+  }
   'orchestration.approvalAnswer': {
     approvalId: string
     option: string

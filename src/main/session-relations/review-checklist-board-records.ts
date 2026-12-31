@@ -9,7 +9,7 @@ import type {
   ReviewEntryRef,
   ReviewItemProgress,
   ReviewProgressState
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import { parseJson, progressOf, text, textOrNull } from './review-checklist-db-rows'
 import { parseTarget } from './review-checklist-store'
 

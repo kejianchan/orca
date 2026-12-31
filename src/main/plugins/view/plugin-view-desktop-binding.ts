@@ -1,7 +1,7 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
 import { posix, win32 } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
-import { PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import { PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'

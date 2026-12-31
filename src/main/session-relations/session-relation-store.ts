@@ -7,8 +7,8 @@ import type {
   SessionRelationFinalState,
   SessionRelationHelperDecision,
   SessionRelationManualState
-} from '../../shared/session-relations/session-relation-types'
-import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/session-relation-types'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 import { parseRelations } from './session-relation-record-parse'
 
 const FILE_VERSION = 1

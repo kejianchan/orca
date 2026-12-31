@@ -3,8 +3,8 @@ import {
   PLUGIN_IMAGE_INPUT_MAX_BYTES,
   PLUGIN_IMAGE_INPUT_PREVIEW_MAX_SIDE,
   type PluginImageInputRejection
-} from '../../../../../shared/plugins/images/plugin-image-input'
-import { PLUGIN_PANEL_IMAGE_MAX_BYTES } from '../../../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-input'
+import { PLUGIN_PANEL_IMAGE_MAX_BYTES } from '#shared/plugins/images/plugin-image-format'
 import type { PluginDeclarativeImageAdder } from './plugin-declarative-assets'
 
 export type PluginDeclarativeAddedImage = {

@@ -10,7 +10,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useRepos } from '@/store/repos/use-repository-catalog'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { useAiVaultPanelWorkspace } from '../right-sidebar/ai-vault/scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelSessionResume } from '../right-sidebar/ai-vault/session-actions/use-ai-vault-panel-session-resume'
 import { useAiVaultOriginalPaneActions } from '../right-sidebar/ai-vault/session-actions/ai-vault-original-pane-actions'

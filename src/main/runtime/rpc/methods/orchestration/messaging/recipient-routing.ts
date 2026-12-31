@@ -1,7 +1,4 @@
-import {
-  isPluginSender,
-  pluginRepliesRefusal
-} from '../../../../../../shared/orchestration/mailbox/plugin-sender'
+import { isPluginSender, pluginRepliesRefusal } from '#shared/orchestration/mailbox/plugin-sender'
 import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
 import { ownerRunReadableIn } from './recipient-owner-run-readable'
 import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-store'

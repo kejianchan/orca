@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
+import type { Worktree } from '#shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { buildOrchestrationBoard } from './orchestration-board-model'
 import {
   boardWorkspaceKey,

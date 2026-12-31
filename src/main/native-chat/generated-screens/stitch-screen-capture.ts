@@ -1,12 +1,12 @@
 // Fetches the pictures of the screens a Stitch call made, for that call's row.
 
 import { access } from 'node:fs/promises'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readMcpAppToolResult } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readMcpAppToolResult } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   readStitchResultContent,
   type StitchGeneratedScreen
-} from '../../../shared/native-chat/tools/generated-screens/stitch-generated-screens'
+} from '#shared/native-chat/tools/generated-screens/stitch-generated-screens'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import { storeToolImage } from '../agent-session-attachments/store-tool-image'
 

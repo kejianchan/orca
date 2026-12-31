@@ -2,7 +2,7 @@ import { readMcpAppToolResult } from '../../../../shared/native-chat/mcp-apps/na
 import {
   isStitchMcpAppResource,
   readStitchGeneratedScreens
-} from '../../../../shared/native-chat/tools/generated-screens/stitch-generated-screens'
+} from '#shared/native-chat/tools/generated-screens/stitch-generated-screens'
 import {
   STITCH_DOWNLOAD_TOOL,
   StitchDownloadRefused,

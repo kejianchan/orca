@@ -1,21 +1,18 @@
 // Reading and saving the drawer's files through the local fs bridge. Kept free of React and the store so the
 // outcome classification (what counts as missing / changed / not UTF-8) is testable.
+import { errorMessage } from '#shared/errors/error-message'
 import {
   getDiskBaselineSignature,
   getWrittenContentDiskSignature
-} from '../../../../shared/file-write/disk-baseline-signature'
+} from '#shared/file-write/disk-baseline-signature'
 import {
   isConfirmedFileNotFoundError,
   isFileTooLargeMessage,
   type FileWriteDiskPrecondition
-} from '../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import type { DrawerTabContent } from './orchestration-board-review-file-drawer-store'
 
 export const REVIEW_FILE_MAX_BYTES = 2 * 1024 * 1024
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /** Reads a file for the drawer: size is checked first so a huge file is never pulled into the renderer. */
 export async function readReviewFile(filePath: string): Promise<DrawerTabContent> {
@@ -37,7 +34,7 @@ export async function readReviewFile(filePath: string): Promise<DrawerTabContent
     if (isConfirmedFileNotFoundError(error)) {
       return { status: 'deleted' }
     }
-    const message = messageOf(error)
+    const message = errorMessage(error)
     if (isFileTooLargeMessage(message)) {
       return { status: 'too-large', size: REVIEW_FILE_MAX_BYTES + 1 }
     }
@@ -69,7 +66,7 @@ export async function saveReviewFile(
     }
     return { kind: result.diskConflict }
   } catch (error) {
-    return { kind: 'error', message: messageOf(error) }
+    return { kind: 'error', message: errorMessage(error) }
   }
 }
 

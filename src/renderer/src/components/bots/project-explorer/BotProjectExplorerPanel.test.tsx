@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import { useBotProjectExplorerStore } from './bot-project-explorer-store'
 import { BOT_PROJECT_EXPLORER_TAB, openBotProjectExplorerAt } from './bot-project-explorer-open'
 

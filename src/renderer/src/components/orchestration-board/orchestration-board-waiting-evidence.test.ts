@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SessionRelationItemRef } from '../../../../shared/session-relations/session-relation-board-facts'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { SessionRelationItemRef } from '#shared/session-relations/session-relation-board-facts'
 import type {
   SessionRelationAcceptance,
   SessionRelationView
-} from '../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import {
   BOARD_FILTER_STATUSES,
   boardManualBlock,

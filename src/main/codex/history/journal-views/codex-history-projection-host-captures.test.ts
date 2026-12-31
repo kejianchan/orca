@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalToolCallItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { projectCodexHistoryItem } from './codex-history-projection'
 
 it('keeps a call’s fetched screens and pictures when its history is projected again', () => {

@@ -4,11 +4,11 @@
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { reviewIdsIn } from '../../shared/session-relations/review-checklist'
+import { reviewIdsIn } from '#shared/session-relations/review-checklist'
 import type {
   ReviewItemProgress,
   ReviewUnimportedFile
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 
 const CHECKLIST_SUFFIX = '-TODO.md'
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/

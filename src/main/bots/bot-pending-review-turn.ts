@@ -1,8 +1,8 @@
 // Around one owner-chat turn: the waiting list and undone records that ride ahead of it, and at its end one
 // question when the owner spoke like deciding and nothing on the list was recorded or followed up.
 import { randomUUID } from 'node:crypto'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { PendingReview } from '../../shared/session-relations/dispatch-review-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { PendingReview } from '#shared/session-relations/dispatch-review-types'
 import { getDispatchAcceptance } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import {
   addReviewUndoNotice,

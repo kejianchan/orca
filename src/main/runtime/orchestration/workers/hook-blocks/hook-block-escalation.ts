@@ -1,10 +1,10 @@
 import type { HookBlockedInput } from '../../../../native-chat/agent-session-wire/journal-ingress/hook-blocked-input-observer'
 import type { BoardHookBlockStore } from '../../../../session-relations/board-hook-block-store'
-import type { SessionHookBlock } from '../../../../../shared/session-relations/session-hook-block'
+import type { SessionHookBlock } from '#shared/session-relations/session-hook-block'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { shortHash } from '../../db/messages/short-hash'

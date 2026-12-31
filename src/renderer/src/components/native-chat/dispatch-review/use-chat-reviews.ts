@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { ChatReviews } from '../../../../../shared/session-relations/dispatch-review-types'
+import type { ChatReviews } from '#shared/session-relations/dispatch-review-types'
 import { chatReviewsSnapshot, subscribeChatReviews } from './chat-reviews-store'
 
 const NOT_SUBSCRIBED = (): void => {}

@@ -1,5 +1,6 @@
 // The board's writes about review checklist entries: sending entries to a bot or a new agent and recording where
 // they went, and the owner's "won't fix". A revision's own entries are never written here.
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   ReviewDispatchArgs,
   ReviewDispatchMessage,
@@ -9,8 +10,8 @@ import type {
   ReviewEntryRef,
   ReviewMarkArgs,
   ReviewMarkOutcome
-} from '../../shared/session-relations/review-checklist-board'
-import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/review-checklist-board'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 import type { BoardDispatchReconciler } from './board-dispatch-reconciler'
 import { sendMessage, type SentMessage } from './review-checklist-send'
 import type { ReviewChecklistRuntime } from './review-checklist-runtime'
@@ -144,10 +145,6 @@ export function parseReviewMarkArgs(raw: unknown): ReviewMarkArgs | null {
   return { workspaceId, entries, wontfix: value.wontfix }
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /**
  * Sends each message in turn and records its entries as dispatched once it went out. Stops at the first failure:
  * what was sent stays recorded, and the outcome says how many went.
@@ -195,7 +192,7 @@ export async function dispatchReviewEntries(
       )
     } catch (error) {
       console.warn('[orchestration-board] review dispatch failed:', error)
-      return { ok: false, sent, reason: errorText(error) }
+      return { ok: false, sent, reason: errorMessage(error) }
     }
     sent += 1
     if (result.sessionId) {

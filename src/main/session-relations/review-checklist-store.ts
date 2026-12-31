@@ -5,8 +5,8 @@ import type {
   ReviewDispatchRecord,
   ReviewDispatchTarget,
   ReviewEntryBoardRecord
-} from '../../shared/session-relations/review-checklist-board'
-import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/review-checklist-board'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 
 export const REVIEW_CHECKLIST_STATE_FILE = 'orchestration-board-review-checklists.json'
 

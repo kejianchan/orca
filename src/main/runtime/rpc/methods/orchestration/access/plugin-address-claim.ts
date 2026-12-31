@@ -1,5 +1,5 @@
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { isPluginSender } from '../../../../../../shared/orchestration/mailbox/plugin-sender'
+import { isPluginSender } from '#shared/orchestration/mailbox/plugin-sender'
 
 /** Only the in-process plugin host speaks as `plugin:<key>` (`bots.handoff`), so no orchestration
  *  caller (a terminal, the CLI, a script) may declare it as its handle. */

@@ -1,7 +1,7 @@
 // Which bot items each dispatch works for, for the Orchestration Board: the item it was started for
 // (`worker-start --item`, kept by its retries and follow-ups) and every item that links it or a dispatch of its
 // follow-up chain (a follow-up stays on the link of the dispatch it continues).
-import type { SessionRelationItemRef } from '../../shared/session-relations/session-relation-board-facts'
+import type { SessionRelationItemRef } from '#shared/session-relations/session-relation-board-facts'
 import type { BotItemsRemote } from '../bots/items/bot-items-ops'
 
 export type SessionRelationItemDeps = {

@@ -1,11 +1,11 @@
 // What a reviewer hands in, as a draft to merge: the `orca review-checklist submit` JSON, or an older Markdown
 // checklist being imported.
-import { parseReviewChecklist } from '../../shared/session-relations/review-checklist'
+import { parseReviewChecklist } from '#shared/session-relations/review-checklist'
 import {
   normalizeReviewInputEntry,
   type ReviewInputEntry
-} from '../../shared/session-relations/review-checklist-ids'
-import { reviewChecklistProse } from '../../shared/session-relations/review-checklist-render'
+} from '#shared/session-relations/review-checklist-ids'
+import { reviewChecklistProse } from '#shared/session-relations/review-checklist-render'
 
 /** A refusal whose message tells the caller what to change. */
 export class ReviewChecklistError extends Error {}

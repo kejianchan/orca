@@ -2,7 +2,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import {
   isSessionRelationAwaiting,
   type SessionRelationAcceptance
-} from '../../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 
 type DbHandle = Pick<OrchestrationDb, 'db'>
 

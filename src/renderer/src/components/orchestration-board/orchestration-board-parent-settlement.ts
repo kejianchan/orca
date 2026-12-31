@@ -3,7 +3,7 @@
 import type {
   SessionRelationAwaiting,
   SessionRelationView
-} from '../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import { boardDispatchHandled, type BoardAcceptance } from './orchestration-board-derive'
 
 /** What completed a sub-session's dispatch: its parent session's dispatch and the formal acceptance behind it. */

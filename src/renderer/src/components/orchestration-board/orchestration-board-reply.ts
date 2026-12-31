@@ -3,10 +3,10 @@
 // the result). The board never answers in the main session's name, so the orchestration's own rules stay in force.
 import type { Translate } from '@/i18n/use-translate'
 import type { AgentMessageTarget } from '@/lib/agent-session/messaging/agent-message-target'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { tildeHome } from './orchestration-board-review-dispatch'
 import { boardNodeTitle, type BoardNode } from './orchestration-board-model'
 

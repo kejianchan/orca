@@ -1,4 +1,4 @@
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { installHookBlockEscalation } from '../runtime/orchestration/workers/hook-blocks/install-hook-block-escalation'

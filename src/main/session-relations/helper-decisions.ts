@@ -1,8 +1,8 @@
 // What a dispatch's helpers still ask of the owner: their successful reports that waited on a reply, at every level
 // below, that nobody answered and no follow-up took over.
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type { HelperDecision } from '../../shared/session-relations/dispatch-review-types'
-import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { HelperDecision } from '#shared/session-relations/dispatch-review-types'
+import type { SessionRelation } from '#shared/session-relations/session-relation-types'
 import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
 import { deliveryTitleOf } from './delivery-title'
 import {

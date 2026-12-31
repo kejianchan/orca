@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { recordDeferredFollowUpReview } from './deferred-follow-up-review'
 import type { DbHandle } from './session-relation-dispatch-rows'
 import { getSessionRelationStore } from './session-relation-store'

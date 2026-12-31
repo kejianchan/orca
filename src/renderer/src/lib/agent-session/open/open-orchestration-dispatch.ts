@@ -11,7 +11,7 @@ import {
   type UnopenedReason
 } from './open-located-agent-message-sender'
 import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type TerminalFocusFeedback = Parameters<typeof focusTerminal>[2]
 

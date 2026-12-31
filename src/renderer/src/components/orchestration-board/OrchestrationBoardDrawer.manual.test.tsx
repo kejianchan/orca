@@ -3,7 +3,7 @@
 import { boardManualActionsFrom } from './use-orchestration-board-manual-actions'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
 import { OrchestrationBoardDrawer } from './OrchestrationBoardDrawer'
 import { buildOrchestrationBoard } from './orchestration-board-model'
 

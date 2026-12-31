@@ -15,7 +15,7 @@ import {
   formatReportFollowUpCommand,
   type FinishedDispatchAwaiting,
   type ReportFollowUpAction
-} from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+} from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import { unacceptedAwaiting } from '../../../../../session-relations/session-relation-accept'
 
 /**

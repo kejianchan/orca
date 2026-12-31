@@ -3,7 +3,7 @@
 import type {
   SessionRelation,
   SessionRelationHelperDecision
-} from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import {

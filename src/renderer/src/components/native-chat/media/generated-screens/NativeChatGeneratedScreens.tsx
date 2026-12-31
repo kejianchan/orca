@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import {
   GENERATED_SCREEN_THUMB_HEIGHT,
   nativeChatGeneratedScreensByProject,
   nativeChatGeneratedScreenWidth
-} from '../../../../../../shared/native-chat/tools/generated-screens/native-chat-generated-screen-layout'
-import { nativeChatRunGeneratedScreens } from '../../../../../../shared/native-chat/tools/generated-screens/native-chat-generated-screens'
-import type { NativeChatGeneratedScreen } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
+} from '#shared/native-chat/tools/generated-screens/native-chat-generated-screen-layout'
+import { nativeChatRunGeneratedScreens } from '#shared/native-chat/tools/generated-screens/native-chat-generated-screens'
+import type { NativeChatGeneratedScreen } from '#shared/native-chat/tools/native-chat-tool-identity'
 import { NativeChatImageViewer, useStoredImageContexts } from '../images/NativeChatImageAttachments'
 import { NativeChatImageTile } from '../images/NativeChatImageTile'
 import { useNativeChatImagePreviews } from '../images/native-chat-image-original'

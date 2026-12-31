@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
-import type { BoardDispatchRecord } from '../../shared/session-relations/board-dispatch'
+import type { BoardDispatchRecord } from '#shared/session-relations/board-dispatch'
 
 const FILE_VERSION = 1
 export const BOARD_DISPATCH_FILE = 'orchestration-board-dispatches.json'

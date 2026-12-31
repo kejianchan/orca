@@ -5,28 +5,28 @@ import type {
   ReviewChecklistEntry,
   ReviewGroupId,
   ReviewLevel
-} from '../../../../shared/session-relations/review-checklist'
+} from '#shared/session-relations/review-checklist'
 import type {
   ReviewBoardState,
   ReviewChecklistFile,
   ReviewEntryBoardRecord,
   ReviewEntryRef,
   ReviewItemProgress
-} from '../../../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import {
   findReviewEntryRecord,
   isReviewEntryUnhandled,
   reviewEntryState,
   reviewEntryStateLabel,
   type ReviewEntryState
-} from '../../../../shared/session-relations/review-checklist-state'
-import { normalizeSessionRelationWorkspaceId } from '../../../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/review-checklist-state'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 import { boardWorkspaceKey } from './orchestration-board-workspace'
 
 export {
   isReviewEntryUnhandled,
   reviewProgressById
-} from '../../../../shared/session-relations/review-checklist-state'
+} from '#shared/session-relations/review-checklist-state'
 export type BoardReviewEntryState = ReviewEntryState
 
 export type BoardReviewEntry = {

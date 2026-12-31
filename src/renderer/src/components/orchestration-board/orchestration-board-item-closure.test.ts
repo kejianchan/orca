@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { BotItemStatus } from '../../../../shared/bots/items/bot-items'
-import type { SessionRelationItemRef } from '../../../../shared/session-relations/session-relation-board-facts'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { BotItemStatus } from '#shared/bots/items/bot-items'
+import type { SessionRelationItemRef } from '#shared/session-relations/session-relation-board-facts'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
 import {
   boardDispatchHandled,
   boardItemsClosedOutcome,

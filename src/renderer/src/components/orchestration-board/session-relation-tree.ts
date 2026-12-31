@@ -1,8 +1,8 @@
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   SessionRelation,
   SessionRelationEnd
-} from '../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 
 type TreeSession = Pick<AiVaultSession, 'id' | 'sessionId' | 'title'>
 

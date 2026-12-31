@@ -18,7 +18,7 @@ import {
   fileChecks,
   CodexAppQueue
 } from './codex-mcp-app-cache'
-import { isStitchMcpAppResource } from '../../../../shared/native-chat/tools/generated-screens/stitch-generated-screens'
+import { isStitchMcpAppResource } from '#shared/native-chat/tools/generated-screens/stitch-generated-screens'
 import { STITCH_DOWNLOAD_TOOL } from '../../../native-chat/generated-screens/stitch-screen-capture'
 import type { McpAppRowFields } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { CodexStitchScreens } from './codex-stitch-screens'

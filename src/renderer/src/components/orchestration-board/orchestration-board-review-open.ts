@@ -3,8 +3,8 @@
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { openLinkedFileInEditor } from '@/components/terminal-pane/links/files/terminal-file-link-editor-open'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { ReviewLocation } from '../../../../shared/session-relations/review-checklist'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ReviewLocation } from '#shared/session-relations/review-checklist'
 import type { BoardWorkspaceInfo } from './orchestration-board-workspace'
 
 function joinPath(root: string, relative: string): string {

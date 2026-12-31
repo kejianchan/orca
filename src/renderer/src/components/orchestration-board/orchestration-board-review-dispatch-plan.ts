@@ -1,12 +1,12 @@
 // How the dispatch dialog turns picked entries into messages: one segment per workspace, and segments of the
 // same project and bot may be merged into one message; a worker always takes one workspace.
-import type { ReviewChecklistEntry } from '../../../../shared/session-relations/review-checklist'
+import type { ReviewChecklistEntry } from '#shared/session-relations/review-checklist'
 import type {
   ReviewChecklistFile,
   ReviewDispatchArgs,
   ReviewDispatchTarget
-} from '../../../../shared/session-relations/review-checklist-board'
-import type { ReviewProject } from '../../../../shared/session-relations/review-checklist-projects'
+} from '#shared/session-relations/review-checklist-board'
+import type { ReviewProject } from '#shared/session-relations/review-checklist-projects'
 import {
   buildMergedReviewMessage,
   buildReviewDispatchMessages,

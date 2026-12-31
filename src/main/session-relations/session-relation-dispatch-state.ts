@@ -4,7 +4,7 @@ import type {
   SessionRelationLiveState,
   SessionRelationsResult,
   SessionRelationView
-} from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import { getSessionRelationStore, type SessionRelationStore } from './session-relation-store'
 import {
   backfillParentChats,
@@ -14,7 +14,7 @@ import { backfillChildWorkspaces } from './session-relation-child-workspace-back
 import { mirrorDispatchReviewFacts, withReviewFacts } from './relation-review-facts'
 import { withAutoFollowUpTitle } from './delivery-title'
 import { workerReportPath } from './worker-report-path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import {
   awaitingOf,

@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { setAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
-import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { getDispatchAcceptance } from '../../../../orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { readReviewDecisions } from '../../../../orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { isOpenDelivery, readDeliveryFacts } from '../../../../../session-relations/delivery-chain'
@@ -32,6 +32,7 @@ import { registerWorkerStartWait } from '../worker/start/readiness/worker-start-
 import { recordDeferredFollowUpReview } from '../../../../../session-relations/deferred-follow-up-review'
 import { acceptSessionRelationDispatch } from '../../../../../session-relations/session-relation-accept'
 import { getSessionRelationStore } from '../../../../../session-relations/session-relation-store'
+import { startResendFollowUp } from './resend-follow-up'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
@@ -45,6 +46,8 @@ vi.mock(
 
 // Kept real; watched so a test can await the record the start wait runs on its own.
 vi.mock('../../../../../session-relations/deferred-follow-up-review', { spy: true })
+// Kept real; watched so a test can await the follow-up a late answer starts.
+vi.mock('./resend-follow-up', { spy: true })
 
 const WORKER = testOrcaSessionId('9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d')
 const HELPER = testOrcaSessionId('1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e')
@@ -207,6 +210,7 @@ afterEach(() => {
   h.close()
   vi.restoreAllMocks()
   vi.mocked(recordDeferredFollowUpReview).mockClear()
+  vi.mocked(startResendFollowUp).mockClear()
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 })
 
@@ -248,8 +252,11 @@ it('leaves nothing waiting or accepted on a dispatch whose question is answered 
     )
   )
 
-  await vi.waitFor(() => expect(getFollowUpDispatch(h.db, dispatchId)).toBeDefined())
-  await new Promise((resolve) => setTimeout(resolve, 200))
+  // Whatever the follow-up records, it has recorded by the time it resolves.
+  const resending = vi.mocked(startResendFollowUp)
+  await vi.waitFor(() => expect(resending).toHaveBeenCalled())
+  await Promise.all(resending.mock.results.map((result) => result.value))
+  expect(getFollowUpDispatch(h.db, dispatchId)).toBeDefined()
   expect(getDispatchAcceptance(h.db, dispatchId)).toBeUndefined()
   expect(readReviewDecisions(h.db, [dispatchId])).toEqual(new Map())
   expect(isOpenDelivery(readDeliveryFacts(h.db, [dispatchId]), dispatchId)).toBe(false)

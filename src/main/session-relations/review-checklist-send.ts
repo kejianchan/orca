@@ -1,13 +1,14 @@
 // Sending one board message: the ledger entry, the send with the home directory written as `~`, and the record
 // of the entries it carried. Shared by the dispatch and by sending a blocked dispatch again.
+import { errorMessage } from '#shared/errors/error-message'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import type { BoardDispatchResendOutcome } from '../../shared/session-relations/board-dispatch'
-import { replaceHomePrefix } from '../../shared/session-relations/review-checklist-home-path'
+import type { BoardDispatchResendOutcome } from '#shared/session-relations/board-dispatch'
+import { replaceHomePrefix } from '#shared/session-relations/review-checklist-home-path'
 import type {
   ReviewDispatchSegment,
   ReviewDispatchTarget
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import type { BoardDispatchReconciler } from './board-dispatch-reconciler'
 import type { ReviewChecklistDb } from './review-checklist-db'
 import type { ReviewChecklistRuntime } from './review-checklist-runtime'
@@ -17,9 +18,6 @@ const MAX_BODY = 200_000
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max
-
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
 
 /** Calls the ledger without letting it break a dispatch: the message goes out whatever the ledger does. */
 async function ledgerStep<T>(step: () => Promise<T>): Promise<T | undefined> {
@@ -144,7 +142,7 @@ export async function resendBoardDispatch(
     result = await sendMessage(runtime, db, tracker, original.target, args, original.segments, now)
   } catch (error) {
     console.warn('[orchestration-board] review dispatch resend failed:', error)
-    return { ok: false, sent: 0, reason: errorText(error) }
+    return { ok: false, sent: 0, reason: errorMessage(error) }
   }
   if (!result.deliveryId) {
     return { ok: false, sent: 1, reason: 'ledger_unavailable' }

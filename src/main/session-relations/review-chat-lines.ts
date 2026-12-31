@@ -1,17 +1,17 @@
 // The rows Orca writes into main chats from its own records: an acceptance recorded, and a helper's open decision.
 // An undo writes no row (the row reads its state), but the chats that showed it tell their bot on its next turn.
-import type { DispatchReviewNote } from '../../shared/session-relations/dispatch-review-types'
+import type { DispatchReviewNote } from '#shared/session-relations/dispatch-review-types'
 import type {
   SessionRelation,
   SessionRelationAcceptance
-} from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import {
   addReviewUndoNotice,
   readReviewChats,
   recordReviewChat,
   removeReviewUndoNotice
 } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
-import { dispatchReviewNoteBody } from '../../shared/session-relations/dispatch-review-note'
+import { dispatchReviewNoteBody } from '#shared/session-relations/dispatch-review-note'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'

@@ -1,10 +1,10 @@
 // The one judgement of a delivery along its chain of follow-ups, shared by the follow-up check, the waiting
 // list, the helpers' open decisions and the board.
-import type { DispatchOpenReviewDecision } from '../../shared/session-relations/dispatch-review-types'
+import type { DispatchOpenReviewDecision } from '#shared/session-relations/dispatch-review-types'
 import type {
   SessionRelation,
   SessionRelationAwaiting
-} from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import {
   readDeferredFollowUps,

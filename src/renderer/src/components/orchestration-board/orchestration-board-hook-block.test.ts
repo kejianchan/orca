@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
+import type { SessionHookBlock } from '#shared/session-relations/session-hook-block'
 import { hookBlockNotifiedText, hookBlockTooltip } from './orchestration-board-hook-block'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test-only: a minimal translate stub stands in for the i18n TFunction.

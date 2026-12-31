@@ -3,13 +3,13 @@ import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type {
   ReviewChecklistReviewer,
   ReviewItemProgress
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import {
   REVIEW_GROUP_IDS,
   type ReviewCheckMark,
   type ReviewGroupId
-} from '../../shared/session-relations/review-checklist'
-import type { ReviewRevisionEntry } from '../../shared/session-relations/review-checklist-ids'
+} from '#shared/session-relations/review-checklist'
+import type { ReviewRevisionEntry } from '#shared/session-relations/review-checklist-ids'
 
 /** The version-1 tables as first shipped. Never edit: later changes are migrations below. */
 export const REVIEW_CHECKLISTS_SCHEMA_V1 = `
@@ -90,8 +90,6 @@ export const REVIEW_CHECKLISTS_MIGRATIONS: readonly string[] = [
   // 3: dispatches name the board dispatch ledger entry they were sent as.
   `ALTER TABLE review_dispatches ADD COLUMN delivery_id TEXT;`
 ]
-
-export const REVIEW_CHECKLISTS_SCHEMA_VERSION = 1 + REVIEW_CHECKLISTS_MIGRATIONS.length
 
 /** A revision's header, as stored. */
 export type ReviewRevisionRow = {

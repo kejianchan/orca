@@ -3,21 +3,18 @@
 // `review-checklist-ids.ts`; this adds the revision bookkeeping around them.
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
-import { parseReviewChecklist } from '../../shared/session-relations/review-checklist'
+import { parseReviewChecklist } from '#shared/session-relations/review-checklist'
 import type {
   ReviewChecklistReviewer,
   ReviewProgressState
-} from '../../shared/session-relations/review-checklist-board'
-import {
-  mergeReviewRevision,
-  reviewIdNumber
-} from '../../shared/session-relations/review-checklist-ids'
-import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/review-checklist-board'
+import { mergeReviewRevision, reviewIdNumber } from '#shared/session-relations/review-checklist-ids'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 import type {
   ReviewImportOutcome,
   ReviewProgressResult,
   ReviewSubmitResult
-} from '../../shared/session-relations/review-checklist-results'
+} from '#shared/session-relations/review-checklist-results'
 import type { ReviewChecklistDb, ReviewRevisionRow } from './review-checklist-db'
 import { checkReviewRepos } from './review-checklist-repo-check'
 import {

@@ -22,9 +22,9 @@ import {
   revealInFileManager
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { useBotForWorkspace } from '../../../lib/bots/workspaces/bot-workspace'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'

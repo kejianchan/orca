@@ -1,9 +1,9 @@
 // The one title a delivery goes by, shared by the waiting card and the rows and notes about it in chats.
-import { AUTO_FOLLOW_UP_TITLE } from '../../shared/session-relations/auto-follow-up-title'
+import { AUTO_FOLLOW_UP_TITLE } from '#shared/session-relations/auto-follow-up-title'
 import type {
   SessionRelation,
   SessionRelationView
-} from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import { chainBackFrom } from './delivery-chain'
 import {
   readDispatchRows,

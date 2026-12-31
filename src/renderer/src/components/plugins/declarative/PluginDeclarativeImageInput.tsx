@@ -3,10 +3,10 @@ import { ImagePlus, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
-import { PLUGIN_DECLARATIVE_LIMITS } from '../../../../../shared/plugins/declarative/plugin-declarative-limits'
-import { hasNativeFileDragTypes } from '../../../../../shared/file-import/native-file-drop'
-import { OS_FILE_DROP_OWNER_ATTRIBUTE } from '../../../../../shared/file-import/native-file-drop-preparation'
+import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-declarative-catalog'
+import { PLUGIN_DECLARATIVE_LIMITS } from '#shared/plugins/declarative/plugin-declarative-limits'
+import { hasNativeFileDragTypes } from '#shared/file-import/native-file-drop'
+import { OS_FILE_DROP_OWNER_ATTRIBUTE } from '#shared/file-import/native-file-drop-preparation'
 import {
   PluginDeclarativeHostServicesContext,
   type PluginDeclarativeImageAdder

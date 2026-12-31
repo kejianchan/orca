@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type {
   BoardDispatchBlockedEvent,
   BoardDispatchRecord
-} from '../../shared/session-relations/board-dispatch'
+} from '#shared/session-relations/board-dispatch'
 import type {
   ReviewDispatchSegment,
   ReviewDispatchTarget
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import {
   blockedMailRecord,
   resendMailInput,

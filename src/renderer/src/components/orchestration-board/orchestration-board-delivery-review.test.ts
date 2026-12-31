@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
 import { buildOrchestrationBoard, walkBoardNode, type BoardNode } from './orchestration-board-model'
 
 const delivered = { status: 'completed' as const, awaiting: 'review' as const, endedAt: 10 }

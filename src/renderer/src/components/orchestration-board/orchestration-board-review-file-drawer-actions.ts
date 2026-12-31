@@ -2,8 +2,8 @@
 import { toast } from 'sonner'
 import { i18n } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { ReviewLocation } from '../../../../shared/session-relations/review-checklist'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ReviewLocation } from '#shared/session-relations/review-checklist'
 import type { BoardWorkspaceInfo } from './orchestration-board-workspace'
 import { openReviewLocation, resolveReviewFile } from './orchestration-board-review-open'
 import {

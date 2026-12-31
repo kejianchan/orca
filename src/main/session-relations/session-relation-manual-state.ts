@@ -1,5 +1,5 @@
-import type { SessionRelationManualStateResult } from '../../shared/session-relations/session-relation-types'
-import { sessionRelationManualEligibility } from '../../shared/session-relations/session-relation-manual-state'
+import type { SessionRelationManualStateResult } from '#shared/session-relations/session-relation-types'
+import { sessionRelationManualEligibility } from '#shared/session-relations/session-relation-manual-state'
 import { listSessionRelationsWithLiveState } from './session-relation-dispatch-state'
 import type { SessionRelationStore } from './session-relation-store'
 

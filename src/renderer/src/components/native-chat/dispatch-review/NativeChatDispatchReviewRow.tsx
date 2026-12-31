@@ -1,7 +1,7 @@
 import { Check, CircleCheck, CornerDownRight, MessageSquare, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { DispatchReviewNote } from '../../../../../shared/session-relations/dispatch-review-types'
+import type { DispatchReviewNote } from '#shared/session-relations/dispatch-review-types'
 import { useNativeChatVisualOwner } from '../../../lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,

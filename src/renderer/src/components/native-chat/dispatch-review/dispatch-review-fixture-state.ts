@@ -1,8 +1,5 @@
 // Dev-only: the records the delivery-review fixtures read, in place of this computer's.
-import type {
-  ChatReviews,
-  PendingReview
-} from '../../../../../shared/session-relations/dispatch-review-types'
+import type { ChatReviews, PendingReview } from '#shared/session-relations/dispatch-review-types'
 import type { NativeChatFileOpener } from '../links/actions/use-native-chat-file-link-click'
 
 export const FIXTURE_NOW = Date.now()

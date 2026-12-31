@@ -4,7 +4,7 @@ import { boardManualActionsFrom } from './use-orchestration-board-manual-actions
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
 import { OrchestrationBoardGraph } from './OrchestrationBoardGraph'
 import { buildOrchestrationBoard } from './orchestration-board-model'
 

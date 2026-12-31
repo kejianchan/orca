@@ -2,7 +2,7 @@
 // survive leaving the board (the page unmounts on view switch) and both checklist entry points share one drawer.
 import { useSyncExternalStore } from 'react'
 import type { editor } from 'monaco-editor'
-import type { ReviewLocation } from '../../../../shared/session-relations/review-checklist'
+import type { ReviewLocation } from '#shared/session-relations/review-checklist'
 import type { BoardWorkspaceInfo } from './orchestration-board-workspace'
 
 export const MAX_DRAWER_TABS = 10
@@ -88,10 +88,6 @@ export function isTabDirty(tab: DrawerTab): boolean {
 
 export function dirtyTabs(tabs: readonly DrawerTab[]): DrawerTab[] {
   return tabs.filter(isTabDirty)
-}
-
-export function tabText(tab: DrawerTab): string | null {
-  return tab.content.status === 'ready' ? (tab.draft ?? tab.content.content) : null
 }
 
 /** Whether the main editor holds unsaved edits of this file; the drawer then stays read-only (E2). */

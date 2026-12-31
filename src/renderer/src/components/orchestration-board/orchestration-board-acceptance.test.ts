@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionRelationItemRef } from '../../../../shared/session-relations/session-relation-board-facts'
+import type { SessionRelationItemRef } from '#shared/session-relations/session-relation-board-facts'
 import type {
   SessionRelationAcceptance,
   SessionRelationView
-} from '../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import {
   boardDispatchHandled,
   boardManualBlock,

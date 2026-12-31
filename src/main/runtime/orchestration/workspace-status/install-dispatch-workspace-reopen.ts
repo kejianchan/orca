@@ -1,7 +1,7 @@
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import { normalizeSessionRelationWorkspaceId } from '../../../../shared/session-relations/session-relation-workspace-id'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 import { createDispatchWorkspaceReopen } from './dispatch-workspace-reopen'
 
 type ReopenRuntime = Pick<OrcaRuntimeService, 'updateFolderWorkspace'> & {

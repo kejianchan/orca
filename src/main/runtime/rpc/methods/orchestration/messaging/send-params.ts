@@ -15,7 +15,7 @@ import {
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
-import { DISPATCH_REVIEW_DECISIONS } from '../../../../../../shared/session-relations/dispatch-review-types'
+import { DISPATCH_REVIEW_DECISIONS } from '#shared/session-relations/dispatch-review-types'
 import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 
 const SEND_MESSAGE_TYPE_ERROR = [

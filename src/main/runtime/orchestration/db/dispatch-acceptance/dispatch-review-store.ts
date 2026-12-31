@@ -2,7 +2,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import {
   isDispatchOpenReviewDecision,
   type DispatchOpenReviewDecision
-} from '../../../../../shared/session-relations/dispatch-review-types'
+} from '#shared/session-relations/dispatch-review-types'
 
 type DbHandle = Pick<OrchestrationDb, 'db'>
 

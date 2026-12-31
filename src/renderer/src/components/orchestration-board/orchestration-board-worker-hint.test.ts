@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
-import type { SessionRelationWorkerActivity } from '../../../../shared/session-relations/session-relation-board-facts'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
+import type { SessionRelationWorkerActivity } from '#shared/session-relations/session-relation-board-facts'
 import { buildOrchestrationBoard, type BoardNode } from './orchestration-board-model'
 import {
   BOARD_WORKER_QUIET_WARN_MS,

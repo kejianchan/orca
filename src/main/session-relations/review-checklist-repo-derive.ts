@@ -3,13 +3,13 @@
 // workspace's repository folders, then the `###` heading. Deterministic: the same entry and files give the same answer.
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ReviewPathAlias } from '../../shared/session-relations/review-checklist'
+import type { ReviewPathAlias } from '#shared/session-relations/review-checklist'
 import {
   reviewFileNameTokens,
   reviewPathTokens,
   reviewReposFromHeading,
   reviewReposFromPaths
-} from '../../shared/session-relations/review-checklist-repos'
+} from '#shared/session-relations/review-checklist-repos'
 import type { ReviewChecklistDb, ReviewRevisionRow, StoredReviewEntry } from './review-checklist-db'
 
 /** The directory a workspace key stands for, or null when it is not known here. */

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { executePluginHostCall } from './plugin-host-methods'
 import type { PluginHostServices } from './plugin-host-method-bindings'
-import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
 
 const SENT = { sent: true, chatId: '11111111-1111-4111-8111-111111111111', messageId: 'msg_1' }
 

@@ -2,7 +2,7 @@ import {
   unacceptedLinkedDispatches,
   type UnacceptedDispatch
 } from '../../../session-relations/session-relation-unaccepted'
-import { formatAcceptNext } from '../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { formatAcceptNext } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { RpcContext } from '../core'
 
 /**

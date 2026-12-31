@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { SessionRelationWorkerActivity } from '../../../../shared/session-relations/session-relation-board-facts'
+import type { SessionRelationWorkerActivity } from '#shared/session-relations/session-relation-board-facts'
 import type { BoardNode } from './orchestration-board-model'
 
 /** Quiet this long, a worker that should be busy gets the warning tone; the hint never changes its status. */

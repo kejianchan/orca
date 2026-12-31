@@ -1,7 +1,7 @@
 // The window's copy of the board's dispatch ledger: which review dispatches a hook blocked, and which one the
 // edit-and-resend dialog is open for. Shared by the app-root banner, the dialog and the checklist rows.
 import { useEffect, useSyncExternalStore } from 'react'
-import type { BoardDispatchRecord } from '../../../../shared/session-relations/board-dispatch'
+import type { BoardDispatchRecord } from '#shared/session-relations/board-dispatch'
 
 const NONE: readonly BoardDispatchRecord[] = []
 

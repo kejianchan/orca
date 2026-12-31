@@ -1381,7 +1381,7 @@
 3 src/main/runtime/rpc/methods/orchestration/messaging/send-replay.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/sent-session-request-journal.ts
 6 src/main/runtime/rpc/methods/orchestration/messaging/sent-session-request-recovery.ts
-20 src/main/runtime/rpc/methods/orchestration/messaging/settled-worker-follow-through.ts
+19 src/main/runtime/rpc/methods/orchestration/messaging/settled-worker-follow-through.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/superseded-reply-warning.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/worker-follow-up-item.ts
 5 src/main/runtime/rpc/methods/orchestration/messaging/worker-follow-up.ts

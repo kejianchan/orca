@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { parsePluginDeclarativeTree } from '../../../../../shared/plugins/declarative/plugin-declarative-tree'
+import { parsePluginDeclarativeTree } from '#shared/plugins/declarative/plugin-declarative-tree'
 import { PluginDeclarativeView } from './PluginDeclarativeView'
 
 const node = (type: string, props: object, children: unknown[] = [], key?: string) => ({

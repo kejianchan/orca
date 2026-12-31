@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { acceptFailureMessage } from '@/components/orchestration-board/orchestration-board-accept-failure'
-import type { SessionRelationAcceptArgs } from '../../../../../shared/session-relations/session-relation-types'
+import type { SessionRelationAcceptArgs } from '#shared/session-relations/session-relation-types'
 import { refreshChatReviews } from './chat-reviews-store'
 
 /** Why the change did not save; null when it did. */

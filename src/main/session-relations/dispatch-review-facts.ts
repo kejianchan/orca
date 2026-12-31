@@ -1,5 +1,5 @@
 // Who sent a dispatch, read the same way from dispatch rows and relation records.
-import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
+import type { SessionRelation } from '#shared/session-relations/session-relation-types'
 import type { DbHandle, DispatchOriginRow } from './session-relation-dispatch-rows'
 
 /**

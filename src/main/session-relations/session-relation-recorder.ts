@@ -1,9 +1,9 @@
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type {
   SessionRelation,
   SessionRelationEnd
-} from '../../shared/session-relations/session-relation-types'
-import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/session-relation-types'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 
 /** The few dispatch columns relation recording reads. */
 export type RelationDispatch = {

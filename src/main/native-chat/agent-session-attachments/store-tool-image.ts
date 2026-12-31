@@ -1,5 +1,5 @@
-import { base64DecodedByteLength } from '../../../shared/agent-session/agent-session-attachments'
-import { assertRasterImagePreviewWithinLimits } from '../../../shared/file-preview/raster-image-preview-limits'
+import { base64DecodedByteLength } from '#shared/agent-session/agent-session-attachments'
+import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
 import { LOCAL_PREVIEWABLE_BINARY_MAX_BYTES } from '../../runtime/files/file-preview-budget'
 import { getAgentSessionAttachmentStore } from './agent-session-attachment-store-registry'
 

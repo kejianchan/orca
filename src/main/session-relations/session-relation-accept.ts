@@ -4,9 +4,9 @@ import {
   type SessionRelationAcceptBlock,
   type SessionRelationAcceptResult,
   type SessionRelationLiveState
-} from '../../shared/session-relations/session-relation-types'
-import { sessionRelationAcceptEligibility } from '../../shared/session-relations/session-relation-manual-state'
-import { pluginSenderAddress } from '../../shared/orchestration/mailbox/plugin-sender'
+} from '#shared/session-relations/session-relation-types'
+import { sessionRelationAcceptEligibility } from '#shared/session-relations/session-relation-manual-state'
+import { pluginSenderAddress } from '#shared/orchestration/mailbox/plugin-sender'
 import {
   deleteDispatchAcceptance,
   getDispatchAcceptance,

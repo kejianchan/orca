@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SessionRelationView } from '../../../../shared/session-relations/session-relation-types'
-import type { Bot } from '../../../../shared/bot-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   boardManualBlock,
   boardNodeBot,

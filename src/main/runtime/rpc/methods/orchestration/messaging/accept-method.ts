@@ -1,6 +1,6 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import type { OrchestrationAccessRuleInput } from '../access/orchestration-method-access'
-import { AcceptParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { AcceptParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
@@ -9,12 +9,12 @@ import {
   MAX_ACCEPT_NOTE_LENGTH
 } from '../../../../../session-relations/session-relation-accept'
 import { getSessionRelationStore } from '../../../../../session-relations/session-relation-store'
-import { getAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type {
   SessionRelationAcceptance,
   SessionRelationAcceptBlock
-} from '../../../../../../shared/session-relations/session-relation-types'
-import { formatReportFollowUpCommand } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+} from '#shared/session-relations/session-relation-types'
+import { formatReportFollowUpCommand } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 
 export type AcceptGrant = { by: string }
 

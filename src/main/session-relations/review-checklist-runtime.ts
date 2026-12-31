@@ -9,7 +9,7 @@ import { delimiter, dirname } from 'node:path'
 import { readInheritedPath } from '../pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import type { ReviewLinkedItem, ReviewLinkedItemsReader } from './review-checklist-scan'
 import { reviewWorkspaceDirOf, type ReviewWorkspaceDirs } from './review-checklist-repo-derive'
 

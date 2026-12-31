@@ -8,9 +8,9 @@ import {
   type SessionRelationHelperDecision,
   type SessionRelationManualPrevious,
   type SessionRelationManualState
-} from '../../shared/session-relations/session-relation-types'
-import { isDispatchOpenReviewDecision } from '../../shared/session-relations/dispatch-review-types'
-import { normalizeSessionRelationWorkspaceId } from '../../shared/session-relations/session-relation-workspace-id'
+} from '#shared/session-relations/session-relation-types'
+import { isDispatchOpenReviewDecision } from '#shared/session-relations/dispatch-review-types'
+import { normalizeSessionRelationWorkspaceId } from '#shared/session-relations/session-relation-workspace-id'
 
 function isEnd(value: unknown): value is SessionRelationEnd {
   return (

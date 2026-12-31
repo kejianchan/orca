@@ -5,33 +5,33 @@ import {
   extractReviewLocations,
   reviewLevelOfTag,
   type ReviewChecklist
-} from '../../shared/session-relations/review-checklist'
+} from '#shared/session-relations/review-checklist'
 import type {
   ReviewBoardState,
   ReviewChecklistFile,
   ReviewChecklistsResult
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import {
   renderReviewChecklist,
   type ReviewChecklistDocument
-} from '../../shared/session-relations/review-checklist-render'
+} from '#shared/session-relations/review-checklist-render'
 import type {
   ReviewListEntry,
   ReviewListResult,
   ReviewShowResult,
   ReviewWorkspaceSummary
-} from '../../shared/session-relations/review-checklist-results'
+} from '#shared/session-relations/review-checklist-results'
 import {
   findReviewEntryRecord,
   isReviewEntryUnhandled,
   reviewEntryState,
   reviewEntryStateLabel,
   reviewProgressById
-} from '../../shared/session-relations/review-checklist-state'
+} from '#shared/session-relations/review-checklist-state'
 import {
   REVIEW_UNREGISTERED_PROJECT,
   type ReviewProject
-} from '../../shared/session-relations/review-checklist-projects'
+} from '#shared/session-relations/review-checklist-projects'
 import type { ReviewChecklistDb, ReviewRevisionRow } from './review-checklist-db'
 import { backfillDerivedRepos, type ReviewWorkspaceDirs } from './review-checklist-repo-derive'
 import { ReviewChecklistError } from './review-checklist-draft'

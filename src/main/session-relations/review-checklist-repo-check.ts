@@ -1,7 +1,7 @@
 // The rule that every entry of a submit names the repositories it belongs to, all of them keys of the header's
 // commits; an import only checks the entries that carry a `{repo: …}` mark. One refusal lists every problem, so the
 // reviewer fixes the whole batch in one go.
-import type { ReviewInputEntry } from '../../shared/session-relations/review-checklist-ids'
+import type { ReviewInputEntry } from '#shared/session-relations/review-checklist-ids'
 import { ReviewChecklistError } from './review-checklist-draft'
 
 function labelOf(entry: ReviewInputEntry, index: number, source: 'cli' | 'import'): string {

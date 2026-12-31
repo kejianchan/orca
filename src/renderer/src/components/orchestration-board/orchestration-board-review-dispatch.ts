@@ -1,11 +1,11 @@
 // The message a review checklist dispatch sends; the default bot comes from the shared project rule.
-import type { ReviewChecklistEntry } from '../../../../shared/session-relations/review-checklist'
+import type { ReviewChecklistEntry } from '#shared/session-relations/review-checklist'
 import type {
   ReviewChecklistFile,
   ReviewDispatchMessage,
   ReviewEntryRef
-} from '../../../../shared/session-relations/review-checklist-board'
-import { replaceHomePrefix } from '../../../../shared/session-relations/review-checklist-home-path'
+} from '#shared/session-relations/review-checklist-board'
+import { replaceHomePrefix } from '#shared/session-relations/review-checklist-home-path'
 import { reviewEntryRef } from './orchestration-board-review-checklist'
 
 /** Writes the home directory as `~` so the owner's user name never reaches the receiver; no home, no change. */

@@ -7,7 +7,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { i18n } from '@/i18n/i18n'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ReviewDispatchSegment } from './orchestration-board-review-dispatch-plan'
 
 function text(zhText: string, enText: string): string {

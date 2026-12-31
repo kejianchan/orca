@@ -1,10 +1,7 @@
 import type { Translate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import {
-  isPluginSender,
-  PLUGIN_SENDER_PREFIX
-} from '../../../../shared/orchestration/mailbox/plugin-sender'
-import type { SessionRelationAwaiting } from '../../../../shared/session-relations/session-relation-types'
+import { isPluginSender, PLUGIN_SENDER_PREFIX } from '#shared/orchestration/mailbox/plugin-sender'
+import type { SessionRelationAwaiting } from '#shared/session-relations/session-relation-types'
 import {
   boardManualPreviousStatus,
   type BoardManualBlock,

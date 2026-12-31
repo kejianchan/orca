@@ -1,5 +1,5 @@
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SessionRelation } from '../../../../shared/session-relations/session-relation-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { SessionRelation } from '#shared/session-relations/session-relation-types'
 
 /** The Orca chat a coordinator conversation belonged to when it dispatched; a chat keeps its id across /clear. */
 export type BoardCoordinatorChat = {

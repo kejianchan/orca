@@ -1,7 +1,8 @@
 // Records what a follow-up said once it has started: on the delivery it speaks about, and beside it on a newer
 // question of the same chain. The two records stand or fail on their own.
-import type { FollowUpReviewReceipt } from '../../shared/session-relations/dispatch-review-types'
-import type { SessionRelationAwaiting } from '../../shared/session-relations/session-relation-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { FollowUpReviewReceipt } from '#shared/session-relations/dispatch-review-types'
+import type { SessionRelationAwaiting } from '#shared/session-relations/session-relation-types'
 import {
   readOwnerMark,
   recordReviewDecision
@@ -107,7 +108,7 @@ async function settleDelivery(
     // Someone else's record stays as it is.
     return result.duplicate ? { recorded: null } : { recorded: result.acceptance?.kind ?? null }
   } catch (error) {
-    return { recorded: null, error: error instanceof Error ? error.message : String(error) }
+    return { recorded: null, error: errorMessage(error) }
   }
 }
 

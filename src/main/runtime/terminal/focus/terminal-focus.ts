@@ -1,5 +1,5 @@
 import type { RuntimeTerminalFocus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { supersededTerminalFocus } from '../../../../shared/terminal/runtime/superseded-terminal-focus'
+import { supersededTerminalFocus } from '#shared/terminal/runtime/superseded-terminal-focus'
 import type {
   RuntimeTerminalReveal,
   TerminalPaneRevealTarget

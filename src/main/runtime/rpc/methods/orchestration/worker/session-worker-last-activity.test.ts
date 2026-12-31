@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { sessionWorkerLastActivityAt } from './session-worker-projection'
 
 const evidence = (lastObservedAt: number | null) => ({

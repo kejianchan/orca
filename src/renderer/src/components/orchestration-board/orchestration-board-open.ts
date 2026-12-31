@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import type { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { boardNodeTitle, type BoardNode } from './orchestration-board-model'
 
 type OpenableWorker = Parameters<typeof openOrchestrationWorker>[0]

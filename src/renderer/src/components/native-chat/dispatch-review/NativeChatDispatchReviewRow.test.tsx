@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DispatchReviewNote } from '../../../../../shared/session-relations/dispatch-review-types'
+import type { DispatchReviewNote } from '#shared/session-relations/dispatch-review-types'
 import { NativeChatVisualOwnerContext } from '../../../lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatDispatchReviewRow } from './NativeChatDispatchReviewRow'
 

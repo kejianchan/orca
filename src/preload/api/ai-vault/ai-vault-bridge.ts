@@ -1,4 +1,4 @@
-import { CHAT_REVIEWS_CHANGED_CHANNEL } from '../../../shared/session-relations/dispatch-review-types'
+import { CHAT_REVIEWS_CHANGED_CHANNEL } from '#shared/session-relations/dispatch-review-types'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -28,8 +28,8 @@ import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contrac
 import {
   BOARD_DISPATCH_BLOCKED_CHANNEL,
   type BoardDispatchBlockedEvent
-} from '../../../shared/session-relations/board-dispatch'
-import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '../../../shared/session-relations/session-hook-block'
+} from '#shared/session-relations/board-dispatch'
+import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '#shared/session-relations/session-hook-block'
 import type { PreloadApi } from '../../api-types'
 import {
   AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,

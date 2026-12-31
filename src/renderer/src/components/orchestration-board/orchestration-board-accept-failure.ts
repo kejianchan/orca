@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { SessionRelationAcceptBlock } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionRelationAcceptBlock } from '#shared/session-relations/session-relation-types'
 
 export function acceptFailureMessage(reason: SessionRelationAcceptBlock): string {
   switch (reason) {

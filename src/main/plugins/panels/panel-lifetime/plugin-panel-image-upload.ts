@@ -2,18 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
 import {
   PLUGIN_PANEL_IMAGE_MAX_BYTES,
   readPluginImageHeader
-} from '../../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 import {
   inspectPluginImageInput,
   PLUGIN_IMAGE_INPUT_MAX_BYTES,
   PLUGIN_IMAGE_INPUT_PREVIEW_MAX_SIDE,
   type PluginImageInputRejection
-} from '../../../../shared/plugins/images/plugin-image-input'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+} from '#shared/plugins/images/plugin-image-input'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { pluginDataDir, pluginImagesDir } from '../../storage/plugin-storage-store'
 
 const bytesSchema = lazyZodSchema(() =>

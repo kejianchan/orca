@@ -1,11 +1,12 @@
 // `send --review`: the check before a follow-up is started and the record after it, for a sender's own send and
 // for Orca's resend of unread mail.
-import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type {
   DispatchReviewDecision,
   FollowUpReviewReceipt
-} from '../../../../../../shared/session-relations/dispatch-review-types'
-import { getAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
+} from '#shared/session-relations/dispatch-review-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { readOwnerMark } from '../../../../orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import {
@@ -184,7 +185,7 @@ export async function recordFollowUpReview(
         : {})
     }
   } catch (error) {
-    const failed = { recorded: null, error: error instanceof Error ? error.message : String(error) }
+    const failed = { recorded: null, error: errorMessage(error) }
     return receiptOf(plan, {
       ...failed,
       ...(plan.question ? { question: { dispatchId: plan.question.dispatchId, ...failed } } : {})

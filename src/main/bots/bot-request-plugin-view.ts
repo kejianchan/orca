@@ -1,9 +1,6 @@
 // How a bot reads mail a plugin sent through its host (`bots.handoff`): who sent it, and that no one
 // takes a reply, so the job reports back some other way.
-import {
-  isPluginSender,
-  PLUGIN_SENDER_PREFIX
-} from '../../shared/orchestration/mailbox/plugin-sender'
+import { isPluginSender, PLUGIN_SENDER_PREFIX } from '#shared/orchestration/mailbox/plugin-sender'
 
 /** The plugin as the bot reads it: `plugin "Task Manager" (local.task-manager)`; null for other mail. */
 export function pluginSenderLabel(

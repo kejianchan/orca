@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { ReviewChecklistFile } from '../../../../shared/session-relations/review-checklist-board'
-import type { ReviewChecklistEntry } from '../../../../shared/session-relations/review-checklist'
-import type { ReviewProjectSources } from '../../../../shared/session-relations/review-checklist-projects'
+import type { ReviewChecklistFile } from '#shared/session-relations/review-checklist-board'
+import type { ReviewChecklistEntry } from '#shared/session-relations/review-checklist'
+import type { ReviewProjectSources } from '#shared/session-relations/review-checklist-projects'
 import type { BoardReviewEntry } from './orchestration-board-review-checklist'
 import {
   buildReviewUnitArgs,

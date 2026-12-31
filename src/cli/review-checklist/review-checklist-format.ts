@@ -3,7 +3,7 @@ import type {
   ReviewListResult,
   ReviewProgressResult,
   ReviewSubmitResult
-} from '../../shared/session-relations/review-checklist-results'
+} from '#shared/session-relations/review-checklist-results'
 
 /** `（R-0065, R-0066）`, or its first and last when long. */
 function idList(ids: readonly string[]): string {

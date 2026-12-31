@@ -4,8 +4,8 @@ import { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import { describeFileExplorerReadError } from '../../right-sidebar/file-explorer/panel/file-explorer-read-error'
 
 export type BotProjectExplorerListing =

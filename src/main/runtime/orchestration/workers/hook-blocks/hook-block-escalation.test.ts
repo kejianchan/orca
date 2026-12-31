@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { BoardHookBlockStore } from '../../../../session-relations/board-hook-block-store'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'

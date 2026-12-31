@@ -3,12 +3,12 @@ import type {
   BoardDispatchDismissResult,
   BoardDispatchRecord,
   BoardDispatchResendOutcome
-} from '../../../shared/session-relations/board-dispatch'
+} from '#shared/session-relations/board-dispatch'
 import type {
   ReviewChecklistsResult,
   ReviewDispatchOutcome,
   ReviewMarkOutcome
-} from '../../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import { getReviewChecklistDb } from '../../session-relations/review-checklist-db'
 import { readReviewBoard } from '../../session-relations/review-checklist-read'
 import { getReviewChecklistRuntime } from '../../session-relations/review-checklist-runtime'

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { BOT_WORK_CHOICE_DEFAULTS } from '../../shared/bots/settings/bot-work-choices'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createBotTurnNotes, type BotTurnNoteSources } from './turns/bot-turn-notes'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from './work/bot-work-record'
 

@@ -2,16 +2,16 @@ import {
   aiVaultAgentLabel,
   isAiVaultAgent,
   type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   SessionRelationEnd,
   SessionRelationHelperDecision,
   SessionRelationView
-} from '../../../../shared/session-relations/session-relation-types'
-import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
-import type { Bot } from '../../../../shared/bot-types'
-import { resolveWorkspaceAgent } from '../../../../shared/bots/work/workspace-agent-resolution'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/session-relations/session-relation-types'
+import type { SessionHookBlock } from '#shared/session-relations/session-hook-block'
+import type { Bot } from '#shared/bot-types'
+import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { indexSessions, sessionTime } from './orchestration-board-session-index'
 import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'
 import {
@@ -46,7 +46,6 @@ export {
   boardManualBlock,
   boardManualPreviousStatus,
   deriveBoardStatus,
-  type BoardDispatchHandled,
   type BoardItemClosure,
   type BoardManualBlock,
   type BoardManualMark

@@ -1,15 +1,13 @@
 // A follow-up to a finished worker that still waits on the owner says what the owner made of that delivery, and
 // Orca records it once the follow-up has started.
-import type { DispatchReviewDecision } from '../../shared/session-relations/dispatch-review-types'
-import type { SessionRelationAwaiting } from '../../shared/session-relations/session-relation-types'
+import type { DispatchReviewDecision } from '#shared/session-relations/dispatch-review-types'
+import type { SessionRelationAwaiting } from '#shared/session-relations/session-relation-types'
 import { chainBackFrom, isOpenDelivery, readDeliveryFacts } from './delivery-chain'
 import { isMainSessionDispatch } from './dispatch-review-facts'
 import { isRemoteDispatch } from './session-relation-accept'
 import { awaitingOf, readDispatchOriginRows, type DbHandle } from './session-relation-dispatch-rows'
 
 export { settleFollowUpReview } from './follow-up-review-settle'
-
-export { readReviewDecisions } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 
 export type ReviewDecision = DispatchReviewDecision
 

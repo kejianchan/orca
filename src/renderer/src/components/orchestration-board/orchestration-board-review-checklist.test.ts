@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseReviewChecklist } from '../../../../shared/session-relations/review-checklist'
-import type { ReviewChecklistFile } from '../../../../shared/session-relations/review-checklist-board'
+import { parseReviewChecklist } from '#shared/session-relations/review-checklist'
+import type { ReviewChecklistFile } from '#shared/session-relations/review-checklist-board'
 import {
   attachReviewChecklists,
   buildBoardReviewEntries,
@@ -8,7 +8,7 @@ import {
   groupBoardReviewEntries,
   reviewProgressById
 } from './orchestration-board-review-checklist'
-import { reviewEntryState } from '../../../../shared/session-relations/review-checklist-state'
+import { reviewEntryState } from '#shared/session-relations/review-checklist-state'
 import {
   REVIEW_ENTRIES_PLACEHOLDER,
   buildReviewDispatchMessages,

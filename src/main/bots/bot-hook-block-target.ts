@@ -3,8 +3,8 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../shared/agent-session/identity/orca-session-address'
-import { botHome } from '../../shared/bots/chats/bot-home-of'
+} from '#shared/agent-session/identity/orca-session-address'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { botOfSession } from './chats/bot-session-tabs'
 

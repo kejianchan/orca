@@ -8,7 +8,7 @@ import type {
   ReviewDispatchOutcome,
   ReviewEntryRef,
   ReviewUnimportedFile
-} from '../../../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import {
   attachReviewChecklists,
   buildBoardReviewEntries,

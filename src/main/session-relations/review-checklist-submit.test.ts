@@ -3,7 +3,7 @@ import { ReviewChecklistDb } from './review-checklist-db'
 import { reviewDraftFromJson } from './review-checklist-draft'
 import { importReviewFiles, reportReviewProgress, writeReview } from './review-checklist-submit'
 import { listReviews, readReviewBoard, showReview } from './review-checklist-read'
-import { parseReviewChecklist } from '../../shared/session-relations/review-checklist'
+import { parseReviewChecklist } from '#shared/session-relations/review-checklist'
 
 const KEY = 'repo-1::/w/proj/dev_a'
 const NOW = Date.parse('2026-12-20T12:00:00')

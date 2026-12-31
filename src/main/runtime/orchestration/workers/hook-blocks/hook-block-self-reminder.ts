@@ -1,8 +1,8 @@
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { HOOK_BLOCK_REMINDER_SENDER } from '../../../../../shared/orchestration/mailbox/hook-block-reminder-sender'
+} from '#shared/agent-session/identity/orca-session-address'
+import { HOOK_BLOCK_REMINDER_SENDER } from '#shared/orchestration/mailbox/hook-block-reminder-sender'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { shortHash } from '../../db/messages/short-hash'

@@ -1,20 +1,18 @@
 import { useMemo, useState } from 'react'
 import { FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { getIntlLocale, i18n } from '@/i18n/i18n'
+import { i18n } from '@/i18n/i18n'
+import { useIntlLocale } from '@/i18n/use-translate'
 import { Checkbox } from '@/components/ui/checkbox'
-import type {
-  ReviewLevel,
-  ReviewLocation
-} from '../../../../shared/session-relations/review-checklist'
+import type { ReviewLevel, ReviewLocation } from '#shared/session-relations/review-checklist'
 import {
   reviewLevelLabel,
   reviewStateLabel,
   type BoardReviewEntry,
   type BoardReviewEntryState
 } from './orchestration-board-review-checklist'
-import type { BoardDispatchRecord } from '../../../../shared/session-relations/board-dispatch'
-import type { ReviewDispatchRecord } from '../../../../shared/session-relations/review-checklist-board'
+import type { BoardDispatchRecord } from '#shared/session-relations/board-dispatch'
+import type { ReviewDispatchRecord } from '#shared/session-relations/review-checklist-board'
 import {
   openBoardDispatchResend,
   useBoardDispatchRecords
@@ -64,11 +62,12 @@ function DispatchRecordText({
   ledger: BoardDispatchRecord | undefined
   first: boolean
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const name = dispatch.target.kind === 'bot' ? dispatch.target.botName : dispatch.target.agent
   return (
     <>
       {first ? '' : '；'}
-      {`${name} · ${new Date(dispatch.at).toLocaleString(getIntlLocale())}`}
+      {`${name} · ${new Date(dispatch.at).toLocaleString(intlLocale)}`}
       {ledger?.status === 'blocked' ? (
         <>
           <span
@@ -135,6 +134,7 @@ export function BoardReviewEntryRow({
   selectable: boolean
   onCheck: (checked: boolean) => void
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const [open, setOpen] = useState(false)
   const ledgerRecords = useBoardDispatchRecords()
   const ledger = useMemo(
@@ -228,7 +228,7 @@ export function BoardReviewEntryRow({
             <p className="text-2xs text-muted-foreground">
               {progress.source === 'item'
                 ? `${text('关联 Item', 'Item')} #${progress.itemNumber ?? ''} ${progress.itemTitle ?? ''}（${progressStateText(progress.state)}）`
-                : `${text('回报：', 'Reported: ')}${progress.by ?? text('终端会话', 'Terminal session')} · ${progressStateText(progress.state)} · ${new Date(progress.at).toLocaleString(getIntlLocale())}${progress.itemNumber ? ` · Item #${progress.itemNumber}` : ''}${progress.note ? ` · ${progress.note}` : ''}`}
+                : `${text('回报：', 'Reported: ')}${progress.by ?? text('终端会话', 'Terminal session')} · ${progressStateText(progress.state)} · ${new Date(progress.at).toLocaleString(intlLocale)}${progress.itemNumber ? ` · Item #${progress.itemNumber}` : ''}${progress.note ? ` · ${progress.note}` : ''}`}
             </p>
           ) : null}
           {item.record?.dispatches.length ? (

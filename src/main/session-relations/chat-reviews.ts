@@ -1,7 +1,7 @@
 // What one chat's review UI reads, and the notice that it may have changed. The runtime sources are set once at
 // startup so the IPC and the accept rule need not import the runtime.
-import type { ChatReviews } from '../../shared/session-relations/dispatch-review-types'
-import type { SessionRelationAcceptance } from '../../shared/session-relations/session-relation-types'
+import type { ChatReviews } from '#shared/session-relations/dispatch-review-types'
+import type { SessionRelationAcceptance } from '#shared/session-relations/session-relation-types'
 import { readDispatchAcceptances } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'
 import { readReviewEnabledAt } from '../runtime/orchestration/db/dispatch-acceptance/dispatch-review-store'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'

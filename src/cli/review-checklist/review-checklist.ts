@@ -2,18 +2,18 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, resolve } from 'node:path'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { parseReviewChecklist } from '../../shared/session-relations/review-checklist'
-import { expandTildeSelector } from '../../shared/session-relations/review-checklist-home-path'
+import { errorMessage } from '#shared/errors/error-message'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { parseReviewChecklist } from '#shared/session-relations/review-checklist'
+import { expandTildeSelector } from '#shared/session-relations/review-checklist-home-path'
 import type {
   ReviewImportResult,
   ReviewListResult,
   ReviewProgressResult,
   ReviewShowResult,
   ReviewSubmitResult
-} from '../../shared/session-relations/review-checklist-results'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/session-relations/review-checklist-results'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
 import {
@@ -78,7 +78,7 @@ async function readReviewJson(path: string, cwd: string): Promise<Record<string,
     }
     throw new RuntimeClientError(
       'invalid_argument',
-      `${path === '-' ? '标准输入' : path} 不是合法的 JSON：${error instanceof Error ? error.message : String(error)}`
+      `${path === '-' ? '标准输入' : path} 不是合法的 JSON：${errorMessage(error)}`
     )
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -103,7 +103,7 @@ async function workspaceOfFileName(
   name: string,
   client: HandlerContext['client']
 ): Promise<string | null> {
-  const { result } = await client.call<RuntimeWorktreeListResult>('worktree.list', {})
+  const { result } = await client.call('worktree.list', {})
   const matches = result.worktrees.filter(
     (worktree) => worktree.displayName === name || basename(worktree.git.path) === name
   )

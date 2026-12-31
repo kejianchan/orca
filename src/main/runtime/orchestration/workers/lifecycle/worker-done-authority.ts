@@ -1,5 +1,5 @@
 import type { MessageRow } from '../../db/orchestration-records'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type LifecycleAssignee = {
   assignee_handle: string | null

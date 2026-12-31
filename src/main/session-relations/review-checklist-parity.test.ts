@@ -8,12 +8,12 @@ import { describe, expect, it } from 'vitest'
 import {
   parseReviewChecklist,
   reviewEntryFingerprint
-} from '../../shared/session-relations/review-checklist'
-import { assignReviewIds } from '../../shared/session-relations/review-checklist-ids'
+} from '#shared/session-relations/review-checklist'
+import { assignReviewIds } from '#shared/session-relations/review-checklist-ids'
 import {
   renderReviewChecklist,
   reviewChecklistProse
-} from '../../shared/session-relations/review-checklist-render'
+} from '#shared/session-relations/review-checklist-render'
 import { ReviewChecklistDb } from './review-checklist-db'
 import { importReviewFiles } from './review-checklist-submit'
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionRelation } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionRelation } from '#shared/session-relations/session-relation-types'
 import { buildRelationForest, type RelationTreeNode } from './session-relation-tree'
 
 type S = { id: string; sessionId: string; title: string }

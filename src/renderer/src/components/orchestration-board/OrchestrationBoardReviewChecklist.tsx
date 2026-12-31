@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import type {
   ReviewChecklistFile,
   ReviewUnimportedFile
-} from '../../../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 
 function language(): string {
   return i18n.resolvedLanguage ?? i18n.language

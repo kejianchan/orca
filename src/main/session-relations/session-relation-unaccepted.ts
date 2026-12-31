@@ -1,4 +1,4 @@
-import type { SessionRelationAwaiting } from '../../shared/session-relations/session-relation-types'
+import type { SessionRelationAwaiting } from '#shared/session-relations/session-relation-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { unacceptedAwaiting } from './session-relation-accept'
 

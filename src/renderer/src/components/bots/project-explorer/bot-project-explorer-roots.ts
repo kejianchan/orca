@@ -5,9 +5,9 @@ import {
   isPathInsideOrEqual,
   relativePathInsideRoot,
   splitPathSegments
-} from '../../../../../shared/file-access/cross-platform-path'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/file-access/cross-platform-path'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type BotProjectExplorerMember = {
   path: string

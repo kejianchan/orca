@@ -3,9 +3,9 @@ import { homedir } from 'node:os'
 import type {
   BoardDispatchMail,
   BoardDispatchRecord
-} from '../../shared/session-relations/board-dispatch'
-import type { ReviewDispatchTarget } from '../../shared/session-relations/review-checklist-board'
-import { replaceHomePrefix } from '../../shared/session-relations/review-checklist-home-path'
+} from '#shared/session-relations/board-dispatch'
+import type { ReviewDispatchTarget } from '#shared/session-relations/review-checklist-board'
+import { replaceHomePrefix } from '#shared/session-relations/review-checklist-home-path'
 
 /** An orchestration message a hook blocked on its way into a bot's Home Chat. */
 export type BlockedMail = {

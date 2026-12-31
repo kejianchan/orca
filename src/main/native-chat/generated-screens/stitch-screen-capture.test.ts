@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { AgentJournalItemBodySchema } from '../../../shared/agent-session/journal/agent-session-journal-schemas'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AgentJournalItemBodySchema } from '#shared/agent-session/journal/agent-session-journal-schemas'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { resolveJournalGuardedItem } from '../agent-session-journal/writing/journal-timeline-resolution'
 import { StitchScreenCapture } from './stitch-screen-capture'
 

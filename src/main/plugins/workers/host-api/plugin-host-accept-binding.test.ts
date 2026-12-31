@@ -4,10 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import {
-  setAppEnvironment,
-  type AppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment, type AppEnvironment } from '#shared/app-lifecycle/app-environment'
 import SyncDatabase from '../../../sqlite/sync-database'
 import type { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
 import { getDispatchAcceptance } from '../../../runtime/orchestration/db/dispatch-acceptance/dispatch-acceptance-store'

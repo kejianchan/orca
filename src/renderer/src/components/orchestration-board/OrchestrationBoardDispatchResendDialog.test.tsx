@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BoardDispatchRecord } from '../../../../shared/session-relations/board-dispatch'
+import type { BoardDispatchRecord } from '#shared/session-relations/board-dispatch'
 
 const resend = vi.hoisted(() => vi.fn())
 vi.mock('@/i18n/use-translate', () => ({

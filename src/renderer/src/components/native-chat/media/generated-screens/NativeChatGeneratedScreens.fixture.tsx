@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatGeneratedScreen } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import type { NativeChatGeneratedScreen } from '#shared/native-chat/tools/native-chat-tool-identity'
 import { NativeChatToolRun } from '../../tools/runs/NativeChatToolRun'
 
 const PROJECT_A = 'https://stitch.withgoogle.com/projects/1001'

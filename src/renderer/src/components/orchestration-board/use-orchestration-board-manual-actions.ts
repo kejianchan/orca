@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { SessionRelationManualBlock } from '../../../../shared/session-relations/session-relation-types'
+import type { SessionRelationManualBlock } from '#shared/session-relations/session-relation-types'
 import type { BoardManualOffer } from './orchestration-board-manual'
 import { acceptFailureMessage } from './orchestration-board-accept-failure'
 

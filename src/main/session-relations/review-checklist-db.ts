@@ -13,7 +13,7 @@ import type {
   ReviewEntryRef,
   ReviewItemProgress,
   ReviewProgressState
-} from '../../shared/session-relations/review-checklist-board'
+} from '#shared/session-relations/review-checklist-board'
 import {
   adoptFingerprintKeys,
   deleteWontfix,

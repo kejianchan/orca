@@ -2,10 +2,10 @@ import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-deskto
 import {
   BOARD_DISPATCH_BLOCKED_CHANNEL,
   type BoardDispatchBlockedEvent
-} from '../../shared/session-relations/board-dispatch'
-import type { SessionHookBlockEntry } from '../../shared/session-relations/session-hook-block'
-import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '../../shared/session-relations/session-hook-block'
-import type { SessionRelationsResult } from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/board-dispatch'
+import type { SessionHookBlockEntry } from '#shared/session-relations/session-hook-block'
+import { SESSION_HOOK_BLOCKS_CHANGED_CHANNEL } from '#shared/session-relations/session-hook-block'
+import type { SessionRelationsResult } from '#shared/session-relations/session-relation-types'
 import type { BoardHookBlockStore } from './board-hook-block-store'
 import { liveHookBlockProviderIds } from './session-hook-block-provider-ids'
 

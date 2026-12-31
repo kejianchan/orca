@@ -3,8 +3,8 @@
 import type {
   PendingReview,
   PendingReviewList
-} from '../../shared/session-relations/dispatch-review-types'
-import type { SessionRelation } from '../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/dispatch-review-types'
+import type { SessionRelation } from '#shared/session-relations/session-relation-types'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOpenDelivery, readDeliveryFacts } from './delivery-chain'
 import { deliveryTitleOf } from './delivery-title'

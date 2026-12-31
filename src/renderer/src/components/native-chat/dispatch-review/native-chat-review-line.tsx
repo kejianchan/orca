@@ -1,5 +1,5 @@
-import { nativeChatDispatchReviewOf } from '../../../../../shared/native-chat/native-chat-orca-card'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { nativeChatDispatchReviewOf } from '#shared/native-chat/native-chat-orca-card'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   NativeChatDispatchReviewRow,
   NativeChatReviewReminderRow

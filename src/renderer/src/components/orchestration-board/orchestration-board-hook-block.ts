@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
+import type { SessionHookBlock } from '#shared/session-relations/session-hook-block'
 import { formatBoardMarkedAt } from './orchestration-board-manual'
 
 export function hookBlockKindLabel(block: SessionHookBlock, t: Translate): string {

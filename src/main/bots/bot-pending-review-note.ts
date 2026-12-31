@@ -3,8 +3,8 @@
 import type {
   PendingReview,
   PendingReviewList
-} from '../../shared/session-relations/dispatch-review-types'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/session-relations/dispatch-review-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const TITLE_CHARS = 120
 

@@ -1,7 +1,7 @@
 import type {
   SessionHookBlockInputKind,
   SessionHookBlockSource
-} from '../../../../../shared/session-relations/session-hook-block'
+} from '#shared/session-relations/session-hook-block'
 
 export const HOOK_BLOCKED_PAYLOAD_KIND = 'hookBlocked'
 export const HOOK_BLOCK_NOTICE_REASON_LIMIT = 500

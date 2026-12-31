@@ -5,7 +5,7 @@ import {
   hookBlockSourceKey,
   type SessionHookBlock,
   type SessionHookBlockEntry
-} from '../../shared/session-relations/session-hook-block'
+} from '#shared/session-relations/session-hook-block'
 
 const FILE_VERSION = 1
 export const BOARD_HOOK_BLOCK_FILE = 'orchestration-board-hook-blocks.json'

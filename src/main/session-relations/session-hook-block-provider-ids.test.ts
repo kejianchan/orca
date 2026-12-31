@@ -12,7 +12,7 @@ import {
 } from './board-hook-block-store'
 import { attachSessionHookBlocks } from './session-hook-block-board'
 import { createHookBlockProviderIds } from './session-hook-block-provider-ids'
-import type { SessionRelationsResult } from '../../shared/session-relations/session-relation-types'
+import type { SessionRelationsResult } from '#shared/session-relations/session-relation-types'
 
 const ORCA = 'orca-session-1'
 const LATER = 'orca-session-2'

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   SessionRelationLiveState,
   SessionRelationView
-} from '../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import { buildOrchestrationBoard, walkBoardNode, type BoardNode } from './orchestration-board-model'
 import { createBoardParentSettlement } from './orchestration-board-parent-settlement'
 

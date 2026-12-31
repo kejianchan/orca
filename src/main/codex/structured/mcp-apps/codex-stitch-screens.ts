@@ -1,6 +1,6 @@
 // Stitch reports its new screens on the tool result; their pictures come through the app-server.
 
-import { readStitchGeneratedScreens } from '../../../../shared/native-chat/tools/generated-screens/stitch-generated-screens'
+import { readStitchGeneratedScreens } from '#shared/native-chat/tools/generated-screens/stitch-generated-screens'
 import {
   STITCH_DOWNLOAD_TOOL,
   StitchScreenCapture,

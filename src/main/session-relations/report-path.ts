@@ -1,8 +1,8 @@
 // A worker names its report relative to the folder it worked in; the chat that opens it has another, so only an
 // absolute path leaves the main process.
 import { posix, win32 } from 'node:path'
-import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 let folderPathOf: (folderWorkspaceId: string) => string | null = () => null
 

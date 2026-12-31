@@ -1,6 +1,6 @@
 // One read and one change subscription per window for every chat's delivery rows and waiting list: rows that
 // mount together ask in one request.
-import type { ChatReviews } from '../../../../../shared/session-relations/dispatch-review-types'
+import type { ChatReviews } from '#shared/session-relations/dispatch-review-types'
 
 /** The most ids the host answers in one read (`parseChatReviewsArgs`); more are asked in batches. */
 const IDS_PER_READ = 500

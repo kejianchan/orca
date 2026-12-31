@@ -1,6 +1,6 @@
 // Non-modal right-hand drawer that edits files opened from review checklist entries. One instance is mounted by the
 // board page; the tabs live in the module store so both checklist entry points share it.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Copy, ExternalLink, RefreshCw, Save, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -64,11 +64,13 @@ export function OrchestrationBoardReviewFileDrawer(): React.JSX.Element | null {
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? null
   const readOnly = isFileDirtyInEditor(openFiles, activeTab?.filePath ?? null)
 
+  // Inline, not widthBounds(): React Compiler caches that call, and the limit must follow window resizes.
+  const maxWidth = Math.max(MIN_WIDTH, window.innerWidth - 240)
   const { containerRef, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: true,
     width,
-    minWidth: widthBounds().min,
-    maxWidth: widthBounds().max,
+    minWidth: MIN_WIDTH,
+    maxWidth,
     deltaSign: -1,
     setWidth: (next) => {
       setWidth(next)
@@ -76,7 +78,10 @@ export function OrchestrationBoardReviewFileDrawer(): React.JSX.Element | null {
     }
   })
   const widthRef = useRef(width)
-  widthRef.current = width
+  // Why layout effect: React Compiler forbids writing a ref during render.
+  useLayoutEffect(() => {
+    widthRef.current = width
+  }, [width])
   // Set once on mount; later widths are applied by the resize hook, so a re-render never undoes a drag.
   const attachContent = useCallback(
     (node: HTMLDivElement | null) => {

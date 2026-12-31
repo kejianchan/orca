@@ -10,8 +10,8 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,9 +68,9 @@ export function BotProjectContextChip({
       const path = repo.connectionId ? null : repo.path
       if (!item) {
         repoItems.set(key, { label: repo.displayName, path })
-      } else {
+      } else if (item.path == null) {
         // The checkout on this computer is the one the Explorer tab can open.
-        item.path ??= path
+        item.path = path
       }
     }
     const memberItems: { key: string; label: string; path: string | null }[] =

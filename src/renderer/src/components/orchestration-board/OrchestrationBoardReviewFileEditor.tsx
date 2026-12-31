@@ -12,7 +12,7 @@ import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typograp
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import '@/lib/editor/monaco/monaco-setup'
-import { detectLanguage } from '../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import {
   setTabDraft,
   setTabViewState,
@@ -26,6 +26,20 @@ const MODEL_AUTHORITY = 'orca-review-drawer'
 
 function tabText(tab: DrawerTab): string {
   return tab.content.status === 'ready' ? (tab.draft ?? tab.content.content) : ''
+}
+
+/** Sets the model's text with `applying` raised, so the change listener does not record it as a draft. */
+function replaceModelText(
+  applying: { current: boolean },
+  model: editor.ITextModel,
+  text: string
+): void {
+  applying.current = true
+  try {
+    model.setValue(text)
+  } finally {
+    applying.current = false
+  }
 }
 
 export function OrchestrationBoardReviewFileEditor({
@@ -119,12 +133,7 @@ export function OrchestrationBoardReviewFileEditor({
       entry = { model, rev: tab.contentRev, hitIds: [], revealed: -1 }
       entries.current.set(tab.id, entry)
     } else if (entry.rev !== tab.contentRev) {
-      applying.current = true
-      try {
-        entry.model.setValue(tabText(tab))
-      } finally {
-        applying.current = false
-      }
+      replaceModelText(applying, entry.model, tabText(tab))
       entry.rev = tab.contentRev
     }
     if (instance.getModel() !== entry.model) {

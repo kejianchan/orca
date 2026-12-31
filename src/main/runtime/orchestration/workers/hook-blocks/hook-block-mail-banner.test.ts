@@ -2,13 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BoardDispatchBlockedEvent } from '../../../../../shared/session-relations/board-dispatch'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BoardDispatchBlockedEvent } from '#shared/session-relations/board-dispatch'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { BoardDispatchLedger } from '../../../../session-relations/board-dispatch-ledger'
 import { BoardDispatchReconciler } from '../../../../session-relations/board-dispatch-reconciler'
 import { BoardHookBlockStore } from '../../../../session-relations/board-hook-block-store'
+import { ReviewChecklistDb } from '../../../../session-relations/review-checklist-db'
 import { resendBoardDispatch } from '../../../../session-relations/review-checklist-send'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
@@ -171,11 +172,13 @@ it('records a blocked mail in the owner chat as a banner, and sends it again as 
   // The stored message keeps the real path.
   expect(db.inbox.getMessageById(done.id)?.body).toContain(homedir())
 
-  const outcome = await resendBoardDispatch(null, {} as never, dispatches, {
+  const reviews = ReviewChecklistDb.open(':memory:')
+  const outcome = await resendBoardDispatch(null, reviews, dispatches, {
     id: record.id,
     subject: 'Done',
     text: 'Edited body'
   })
+  reviews.close()
   expect(outcome).toMatchObject({ ok: true, sent: 1 })
   const resent = db.inbox.getMessageById(dispatches.get(record.id)?.resentAs ?? '')
   expect(resent).toMatchObject({

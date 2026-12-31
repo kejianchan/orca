@@ -1,13 +1,13 @@
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalHookBlock } from '../../../../../shared/agent-session/journal/agent-session-hook-block'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalHookBlock } from '#shared/agent-session/journal/agent-session-hook-block'
 import type {
   SessionHookBlockInputKind,
   SessionHookBlockSource
-} from '../../../../../shared/session-relations/session-hook-block'
+} from '#shared/session-relations/session-hook-block'
 import type { HookBlockedInput } from '../../../../native-chat/agent-session-wire/journal-ingress/hook-blocked-input-observer'
 
 export type BlockedInput =

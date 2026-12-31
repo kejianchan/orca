@@ -1,15 +1,15 @@
-import type { SessionRelationItemRef } from '../../../../shared/session-relations/session-relation-board-facts'
+import type { SessionRelationItemRef } from '#shared/session-relations/session-relation-board-facts'
 import type {
   SessionRelationAcceptance,
   SessionRelationAwaiting,
   SessionRelationManualBlock,
   SessionRelationManualPrevious,
   SessionRelationView
-} from '../../../../shared/session-relations/session-relation-types'
+} from '#shared/session-relations/session-relation-types'
 import {
   sessionRelationAcceptEligibility,
   sessionRelationManualEligibility
-} from '../../../../shared/session-relations/session-relation-manual-state'
+} from '#shared/session-relations/session-relation-manual-state'
 import type { BoardStatus } from './orchestration-board-model'
 import type {
   BoardInheritedAcceptance,

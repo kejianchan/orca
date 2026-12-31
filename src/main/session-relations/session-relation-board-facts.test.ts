@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionRelationView } from '../../shared/session-relations/session-relation-types'
-import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
+import type { SessionRelationView } from '#shared/session-relations/session-relation-types'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import {
   attachSessionRelationBoardFacts,
   mayHaveLiveWorker,

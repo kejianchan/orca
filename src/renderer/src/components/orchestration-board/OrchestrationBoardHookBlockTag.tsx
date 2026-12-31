@@ -1,6 +1,6 @@
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SessionHookBlock } from '../../../../shared/session-relations/session-hook-block'
+import type { SessionHookBlock } from '#shared/session-relations/session-hook-block'
 import { hookBlockTagText, hookBlockTooltip } from './orchestration-board-hook-block'
 
 /** The small "Input blocked" tag on a session whose input a hook blocked. */

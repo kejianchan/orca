@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { SessionRelationsResult } from '../../../shared/session-relations/session-relation-types'
+import type { SessionRelationsResult } from '#shared/session-relations/session-relation-types'
 import { getSessionRelationStore } from '../../session-relations/session-relation-store'
 import { getSessionRelationDispatchDb } from '../../session-relations/session-relation-dispatch-source'
 import { listSessionRelationsWithLiveState } from '../../session-relations/session-relation-dispatch-state'
