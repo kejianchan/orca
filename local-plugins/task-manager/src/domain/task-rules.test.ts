@@ -273,5 +273,14 @@ test('指派消息：登记方案与验收用例的命令不列别人的和已�
   // 登记和提交确认各一条命令，都只写归收件人的那个。
   assert.deepEqual(body.match(/(?<= plan )\S+/g), ['T-1.1', 'T-1.1'])
   assert.ok(body.includes('plan T-1.1 --file <T-1.1 的方案文档> <原型图…>'))
+  assert.ok(
+    body.includes(
+      [
+        '- 登记方案（方案定稿或改动后）：只登记正式方案，也就是按项目规范写的 spec 和原型。给主人看的导读、确认清单、汇报和复核报告留在消息里，不要存成文件登记；没有 spec 的小改动，用 --text 写明改什么、规则和影响。',
+        '  每个子任务只登记自己的那份（只写该子任务的改动和涉及文件，公共部分各放一份），不要把整份方案登记到多个子任务上。'
+      ].join('\n')
+    )
+  )
+  assert.ok(!body.includes('验收场景'), body)
   assert.deepEqual(body.match(/(?<= acceptance )\S+/g), ['T-1.1', 'T-1'])
 })

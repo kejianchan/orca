@@ -45,6 +45,8 @@ const ARCHIVE_EXTENSIONS = [
   'sql'
 ]
 const PATH_LINE = /^(?:\/|~\/|\.\/|\.\.\/|file:\/\/|[A-Za-z]:[\\/])/
+// Orca 聊天临时目录的固定命名：chat-scratch 下紧跟 32 位十六进制的会话目录。
+const CHAT_SCRATCH = /[\\/]chat-scratch[\\/][0-9a-f]{32}(?:[\\/]|$)/i
 
 /** 旧的单份登记按一项算。 */
 const planItems = (plan) =>
@@ -315,10 +317,22 @@ async function listFiles(root, dir = root) {
   return dir === root ? found.sort((a, b) => (name(a) < name(b) ? -1 : 1)) : found
 }
 
+/** 返回真实路径。软链接两头任一在聊天临时目录里都不算正式方案，所以两个都查。 */
+async function formalRealpath(path) {
+  const real = await realpath(path)
+  if (CHAT_SCRATCH.test(path) || CHAT_SCRATCH.test(real)) {
+    throw new CliError(
+      `不能登记 ${path}：这是聊天临时目录里的文件，不是正式方案。请登记按项目规范写的 spec 和原型；给主人看的导读、汇报留在消息里`,
+      2
+    )
+  }
+  return real
+}
+
 async function sourceOf(path, size) {
   const read = await inspectFile(path, size)
   // 登记时的真实位置：之后路径或上级目录换成软链接，打开时能认出来。
-  return read.reason ? read : { ...read, path, location: fingerprint(await realpath(path)) }
+  return read.reason ? read : { ...read, path, location: fingerprint(await formalRealpath(path)) }
 }
 
 /** 读全部 --file；任何一项不合格按用法有误处理（目录里跳过的除外），此时数据还没动。 */
@@ -342,6 +356,8 @@ async function readPlanSources(files) {
     const path = resolve(file)
     try {
       const info = await stat(path)
+      // 先于内容检查：临时文件不论合不合格，都报同一个原因。
+      await formalRealpath(path)
       if (info.isDirectory()) {
         let usable = 0
         const reasons = []

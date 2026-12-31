@@ -214,6 +214,53 @@ test('目录超过 50 个可登记文件立即失败且数据不变，50 个可�
   assert.equal((await planOf())?.files?.length, 50)
 })
 
+test('聊天临时目录里的文件整条拒收，已有登记和存档不变；旧登记可移除', async () => {
+  const spec = await put('spec.md', 'S')
+  await cli('plan', 'T-1.1', '--file', spec)
+  const chat = `chat-scratch/${'0123456789abcdef'.repeat(2)}`
+  const temp = await put(`${chat}/guide.md`, 'G')
+  const fresh = await put('fresh.md', 'F')
+  const out = join(files, 'out.md')
+  await symlink(temp, out)
+  const back = join(files, chat, 'back.md')
+  await symlink(spec, back)
+  const linkedDir = join(files, 'linked-dir')
+  await symlink(join(files, chat), linkedDir)
+  const before = await snapshot()
+  for (const given of [
+    [temp],
+    [fresh, temp],
+    [join(files, chat)],
+    [join(files, 'chat-scratch')],
+    [files],
+    [out],
+    [back],
+    [linkedDir]
+  ]) {
+    const ran = await cli('plan', 'T-1.1', '--file', ...given)
+    assert.equal(ran.code, 2, `${given} ${ran.stderr}`)
+    assert.ok(
+      ran.stderr.includes(
+        '：这是聊天临时目录里的文件，不是正式方案。请登记按项目规范写的 spec 和原型；给主人看的导读、汇报留在消息里'
+      ),
+      ran.stderr
+    )
+    assert.deepEqual(await snapshot(), before, `${given}`)
+  }
+
+  // 旧版登记过的：直接改数据里的路径造出来。
+  const data = await readFile(store.filePath, 'utf8')
+  await writeFile(store.filePath, data.replaceAll(JSON.stringify(spec), JSON.stringify(temp)))
+  await rm(temp)
+  assert.equal((await cli('plan', 'T-1.1', '--remove', '--file', temp)).code, 0)
+  assert.equal(await planOf(), null)
+
+  const plain = await put('chat-scratch/notes/spec.md', 'N')
+  const ran = await cli('plan', 'T-1.1', '--file', plain, spec)
+  assert.equal(ran.code, 0, ran.stderr)
+  assert.deepEqual(await pathsOf(), [plain, spec])
+})
+
 test('--text 带空白的行只有磁盘上确实存在才算路径', async () => {
   const spaced = await put('my spec.md', 'x')
   for (const text of [spaced, `${spaced}\n/a/b.md`, `file://${spaced.replaceAll(' ', '%20')}`]) {

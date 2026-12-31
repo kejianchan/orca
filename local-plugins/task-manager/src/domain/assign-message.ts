@@ -158,7 +158,8 @@ const REST_HINT = '  其余子任务照此按各自编号登记。'
 function planCommands(ids: string[], rest: boolean, context: Context): string[] {
   const { script, by } = commands(context)
   return [
-    '- 登记方案（方案定稿或改动后）：每个子任务只登记自己的那份（只写该子任务的改动、涉及文件和验收场景，公共部分各放一份），不要把整份方案登记到多个子任务上。',
+    '- 登记方案（方案定稿或改动后）：只登记正式方案，也就是按项目规范写的 spec 和原型。给主人看的导读、确认清单、汇报和复核报告留在消息里，不要存成文件登记；没有 spec 的小改动，用 --text 写明改什么、规则和影响。',
+    '  每个子任务只登记自己的那份（只写该子任务的改动和涉及文件，公共部分各放一份），不要把整份方案登记到多个子任务上。',
     ...ids.map((id) => {
       const doc = id === ANY_ID ? '<方案文档>' : `<${id} 的方案文档>`
       return `  ${script} plan ${id} --file ${doc} <原型图…> ${by}`
