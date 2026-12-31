@@ -9,7 +9,7 @@
 - Orca 插件，插件 id `task-manager`，显示名「任务管理」，插件键 `local.task-manager`。
 - 源码目录：`orca/local-plugins/task-manager/`（插件目录本身纯新增；给 Bot 发消息所需的 Orca 侧宿主方法 `bots.handoff` / 能力 `bots:handoff` 是另行加入 Orca 的，见该分支的 Orca 改动）。
 - 结构（worker-panel 模板）：
-  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.26.1`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
+  - `orca-plugin.json`：execution `trusted-worker`，`main: src/worker.ts`，一个 `ui: "components"` 面板（id `tasks`，侧栏标题「任务」，面板内标题「任务管理」，图标 `flag`），capabilities：`storage:own`（备用，不作主存储）、`bots:handoff`（以插件身份给 Bot 发消息，见第 10 节）、`workspace:write`（打开派发对应的会话，见「子任务与开发进度」）、`orchestration:accept`（记录 / 撤销验收，见「验收同步」）与 `orchestration:stop`（停止会话，见「三处提示」）。版本 `0.26.2`；engines.orca `>=1.4.323`（`orchestration:stop` 与宿主方法 `orchestration.stopWorker` 随宿主 API 1.15 引入，该版本的发布下限是 1.4.323，校验器要求 engines 覆盖所申请的每项 capability）。
   - `src/protocol.ts`：面板 ↔ worker 请求契约（见第 4 节）。
   - `src/domain/`、`src/storage/`：见第 6 节。
   - `src/worker.ts`：注册 `tasks.*` 处理器，编排 domain 与 storage。
@@ -377,7 +377,7 @@ Bot 列表在面板打开时预取并缓存；取不到 / 为空时下拉禁用�
 [全部 7][未完成 4][已完成 3] [＋ 添加]（不能添加的原因、「还有 N 个子任务未完成」在这一行上方单独成行）
 T-3.2 标题 (进行中) Bot › （固定一行，标题和过长的负责人截断；Bot：单独指派的名字 / 跟随 X / 未指派）
 [已完成 3 个（含已取消 1 个）▸]（点开后变 ▾，已结束的列在下面）
-排序：进行中 → 待验收 → 待发布 → 待处理 → 已完成 → 已取消，同状态按编号。
+排序：未完成的不分状态按编号从小到大；已结束的（已完成、已取消混在一起）展开后也按编号。
 筛选：「全部」下已结束（已完成、已取消）的默认收进折叠行，没有已结束的不显示折叠行，有已取消的写「含已取消 M 个」；「未完成」只列未结束的；
 「已完成」直接列出全部已结束的。「已完成」的数量含已取消。筛出来为空写「没有未完成的子任务」/「还没有已完成的子任务」。没有子任务时只有「添加」。
 展开 / 收起按任务长期记住；筛选按任务记，只在面板打开期间有效。
